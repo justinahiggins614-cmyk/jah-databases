@@ -1,0 +1,62 @@
+# Sources — The Signature Singularity Add-ons Database (signature edition)
+49 distinct sources cited across the 25 records of `singularity-addons-signature`.
+Each source names the records that cite it. Sources are listed last, as citations for the whole database.
+- [All Websites directory](https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html) (cited by JAH-SADDS-000001, JAH-SADDS-000002, JAH-SADDS-000003, JAH-SADDS-000004, JAH-SADDS-000005, JAH-SADDS-000006, JAH-SADDS-000007, JAH-SADDS-000008, JAH-SADDS-000009, JAH-SADDS-000010, JAH-SADDS-000011, JAH-SADDS-000012, JAH-SADDS-000013, JAH-SADDS-000014, JAH-SADDS-000015, JAH-SADDS-000016, JAH-SADDS-000017, JAH-SADDS-000018, JAH-SADDS-000019, JAH-SADDS-000020, JAH-SADDS-000021, JAH-SADDS-000022, JAH-SADDS-000023, JAH-SADDS-000024, JAH-SADDS-000025)
+- [Changelog](https://pyodide.org/en/stable/project/changelog.html) (cited by JAH-SADDS-000022)
+- [Datamuse API (official source)](https://www.datamuse.com/api/) (cited by JAH-SADDS-000023)
+- [Documentation](https://nerdamer.com/docs/) (cited by JAH-SADDS-000002)
+- [Download](https://mathjs.org/download) (cited by JAH-SADDS-000009)
+- [Endpoint](https://api.dictionaryapi.dev/api/v2/entries/en/<word>) (cited by JAH-SADDS-000004)
+- [Endpoint](https://api.frankfurter.dev/v2/rate/usd/eur) (cited by JAH-SADDS-000005)
+- [Forecast endpoint](https://api.open-meteo.com/v1/forecast?latitude=...&longitude=...&current=...&daily=...&timezone=auto) (cited by JAH-SADDS-000006)
+- [Frankfurter API (official source)](https://frankfurter.dev/) (cited by JAH-SADDS-000005)
+- [Free Dictionary API (official source)](https://dictionaryapi.dev/) (cited by JAH-SADDS-000004)
+- [Geocoding API](https://geocoding-api.open-meteo.com/v1/search?name=...) (cited by JAH-SADDS-000006)
+- [History](https://mathjs.org/history.html) (cited by JAH-SADDS-000009)
+- [JAH Network Command Center](https://justinahiggins614-cmyk.github.io/jah-databases/command-center.html) (cited by JAH-SADDS-000001, JAH-SADDS-000002, JAH-SADDS-000003, JAH-SADDS-000004, JAH-SADDS-000005, JAH-SADDS-000006, JAH-SADDS-000007, JAH-SADDS-000008, JAH-SADDS-000009, JAH-SADDS-000010, JAH-SADDS-000011, JAH-SADDS-000012, JAH-SADDS-000013, JAH-SADDS-000014, JAH-SADDS-000015, JAH-SADDS-000016, JAH-SADDS-000017, JAH-SADDS-000018, JAH-SADDS-000019, JAH-SADDS-000020, JAH-SADDS-000021, JAH-SADDS-000022, JAH-SADDS-000023, JAH-SADDS-000024, JAH-SADDS-000025)
+- [JAH Network hub](https://justinahiggins614-cmyk.github.io/) (cited by JAH-SADDS-000001, JAH-SADDS-000002, JAH-SADDS-000003, JAH-SADDS-000004, JAH-SADDS-000005, JAH-SADDS-000006, JAH-SADDS-000007, JAH-SADDS-000008, JAH-SADDS-000009, JAH-SADDS-000010, JAH-SADDS-000011, JAH-SADDS-000012, JAH-SADDS-000013, JAH-SADDS-000014, JAH-SADDS-000015, JAH-SADDS-000016, JAH-SADDS-000017, JAH-SADDS-000018, JAH-SADDS-000019, JAH-SADDS-000020, JAH-SADDS-000021, JAH-SADDS-000022, JAH-SADDS-000023, JAH-SADDS-000024, JAH-SADDS-000025)
+- [JavaScript guide](https://frankfurter.dev/javascript/) (cited by JAH-SADDS-000005)
+- [KaTeX (official source)](https://katex.org/) (cited by JAH-SADDS-000019)
+- [Live demo size](https://melbournemicropythonmeetup.github.io/micropython-v1.28/) (cited by JAH-SADDS-000001)
+- [MicroPython (official source)](https://micropython.org/) (cited by JAH-SADDS-000001)
+- [Open-Meteo (official source)](https://open-meteo.com/en/docs) (cited by JAH-SADDS-000006)
+- [PapaParse (official source)](https://www.papaparse.com/) (cited by JAH-SADDS-000007)
+- [Pyodide (official source)](https://pyodide.org/) (cited by JAH-SADDS-000022)
+- [Quotable API (official source)](https://api.quotable.io/random) (cited by JAH-SADDS-000024)
+- [Repository](https://github.com/MikeMcl/decimal.js) (cited by JAH-SADDS-000003)
+- [Repository](https://github.com/jiggzson/nerdamer) (cited by JAH-SADDS-000002)
+- [Repository](https://github.com/lukePeavey/quotable) (cited by JAH-SADDS-000024)
+- [Repository](https://github.com/meetDeveloper/freeDictionaryAPI) (cited by JAH-SADDS-000004)
+- [Repository](https://github.com/mholt/PapaParse) (cited by JAH-SADDS-000007)
+- [Signature Math (source foundation)](https://justinahiggins614-cmyk.github.io/signature-math/) (cited by JAH-SADDS-000001, JAH-SADDS-000002, JAH-SADDS-000003, JAH-SADDS-000004, JAH-SADDS-000005, JAH-SADDS-000006, JAH-SADDS-000007, JAH-SADDS-000008, JAH-SADDS-000009, JAH-SADDS-000010, JAH-SADDS-000011, JAH-SADDS-000012, JAH-SADDS-000013, JAH-SADDS-000014, JAH-SADDS-000015, JAH-SADDS-000016, JAH-SADDS-000017, JAH-SADDS-000018, JAH-SADDS-000019, JAH-SADDS-000020, JAH-SADDS-000021, JAH-SADDS-000022, JAH-SADDS-000023, JAH-SADDS-000024, JAH-SADDS-000025)
+- [WASM port](https://github.com/micropython/micropython) (cited by JAH-SADDS-000001)
+- [WorldTimeAPI (official source)](https://worldtimeapi.org/) (cited by JAH-SADDS-000025)
+- [compromise (official source)](https://github.com/nlp-compromise/compromise) (cited by JAH-SADDS-000016)
+- [convert-units (official source)](https://github.com/ben-ng/convert-units) (cited by JAH-SADDS-000013)
+- [date-fns (official source)](https://date-fns.org/) (cited by JAH-SADDS-000014)
+- [dayjs (official source)](https://day.js.org/) (cited by JAH-SADDS-000015)
+- [decimal.js (official source)](https://mikemcl.github.io/decimal.js/) (cited by JAH-SADDS-000003)
+- [fraction.js (official source)](https://github.com/rawify/Fraction.js) (cited by JAH-SADDS-000010)
+- [markdown-it (official source)](https://github.com/markdown-it/markdown-it) (cited by JAH-SADDS-000020)
+- [mathjs (official source)](https://mathjs.org/) (cited by JAH-SADDS-000009)
+- [ml-matrix (official source)](https://github.com/mljs/matrix) (cited by JAH-SADDS-000011)
+- [natural (official source)](https://github.com/NaturalNode/natural) (cited by JAH-SADDS-000017)
+- [nerdamer (official source)](https://nerdamer.com/) (cited by JAH-SADDS-000002)
+- [node-qrcode (official source)](https://github.com/soldair/node-qrcode) (cited by JAH-SADDS-000021)
+- [npm](https://www.npmjs.com/package/decimal.js) (cited by JAH-SADDS-000003)
+- [npm](https://www.npmjs.com/package/nerdamer) (cited by JAH-SADDS-000002)
+- [npm](https://www.npmjs.com/package/papaparse) (cited by JAH-SADDS-000007)
+- [npm](https://www.npmjs.com/package/uplot) (cited by JAH-SADDS-000008)
+- [numeric (numericjs) (official source)](https://www.npmjs.com/package/numeric) (cited by JAH-SADDS-000012)
+- [uPlot (official source)](https://github.com/leeoniya/uPlot) (cited by JAH-SADDS-000008)
+- [wink-nlp (official source)](https://winkjs.org/) (cited by JAH-SADDS-000018)
+
+## Honesty limits
+
+- PACKAGE-ONLY — not live.
+- This website is part of a package-only build: nothing here is deployed, pushed, or merged.
+- A WIRED record means the research recommends wiring that item; it does not mean the wiring is deployed or working.
+- Signature records are design studies, never established fact, a deployed system, or a working replacement.
+- Generated content is labeled generated and is never presented as authentic public record.
+- A listed website or service is not assumed to provide a working API unless verified.
+- “Boundless” describes the intended expandable architecture, not literally unlimited storage, compute, or time.
