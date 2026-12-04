@@ -195,7 +195,7 @@ def main():
             f"Source bytes: {len(raw)}, sha256: {manifest_sha}\n"
             f"Source database_count: {db_count_field}, entries: {len(dbs)}\n"
             f"Status: LIVE — deployed on GitHub Pages (merged {today}).\n"
-            "The live manifest and api.json were NOT edited.\n")
+            "This rebuild does not edit the manifest or api.json — it only re-reads them.\n")
 
     # --- pages (walk the new shards, so pages provably match the registry) ---
     ordered = []
