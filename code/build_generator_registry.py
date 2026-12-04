@@ -6,11 +6,14 @@ this registry was another AI's draft (source unconfirmed); every number here
 is counted fresh from the repo itself, never copied from that draft.
 
 Sources (exact match only, never substring):
-  1. data/manifest.json -- one database entry per slug (63,047 entries).
+  1. data/manifest.json -- one database entry per slug.
   2. db/*/gen-*.js -- one generator script per database, counted by script.
      The comics database carries TWO generator scripts (gen-comics.js and
      gen-comics-full.js, the full 22-page issue renderer), so the script
      count is one higher than the database count.
+  3. Alternate-name generators (ALTERNATES below): nine databases whose
+     generator lives under a different filename (verified live 2026-12-03);
+     one row each, with a note naming the alternate path.
   3. data/generators/engine.js + data/generators/index.json.gz -- the
      Boundless Generator Archive engine and its indexed outputs, listed
      separately as a featured entry (not a per-database row).
@@ -55,6 +58,56 @@ ACCESSIBLE_HTML = ROOT / "accessible" / "generator-registry.html"
 ARCHIVE_ENGINE = ROOT / "data" / "generators" / "engine.js"
 ARCHIVE_INDEX = ROOT / "data" / "generators" / "index.json.gz"
 BASE_URL = "https://justinahiggins614-cmyk.github.io/jah-databases"
+
+# Alternate-name generator scripts: databases with no conventional
+# db/<slug>/gen-<slug>.js whose generator lives under a different filename.
+# Verified against the repo itself 2026-12-04 (local census: 34 slugs have
+# no conventional script; each file below exists in this clone and the
+# script asserts that at build time). One row per database (comics excepted).
+# Value: (script filename, note). Sibling scripts (e.g. the matching
+# generator-signature.js files) are real but get no separate row.
+# NOTE: the 2026-12-03 three-lists census listed only 9 of these — its
+# live-URL check ran during a transient-Pages-404 window and missed the
+# other 25 (re-checked live 2026-12-04: conventional paths still 404).
+_ANIMAL_MATH = [
+    "aye-aye-animal-mathematics", "aye-aye-animal-mathematics-signature",
+    "baboon-animal-mathematics", "baboon-animal-mathematics-signature",
+    "bonobo-animal-mathematics", "bonobo-animal-mathematics-signature",
+    "capuchin-monkey-animal-mathematics",
+    "capuchin-monkey-animal-mathematics-signature",
+    "chimpanzee-animal-mathematics",
+    "chimpanzee-animal-mathematics-signature",
+    "galago-animal-mathematics", "galago-animal-mathematics-signature",
+    "gibbon-animal-mathematics", "gibbon-animal-mathematics-signature",
+    "gorilla-animal-mathematics", "gorilla-animal-mathematics-signature",
+    "howler-monkey-animal-mathematics",
+    "howler-monkey-animal-mathematics-signature",
+    "macaque-animal-mathematics", "macaque-animal-mathematics-signature",
+    "mouse-lemur-animal-mathematics",
+    "mouse-lemur-animal-mathematics-signature",
+    "orangutan-animal-mathematics", "orangutan-animal-mathematics-signature",
+    "ring-tailed-lemur-animal-mathematics",
+    "ring-tailed-lemur-animal-mathematics-signature",
+    "spider-monkey-animal-mathematics",
+    "spider-monkey-animal-mathematics-signature",
+]
+ALTERNATES = {
+    "anonymous-of-peace": ("gen/gen-anonymous-of-peace.js",
+        "Alternate-name generator script in gen/ subdir; no conventional gen-anonymous-of-peace.js. (demo.js at top level is a demo, not the generator.)"),
+    "anonymous-of-peace-signature": ("gen/gen-anonymous-of-peace-signature.js",
+        "Alternate-name generator script in gen/ subdir; no conventional gen-anonymous-of-peace-signature.js."),
+    "deterministic-law": ("generator-public.js",
+        "Alternate-name generator script; no conventional gen-deterministic-law.js. Sibling generator-signature.js also live."),
+    "deterministic-law-signature": ("generator-public.js",
+        "Alternate-name generator script; no conventional gen-deterministic-law-signature.js. Sibling generator-signature.js also live."),
+    "word-combos": ("generator-public.js",
+        "Alternate-name generator script; no conventional gen-word-combos.js. Sibling generator-signature.js also live."),
+    "word-combos-signature": ("generator-public.js",
+        "Alternate-name generator script; no conventional gen-word-combos-signature.js. Sibling generator-signature.js also live."),
+}
+for _s in _ANIMAL_MATH:
+    ALTERNATES[_s] = ("generator-public.js",
+        f"Alternate-name generator script; no conventional gen-{_s}.js. Sibling generator-signature.js also live.")
 
 # Slugs spot-checked by exact match after every build.
 SPOT_CHECK_SLUGS = [
@@ -122,6 +175,26 @@ def main():
         })
     if missing_manifest:
         raise SystemExit(f"gen scripts with NO manifest entry: {missing_manifest[:10]}")
+
+    # Alternate-name generators: one row each (see ALTERNATES above).
+    for slug, (fname, note) in sorted(ALTERNATES.items()):
+        entry = by_slug.get(slug)
+        if entry is None:
+            raise SystemExit(f"ALTERNATES slug with NO manifest entry: {slug}")
+        if not (DB_DIR / slug / fname).is_file():
+            raise SystemExit(f"ALTERNATES script missing on disk: db/{slug}/{fname}")
+        rows.append({
+            "slug": slug,
+            "name": entry.get("name") or slug,
+            "id_prefix": entry.get("id_prefix"),
+            "record_kind": entry.get("record_kind"),
+            "edition": "Signature" if slug.endswith("-signature") else "Public",
+            "status": entry.get("status"),
+            "record_count": entry.get("record_count"),
+            "generator_script": f"db/{slug}/{fname}",
+            "db_page": f"db/{slug}/",
+            "note": note,
+        })
 
     # Every manifest slug must have at least one generator script.
     slugs_with_script = {r["slug"] for r in rows}
@@ -248,10 +321,12 @@ def stamp_html(path, index, today):
     text = _replace_stamp_span(text, "archive-outputs",
                                f"{index['featured']['boundless_generator_archive']['indexed_outputs']:,}")
     text = _replace_stamp_span(text, "stamp-date", today)
-    text = re.sub(r"(<!-- REGISTRY-STAMP:)[^-]*?( -->)",
+    text, _n = re.subn(r"(<!-- REGISTRY-STAMP:).*?( -->)",
                   r"\g<1> total=" + str(total) +
                   " databases=" + str(index["total_databases"]) +
                   " generated=" + today + r"\g<2>", text, count=1)
+    if _n != 1:
+        raise SystemExit("REGISTRY-STAMP comment not found in registry page")
     path.write_text(text, encoding="utf-8")
 
 
@@ -279,10 +354,12 @@ def stamp_accessible(path, index, today):
         r"\g<1>\n" + table + r"\n\g<2>", text, count=1, flags=re.S)
     if n != 1:
         raise SystemExit("letter-table markers not found in accessible page")
-    new_text = re.sub(r"(<!-- REGISTRY-STAMP:)[^-]*?( -->)",
+    new_text, _n2 = re.subn(r"(<!-- REGISTRY-STAMP:).*?( -->)",
                       r"\g<1> total=" + str(total) +
                       " databases=" + str(index["total_databases"]) +
                       " generated=" + today + r"\g<2>", new_text, count=1)
+    if _n2 != 1:
+        raise SystemExit("REGISTRY-STAMP comment not found in accessible page")
     path.write_text(new_text, encoding="utf-8")
 
 
