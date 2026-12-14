@@ -1,0 +1,5 @@
+"""Demo program for the Patient Information Portal Generator Database (patient-information-portal-generator).
+Run: python3 demo-patient-information-portal-generator.py
+"""
+names = ['alpha', 'beta', 'gamma']
+print(f"The generator reads {len(names)} portals")
