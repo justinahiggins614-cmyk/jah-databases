@@ -1,0 +1,9 @@
+# Embedding Space Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-embedding-space-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: US10740097B2 — Embedding global barrier and collective in a torus network
+
+Spec: JAH-SPEC-924992 — AI Build Tool: Vector Embedding Generator — Signature Edition — Database Specification
+
+GAP: the linked patent is 'Embedding global barrier and collective in a torus network', not an embedding space generator, and the phrase 'embedding space generator' appears zero times in the patent catalog; the phrase 'embedding space' appears zero times in the patent catalog; the word 'embedding' appears in seven records in the patent catalog; the word 'space' appears in seventy six records in the patent catalog; the word 'vector' appears in eighty six records in the patent catalog. The linked record is an embedding in a torus network, the closest complete record to an embedding space generator, because it carries the word embedding in its title. The linked spec is 'AI Build Tool: Vector Embedding Generator — Signature Edition — Database Specification', not an embedding space generator spec; the phrase 'embedding space generator' appears zero times in the spec index; the phrase 'embedding space' appears zero times in the spec index; the word 'embedding' appears in eight specs in the spec index; the word 'space' appears in three hundred seventy six specs in the spec index; the word 'vector' appears in one thousand one hundred ninety specs in the spec index. The linked spec is a vector embedding generator, the closest spec to an embedding space generator, because vector embeddings live in an embedding space.

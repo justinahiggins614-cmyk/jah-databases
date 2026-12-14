@@ -1,0 +1,9 @@
+# Golden Ratio Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-golden-ratio-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CN111194868A — Healthy golden ratio artificial rice or rice noodles and preparation method &hellip;
+
+Spec: JAH-SPEC-954794 — Fibonacci Scientist Database — Database Specification
+
+GAP: the linked patent is 'Healthy golden ratio artificial rice or rice noodles and preparation method &hellip;', not a golden ratio generator, and the phrase 'golden ratio generator' appears zero times in the patent catalog and zero times in the spec index; the phrase 'golden ratio' appears one time in the patent catalog and zero times in the spec index; the phrase 'golden section' appears zero times in the patent catalog and zero times in the spec index; the phrase 'fibonacci' appears zero times in the patent catalog and two times in the spec index; the word 'golden' appears four times in the patent catalog and fifty times in the spec index; the word 'fibonacci' appears zero times in the patent catalog and two times in the spec index; the word 'ratio' appears fifty three times in the patent catalog and seven times in the spec index. The linked record is the only patent carrying the phrase golden ratio, the closest complete record to a golden ratio generator, because it carries the phrase golden ratio itself. The linked spec is 'Fibonacci Scientist Database — Database Specification', not a golden ratio generator spec; the linked spec is a Fibonacci scientist database, the closest spec to a golden ratio generator, because the golden ratio is the limit of ratios of consecutive Fibonacci numbers.

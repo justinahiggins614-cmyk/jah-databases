@@ -1,0 +1,9 @@
+# Coordinate Invariant Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-coordinate-invariant-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: HK1004433A — Coordinate reading apparatus and status converting method and interface unit &hellip;
+
+Spec: JAH-SPEC-916236 — The Sanctuary of Invariant Truth (Illegal Prime Edition) Database — Database Specification
+
+GAP: the linked patent is 'Coordinate reading apparatus and status converting method and interface unit &hellip;', not a coordinate invariant generator, and the phrase 'coordinate invariant generator' appears zero times in the patent catalog; the phrase 'coordinate invariant' appears zero times in the patent catalog; the phrase 'invariant' appears zero times in the patent catalog; the word 'coordinate' appears in twelve records in the patent catalog; the word 'invariant' appears zero times in the patent catalog. The linked record is a coordinate reading apparatus, the closest complete record to a coordinate invariant generator, because it carries the word coordinate in its title. The linked spec is 'The Sanctuary of Invariant Truth (Illegal Prime Edition) Database — Database Specification', not a coordinate invariant generator spec; the phrase 'coordinate invariant generator' appears zero times in the spec index; the phrase 'coordinate invariant' appears zero times in the spec index; the phrase 'invariant' appears in thirteen specs in the spec index; the word 'coordinate' appears in ten specs in the spec index; the word 'invariant' appears in thirteen specs in the spec index. The linked spec is a sanctuary of invariant truth, the closest spec to a coordinate invariant generator, because it carries the word invariant in its title.

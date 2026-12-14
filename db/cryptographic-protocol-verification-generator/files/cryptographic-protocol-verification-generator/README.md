@@ -1,0 +1,9 @@
+# Cryptographic Protocol Verification Generator — Public edition
+
+This generator produces formally verified proofs. Run the demo with `python3 demo-cryptographic-protocol-verification-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: US6189098B1 — Client/server protocol for proving authenticity
+
+Spec: JAH-SPEC-913752 — Cryptography and Protocol Verification Database — Database Specification
+
+GAP: the linked patent is 'Client/server protocol for proving authenticity', not a cryptographic protocol verification generator, and the phrase 'cryptographic protocol verification generator' appears zero times in the patent catalog; the phrase 'cryptographic protocol verification' appears zero times in the patent catalog; the phrase 'protocol verification' appears zero times in the patent catalog; the word 'protocol' appears in one hundred fifty one records in the patent catalog; the word 'verification' appears in seventy two records in the patent catalog. The linked record is a protocol for proving authenticity, the closest complete record to a cryptographic protocol verification generator, because proving authenticity is what a verified protocol does. The linked spec is 'Cryptography and Protocol Verification Database — Database Specification', not a cryptographic protocol verification generator spec; the phrase 'cryptographic protocol verification generator' appears zero times in the spec index; the phrase 'cryptographic protocol verification' appears in two specs in the spec index; the phrase 'protocol verification' appears in six specs in the spec index. The linked spec carries cryptography and protocol verification in its title, the closest spec to a cryptographic protocol verification generator, because protocol verification is the subject the generator covers.

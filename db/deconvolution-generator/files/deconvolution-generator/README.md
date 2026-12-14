@@ -1,0 +1,9 @@
+# Deconvolution Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-deconvolution-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: KR20110118598A — Image converting method and apparatus, inverse transform method and apparatus
+
+Spec: JAH-SPEC-913730 — Audio, Speech, and Signal Analysis Database — Database Specification
+
+GAP: the linked patent is 'Image converting method and apparatus, inverse transform method and apparatus', not a deconvolution generator, and the phrase 'deconvolution generator' appears zero times in the patent catalog; the word 'deconvolution' appears zero times in the patent catalog; the word 'inverse' appears in five records in the patent catalog; the word 'transform' appears in fourteen records in the patent catalog; the word 'filter' appears in three hundred twelve records in the patent catalog; the word 'signal' appears in three hundred seventy six records in the patent catalog. The linked record is an inverse transform method and apparatus, the closest complete record to a deconvolution generator, because deconvolution is an inverse transform of a filtered signal. The linked spec is 'Audio, Speech, and Signal Analysis Database — Database Specification', not a deconvolution generator spec; the phrase 'deconvolution generator' appears zero times in the spec index; the word 'deconvolution' appears zero times in the spec index; the word 'signal' appears in five hundred thirty three specs in the spec index; the word 'filter' appears in nine hundred fourteen specs in the spec index; the word 'inverse' appears in nine specs in the spec index. The linked spec is a signal analysis database, the closest spec to a deconvolution generator, because deconvolution analyses signals.

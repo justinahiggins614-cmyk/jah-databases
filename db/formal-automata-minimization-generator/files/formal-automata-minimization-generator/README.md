@@ -1,0 +1,9 @@
+# Formal Automata Minimization Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-formal-automata-minimization-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: US5414833A — Network security system and method using a parallel finite state machine &hellip;
+
+Spec: JAH-SPEC-925513 — AI Build Tool: Data Minimization Planner — Signature Edition — Database Specification
+
+GAP: the linked patent is 'Network security system and method using a parallel finite state machine &hellip;', not a formal automata minimization generator, and the phrase 'formal automata minimization generator' appears zero times in the patent catalog; the word 'automata' appears zero times in the patent catalog; the word 'minimization' appears one time in the patent catalog; the word 'finite' appears seven times in the patent catalog; the word 'state' appears one hundred thirty one times in the patent catalog. The linked record is a network security system using a parallel finite state machine, the closest complete record to a formal automata minimization generator, because it carries the phrase finite state in its title. The linked spec is 'AI Build Tool: Data Minimization Planner — Signature Edition — Database Specification', not a formal automata minimization generator spec; the phrase 'formal automata minimization generator' appears zero times in the spec index; the word 'automata' appears two times in the spec index; the word 'minimization' appears six times in the spec index; the word 'finite' appears forty two times in the spec index; the word 'state' appears two hundred thirty four times in the spec index. The linked spec is a data minimization planner, the closest spec to a formal automata minimization generator, because it carries the word minimization in its title.

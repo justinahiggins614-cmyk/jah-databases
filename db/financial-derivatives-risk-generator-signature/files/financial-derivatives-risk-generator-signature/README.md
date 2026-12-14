@@ -1,0 +1,9 @@
+# Financial Derivatives Risk Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-financial-derivatives-risk-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: AP824A — Lactam derivatives.
+
+Spec: JAH-SPEC-910302 — Financial Risk Specialists Database — Database Specification
+
+GAP: the linked patent is 'Lactam derivatives.', not a financial derivatives risk generator, and the phrase 'financial derivatives risk' appears zero times in the patent catalog; the phrase 'derivatives risk' appears zero times in the patent catalog; the phrase 'financial derivatives' appears zero times in the patent catalog; the word 'financial' appears in fourteen titles in the patent catalog; the word 'derivatives' appears in two thousand sixty six titles in the patent catalog; the word 'risk' appears in fifty two titles in the patent catalog. The linked record is about lactam derivatives, the closest complete record to a financial derivatives risk generator, because it carries the word 'derivatives'. The linked spec is 'Financial Risk Specialists Database — Database Specification', not a financial derivatives risk generator spec; the phrase 'financial derivatives risk' appears zero times in the spec index; the phrase 'derivatives risk' appears zero times in the spec index; the phrase 'financial derivatives' appears zero times in the spec index; the word 'financial' appears in seventy four titles in the spec index; the word 'derivatives' appears in zero titles in the spec index; the word 'risk' appears in nine hundred eighty three titles in the spec index. The linked spec is a financial risk specialists database, the closest spec to a financial derivatives risk generator, because it carries the words 'financial' and 'risk'.

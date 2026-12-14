@@ -1,0 +1,9 @@
+# Functional Analysis Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-functional-analysis-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CN102618632B — Primers for functional microbe diversity analysis, and multiple-amplification method
+
+Spec: JAH-SPEC-965057 — The Density Functional Theory (DFT) Calculation Package Database — Database Specification
+
+GAP: the linked patent is 'Primers for functional microbe diversity analysis, and multiple-amplification method', not a functional analysis generator, and the phrase 'functional analysis' appears zero times in the patent catalog; the words 'functional' and 'analysis' appear together in one title in the patent catalog, in this record. The word 'analysis' appears two hundred twenty one times in the patent catalog, in records about sample analysis, data analysis and vibration analysis. The linked record is a functional microbe diversity analysis, the closest complete record to a functional analysis generator, because it is the only record carrying both the word functional and the word analysis. The linked spec is 'The Density Functional Theory (DFT) Calculation Package Database — Database Specification', not a functional analysis generator spec; the phrase 'functional analysis' appears zero times in the spec index; the phrase 'density functional theory' appears four times in the spec index, in this spec and its Signature edition and in two density functional theory workflow specs. The linked spec is a density functional theory calculation package, the closest spec to a functional analysis generator, because density functional theory is a mathematical theory built on functionals, which are the objects of functional analysis.

@@ -1,0 +1,9 @@
+# Geometric Progression Pattern Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-geometric-progression-pattern-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: EP0156730B1 — Device for geometric faults compensation for an annular radial detector by an &hellip;
+
+Spec: JAH-SPEC-919413 — The Geometric Instruments Database — Database Specification
+
+GAP: the linked patent is 'Device for geometric faults compensation for an annular radial detector by an &hellip;', not a geometric progression pattern generator, and the phrase 'geometric progression pattern generator' appears zero times in the patent catalog; the phrase 'geometric progression' appears zero times in the patent catalog; the phrase 'geometric series' appears zero times in the patent catalog; the word 'geometric' appears in six records in the patent catalog; the word 'progression' appears in three records in the patent catalog. The linked record is a geometric device, the closest complete record to a geometric progression pattern generator, because it carries the word geometric in its title. The linked spec is 'The Geometric Instruments Database — Database Specification', not a geometric progression pattern generator spec; the phrase 'geometric progression pattern generator' appears zero times in the spec index; the phrase 'geometric progression' appears zero times in the spec index; the phrase 'geometric series' appears zero times in the spec index; the word 'geometric' appears in eleven specs in the spec index; the word 'progression' appears in four specs in the spec index. The linked spec is a geometric instruments database, the closest spec to a geometric progression pattern generator, because geometric progressions are geometric instruments of pattern mathematics.

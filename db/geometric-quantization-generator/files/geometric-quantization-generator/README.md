@@ -1,0 +1,9 @@
+# Geometric Quantization Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-geometric-quantization-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CA2136887C — High speed quantization-level-sampling modem with equalization arrangement
+
+Spec: JAH-SPEC-862081 — Signature replica of internet console for route planning using vector quantization
+
+GAP: the linked patent is 'High speed quantization-level-sampling modem with equalization arrangement', not a geometric quantization generator, and the phrase 'geometric quantization generator' appears zero times in the patent catalog; the phrase 'geometric quantization' appears zero times in the patent catalog; the word 'geometric' appears six times in the patent catalog; the word 'quantization' appears three times in the patent catalog; no record in the patent catalog carries both words. The linked record is a high speed quantization-level-sampling modem, the closest complete record to a geometric quantization generator, because it carries the word quantization in its title. The linked spec is 'Signature replica of internet console for route planning using vector quantization', not a geometric quantization generator spec; the phrase 'geometric quantization generator' appears zero times in the spec index; the phrase 'geometric quantization' appears zero times in the spec index; the word 'geometric' appears eleven times in the spec index; the word 'quantization' appears seven hundred sixty five times in the spec index; no record in the spec index carries both words. The linked spec is an internet console replica using vector quantization, the closest spec to a geometric quantization generator, because it carries the word quantization in its title.

@@ -1,0 +1,9 @@
+# Geometric Algebra Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-geometric-algebra-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: US6665569B1 — Method and system for dynamically updating geometric models
+
+Spec: JAH-SPEC-916240 — The Signature in Math: The Geometric Mandate (N-Cycle Book 1) Database — Database Specification
+
+GAP: the linked patent is 'Method and system for dynamically updating geometric models', not a geometric algebra generator, and the phrase 'geometric algebra' appears zero times in the patent catalog; the word 'geometric' appears in six titles in the patent catalog, in records about geometric faults, geometric arrangements, geometric enzymes, geometric discontinuity, geometric models and geometric structures; the word 'algebra' appears in zero titles in the patent catalog. Four of the six geometric records are stored with truncated titles, so the closest complete record is linked: a method and system for dynamically updating geometric models, the closest complete record to a geometric algebra generator, because geometric algebra is the algebra that generates and transforms geometric models. The linked spec is 'The Signature in Math: The Geometric Mandate (N-Cycle Book 1) Database — Database Specification', not a geometric algebra generator spec; the phrase 'geometric algebra' appears zero times in the spec index; the word 'geometric' appears in eleven titles in the spec index; the word 'algebra' appears in one hundred seventy titles in the spec index. The linked spec is a geometric mandate database, the closest spec to a geometric algebra generator, because it carries the word 'geometric'.

@@ -1,0 +1,9 @@
+# Ecosystem Mathematics Generator — Public edition
+
+This generator produces numerical experiments. Run the demo with `python3 demo-ecosystem-mathematics-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CN117819728B — An ecological buffer zone for ecological restoration and construction method &hellip;
+
+Spec: JAH-SPEC-935641 — The Signature Universal Ecosystem Seed Database — Database Specification
+
+GAP: the linked patent is 'An ecological buffer zone for ecological restoration and construction method', not an ecosystem mathematics generator, and the phrase 'ecosystem mathematics generator' appears zero times in the patent catalog; the phrase 'ecosystem mathematics' appears zero times in the patent catalog; the word 'ecosystem' appears zero times in the patent catalog; the word 'ecology' appears in three records in the patent catalog; the word 'ecological' appears in forty records in the patent catalog. The linked record is an ecological buffer zone, the closest complete record to an ecosystem mathematics generator, because it carries the word ecological twice in its title. The linked spec is 'The Signature Universal Ecosystem Seed Database — Database Specification', not an ecosystem mathematics generator spec; the phrase 'ecosystem mathematics generator' appears zero times in the spec index; the word 'ecosystem' appears in one hundred ninety three specs in the spec index; the word 'ecology' appears in three hundred forty nine specs in the spec index; the word 'ecological' appears in eleven specs in the spec index. The linked spec is a universal ecosystem seed database, the closest spec to an ecosystem mathematics generator, because ecosystem is its subject.
