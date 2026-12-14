@@ -1,6 +1,6 @@
 # JAH Databases — Project Three
 
-79406 connected databases, 79406 boundless generators, 79406 archive-aware AIs.
+81098 connected databases, 81098 boundless generators, 81098 archive-aware AIs.
 (Property of Justin Addam Higgins (JAH). Counts are re-stamped from
 `data/manifest.json` by `code/restamp_counts.py` whenever the manifest grows.)
 
@@ -21,7 +21,7 @@ searchable database with:
 - **Validation + drift control** — schema checks, independent re-verification,
   and duplicate checks against archive samples. Chat output never enters the
   archive automatically; filing is deliberate.
-- **Cross-database generation** — every generator can sample the other 79405
+- **Cross-database generation** — every generator can sample the other 81097
   databases (`JAHDB.sampleOther`) and fold themes into its own genre.
 
 The original 39 websites are linked from this project through the
@@ -33,8 +33,8 @@ files); navigation is separate.
 
 ## Layout
 
-- `index.html` — hub front door, 79406 database cards.
-- `data/manifest.json` — the 79406-database registry (slug, name, source repo,
+- `index.html` — hub front door, 81098 database cards.
+- `data/manifest.json` — the 81098-database registry (slug, name, source repo,
   index/chunk paths, id prefix, AI name, status).
 - `core/jahdb.js` — shared framework (manifest, PRNG, emblems, gz fetch,
   generator registry, cross-db sampling, sessions, archive-aware AI).

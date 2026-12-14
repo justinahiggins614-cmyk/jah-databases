@@ -1,0 +1,5 @@
+"""Demo program for the Scientific Data Archive Creator Database (scientific-data-archive-creator).
+Run: python3 demo-scientific-data-archive-creator.py
+"""
+names = ['alpha', 'beta', 'gamma']
+print(f"The creator reads {len(names)} archives")

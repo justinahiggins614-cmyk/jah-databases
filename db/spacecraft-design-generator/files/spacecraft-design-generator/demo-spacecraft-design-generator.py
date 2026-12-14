@@ -1,0 +1,5 @@
+"""Demo program for the Spacecraft Design Generator Database (spacecraft-design-generator).
+Run: python3 demo-spacecraft-design-generator.py
+"""
+names = ['alpha', 'beta', 'gamma']
+print(f"The generator reads {len(names)} spacecraft")

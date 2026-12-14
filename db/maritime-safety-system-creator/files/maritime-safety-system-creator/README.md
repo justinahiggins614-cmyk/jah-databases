@@ -1,0 +1,7 @@
+# Maritime Safety System Creator Database — files (maritime-safety-system-creator)
+
+- `demo-maritime-safety-system-creator.py` — runnable demo program (run with `python3 demo-maritime-safety-system-creator.py`).
+- `maritime-safety-system-creator-sample.txt` — a plain-text sample of the database.
+- The full database is `data/maritime-safety-system-creator/index.jsonl.gz` (24 records).
+- The generator is `gen-maritime-safety-system-creator.js`; the generator website is `generator/`.
+- The two AI specs are `ai/website-ai.json` and `ai/thing-ai.json`.

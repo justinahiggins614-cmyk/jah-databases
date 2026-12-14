@@ -1,0 +1,7 @@
+# Rehabilitation Technology Designer Database — files (rehabilitation-technology-designer)
+
+- `demo-rehabilitation-technology-designer.py` — runnable demo program (run with `python3 demo-rehabilitation-technology-designer.py`).
+- `rehabilitation-technology-designer-sample.txt` — a plain-text sample of the database.
+- The full database is `data/rehabilitation-technology-designer/index.jsonl.gz` (24 records).
+- The generator is `gen-rehabilitation-technology-designer.js`; the generator website is `generator/`.
+- The two AI specs are `ai/website-ai.json` and `ai/thing-ai.json`.

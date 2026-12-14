@@ -1,0 +1,5 @@
+"""Demo program for the Universal Patent Specification Generator Database (universal-patent-specification-generator).
+Run: python3 demo-universal-patent-specification-generator.py
+"""
+names = ['alpha', 'beta', 'gamma']
+print(f"The generator reads {len(names)} patent specifications")
