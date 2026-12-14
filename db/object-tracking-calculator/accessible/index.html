@@ -1,0 +1,2796 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Object Tracking Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The Object Tracking Calculator Database (Public)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. An object tracking calculator takes two positions and the time between them, and returns the distance, the speed, the velocity east, the velocity north, and the direction. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/object-tracking-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What A Object Tracking Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One object tracking calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. from (0, 0) to (3, 4) in 2 seconds gives distance 5, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre># object-tracking-calculator record 1: What A Object Tracking Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x1 = inp.get(&quot;x1&quot;)
+    y1 = inp.get(&quot;y1&quot;)
+    x2 = inp.get(&quot;x2&quot;)
+    y2 = inp.get(&quot;y2&quot;)
+    dt = inp.get(&quot;dt&quot;)
+    for key, val in ((&quot;first x&quot;, x1), (&quot;first y&quot;, y1), (&quot;second x&quot;, x2), (&quot;second y&quot;, y2)):
+        if not _is_num(val) or val &lt; -1000 or val &gt; 1000:
+            return {&quot;error&quot;: f&quot;The {key} must be a number from minus one thousand to one thousand.&quot;}
+    if not _is_num(dt) or dt &lt;= 0 or dt &gt; 100:
+        return {&quot;error&quot;: &quot;The time must be a number greater than zero and no more than one hundred.&quot;}
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = _r5(math.sqrt(dx * dx + dy * dy))
+    speed = _r5(dist / dt)
+    vx = _r5(dx / dt)
+    vy = _r5(dy / dt)
+    direction = _r5(math.atan2(dy, dx) * 180 / math.pi)
+    return {&quot;x1&quot;: x1, &quot;y1&quot;: y1, &quot;x2&quot;: x2, &quot;y2&quot;: y2, &quot;dt&quot;: dt,
+            &quot;distance&quot;: dist, &quot;speed&quot;: speed, &quot;velocity_x&quot;: vx,
+            &quot;velocity_y&quot;: vy, &quot;direction_deg&quot;: direction}
+def _inputs_phrase(inp):
+    return f&quot;from ({_fmt(inp.get(&#x27;x1&#x27;))}, {_fmt(inp.get(&#x27;y1&#x27;))}) to ({_fmt(inp.get(&#x27;x2&#x27;))}, {_fmt(inp.get(&#x27;y2&#x27;))}) in {_fmt(inp.get(&#x27;dt&#x27;))} seconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; , f&quot;The speed is {_fmt(res[&#x27;distance&#x27;])} over {_fmt(inp.get(&#x27;dt&#x27;))}, which is {_fmt(res[&#x27;speed&#x27;])}.&quot; , f&quot;The direction is the angle of the motion, which is {_fmt(res[&#x27;direction_deg&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the speed the other way: the distance over the speed is {_fmt(_r5(res[&#x27;distance&#x27;] / res[&#x27;speed&#x27;])) if res[&#x27;speed&#x27;] else &#x27;none&#x27;}, the time.&quot; 
+def alt_agrees(inp, res):
+    return res[&quot;speed&quot;] == _r5(res[&quot;distance&quot;] / res[&quot;dt&quot;])
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;, f&quot;speed {_fmt(res[&#x27;speed&#x27;])}&quot;, f&quot;velocity east {_fmt(res[&#x27;velocity_x&#x27;])}&quot;, f&quot;velocity north {_fmt(res[&#x27;velocity_y&#x27;])}&quot;, f&quot;direction {_fmt(res[&#x27;direction_deg&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        dx = rng.randrange(-20, 21)
+        dy = rng.randrange(-20, 21)
+        if math.sqrt(dx * dx + dy * dy) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded tracks: {over} with more than ten metres of travel and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;x1&#x27;: 0, &#x27;y1&#x27;: 0, &#x27;x2&#x27;: 3, &#x27;y2&#x27;: 4, &#x27;dt&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: from (0, 0) to (3, 4) in 2 seconds gives distance 5, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010.
+Equation: The distance is the straight line between the two positions, which is 5.</pre></li><li><h2>The Distance</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the distance of a object tracking calculator: the inputs below give the distance step by step. from (0, 0) to (12, 16) in 8 seconds gives distance 20, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010. The focus here is the distance: 20.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre># object-tracking-calculator record 2: The Distance
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x1 = inp.get(&quot;x1&quot;)
+    y1 = inp.get(&quot;y1&quot;)
+    x2 = inp.get(&quot;x2&quot;)
+    y2 = inp.get(&quot;y2&quot;)
+    dt = inp.get(&quot;dt&quot;)
+    for key, val in ((&quot;first x&quot;, x1), (&quot;first y&quot;, y1), (&quot;second x&quot;, x2), (&quot;second y&quot;, y2)):
+        if not _is_num(val) or val &lt; -1000 or val &gt; 1000:
+            return {&quot;error&quot;: f&quot;The {key} must be a number from minus one thousand to one thousand.&quot;}
+    if not _is_num(dt) or dt &lt;= 0 or dt &gt; 100:
+        return {&quot;error&quot;: &quot;The time must be a number greater than zero and no more than one hundred.&quot;}
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = _r5(math.sqrt(dx * dx + dy * dy))
+    speed = _r5(dist / dt)
+    vx = _r5(dx / dt)
+    vy = _r5(dy / dt)
+    direction = _r5(math.atan2(dy, dx) * 180 / math.pi)
+    return {&quot;x1&quot;: x1, &quot;y1&quot;: y1, &quot;x2&quot;: x2, &quot;y2&quot;: y2, &quot;dt&quot;: dt,
+            &quot;distance&quot;: dist, &quot;speed&quot;: speed, &quot;velocity_x&quot;: vx,
+            &quot;velocity_y&quot;: vy, &quot;direction_deg&quot;: direction}
+def _inputs_phrase(inp):
+    return f&quot;from ({_fmt(inp.get(&#x27;x1&#x27;))}, {_fmt(inp.get(&#x27;y1&#x27;))}) to ({_fmt(inp.get(&#x27;x2&#x27;))}, {_fmt(inp.get(&#x27;y2&#x27;))}) in {_fmt(inp.get(&#x27;dt&#x27;))} seconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; , f&quot;The speed is {_fmt(res[&#x27;distance&#x27;])} over {_fmt(inp.get(&#x27;dt&#x27;))}, which is {_fmt(res[&#x27;speed&#x27;])}.&quot; , f&quot;The direction is the angle of the motion, which is {_fmt(res[&#x27;direction_deg&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the speed the other way: the distance over the speed is {_fmt(_r5(res[&#x27;distance&#x27;] / res[&#x27;speed&#x27;])) if res[&#x27;speed&#x27;] else &#x27;none&#x27;}, the time.&quot; 
+def alt_agrees(inp, res):
+    return res[&quot;speed&quot;] == _r5(res[&quot;distance&quot;] / res[&quot;dt&quot;])
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;, f&quot;speed {_fmt(res[&#x27;speed&#x27;])}&quot;, f&quot;velocity east {_fmt(res[&#x27;velocity_x&#x27;])}&quot;, f&quot;velocity north {_fmt(res[&#x27;velocity_y&#x27;])}&quot;, f&quot;direction {_fmt(res[&#x27;direction_deg&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        dx = rng.randrange(-20, 21)
+        dy = rng.randrange(-20, 21)
+        if math.sqrt(dx * dx + dy * dy) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded tracks: {over} with more than ten metres of travel and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;x1&#x27;: 0, &#x27;y1&#x27;: 0, &#x27;x2&#x27;: 12, &#x27;y2&#x27;: 16, &#x27;dt&#x27;: 8}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;distance&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;distance&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: from (0, 0) to (12, 16) in 8 seconds gives distance 20, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010.
+Equation: The distance is the straight line between the two positions, which is 20.
+Focus: The focus here is the distance: 20.</pre></li><li><h2>The Speed</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the speed of a object tracking calculator: the inputs below give the speed step by step. from (5, 5) to (17, 21) in 4 seconds gives distance 20, speed 5, velocity east 3, velocity north 4, direction 53.13010. The focus here is the speed: 5.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre># object-tracking-calculator record 3: The Speed
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x1 = inp.get(&quot;x1&quot;)
+    y1 = inp.get(&quot;y1&quot;)
+    x2 = inp.get(&quot;x2&quot;)
+    y2 = inp.get(&quot;y2&quot;)
+    dt = inp.get(&quot;dt&quot;)
+    for key, val in ((&quot;first x&quot;, x1), (&quot;first y&quot;, y1), (&quot;second x&quot;, x2), (&quot;second y&quot;, y2)):
+        if not _is_num(val) or val &lt; -1000 or val &gt; 1000:
+            return {&quot;error&quot;: f&quot;The {key} must be a number from minus one thousand to one thousand.&quot;}
+    if not _is_num(dt) or dt &lt;= 0 or dt &gt; 100:
+        return {&quot;error&quot;: &quot;The time must be a number greater than zero and no more than one hundred.&quot;}
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = _r5(math.sqrt(dx * dx + dy * dy))
+    speed = _r5(dist / dt)
+    vx = _r5(dx / dt)
+    vy = _r5(dy / dt)
+    direction = _r5(math.atan2(dy, dx) * 180 / math.pi)
+    return {&quot;x1&quot;: x1, &quot;y1&quot;: y1, &quot;x2&quot;: x2, &quot;y2&quot;: y2, &quot;dt&quot;: dt,
+            &quot;distance&quot;: dist, &quot;speed&quot;: speed, &quot;velocity_x&quot;: vx,
+            &quot;velocity_y&quot;: vy, &quot;direction_deg&quot;: direction}
+def _inputs_phrase(inp):
+    return f&quot;from ({_fmt(inp.get(&#x27;x1&#x27;))}, {_fmt(inp.get(&#x27;y1&#x27;))}) to ({_fmt(inp.get(&#x27;x2&#x27;))}, {_fmt(inp.get(&#x27;y2&#x27;))}) in {_fmt(inp.get(&#x27;dt&#x27;))} seconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; , f&quot;The speed is {_fmt(res[&#x27;distance&#x27;])} over {_fmt(inp.get(&#x27;dt&#x27;))}, which is {_fmt(res[&#x27;speed&#x27;])}.&quot; , f&quot;The direction is the angle of the motion, which is {_fmt(res[&#x27;direction_deg&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the speed the other way: the distance over the speed is {_fmt(_r5(res[&#x27;distance&#x27;] / res[&#x27;speed&#x27;])) if res[&#x27;speed&#x27;] else &#x27;none&#x27;}, the time.&quot; 
+def alt_agrees(inp, res):
+    return res[&quot;speed&quot;] == _r5(res[&quot;distance&quot;] / res[&quot;dt&quot;])
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;, f&quot;speed {_fmt(res[&#x27;speed&#x27;])}&quot;, f&quot;velocity east {_fmt(res[&#x27;velocity_x&#x27;])}&quot;, f&quot;velocity north {_fmt(res[&#x27;velocity_y&#x27;])}&quot;, f&quot;direction {_fmt(res[&#x27;direction_deg&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        dx = rng.randrange(-20, 21)
+        dy = rng.randrange(-20, 21)
+        if math.sqrt(dx * dx + dy * dy) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded tracks: {over} with more than ten metres of travel and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;x1&#x27;: 5, &#x27;y1&#x27;: 5, &#x27;x2&#x27;: 17, &#x27;y2&#x27;: 21, &#x27;dt&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;speed&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;speed&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: from (5, 5) to (17, 21) in 4 seconds gives distance 20, speed 5, velocity east 3, velocity north 4, direction 53.13010.
+Equation: The distance is the straight line between the two positions, which is 20.
+Focus: The focus here is the speed: 5.</pre></li><li><h2>The Velocity East</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the velocity east of a object tracking calculator: the inputs below give the velocity east step by step. from (-3, -4) to (0, 0) in 2 seconds gives distance 5, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010. The focus here is the velocity east: 1.50000.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre># object-tracking-calculator record 4: The Velocity East
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x1 = inp.get(&quot;x1&quot;)
+    y1 = inp.get(&quot;y1&quot;)
+    x2 = inp.get(&quot;x2&quot;)
+    y2 = inp.get(&quot;y2&quot;)
+    dt = inp.get(&quot;dt&quot;)
+    for key, val in ((&quot;first x&quot;, x1), (&quot;first y&quot;, y1), (&quot;second x&quot;, x2), (&quot;second y&quot;, y2)):
+        if not _is_num(val) or val &lt; -1000 or val &gt; 1000:
+            return {&quot;error&quot;: f&quot;The {key} must be a number from minus one thousand to one thousand.&quot;}
+    if not _is_num(dt) or dt &lt;= 0 or dt &gt; 100:
+        return {&quot;error&quot;: &quot;The time must be a number greater than zero and no more than one hundred.&quot;}
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = _r5(math.sqrt(dx * dx + dy * dy))
+    speed = _r5(dist / dt)
+    vx = _r5(dx / dt)
+    vy = _r5(dy / dt)
+    direction = _r5(math.atan2(dy, dx) * 180 / math.pi)
+    return {&quot;x1&quot;: x1, &quot;y1&quot;: y1, &quot;x2&quot;: x2, &quot;y2&quot;: y2, &quot;dt&quot;: dt,
+            &quot;distance&quot;: dist, &quot;speed&quot;: speed, &quot;velocity_x&quot;: vx,
+            &quot;velocity_y&quot;: vy, &quot;direction_deg&quot;: direction}
+def _inputs_phrase(inp):
+    return f&quot;from ({_fmt(inp.get(&#x27;x1&#x27;))}, {_fmt(inp.get(&#x27;y1&#x27;))}) to ({_fmt(inp.get(&#x27;x2&#x27;))}, {_fmt(inp.get(&#x27;y2&#x27;))}) in {_fmt(inp.get(&#x27;dt&#x27;))} seconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; , f&quot;The speed is {_fmt(res[&#x27;distance&#x27;])} over {_fmt(inp.get(&#x27;dt&#x27;))}, which is {_fmt(res[&#x27;speed&#x27;])}.&quot; , f&quot;The direction is the angle of the motion, which is {_fmt(res[&#x27;direction_deg&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the speed the other way: the distance over the speed is {_fmt(_r5(res[&#x27;distance&#x27;] / res[&#x27;speed&#x27;])) if res[&#x27;speed&#x27;] else &#x27;none&#x27;}, the time.&quot; 
+def alt_agrees(inp, res):
+    return res[&quot;speed&quot;] == _r5(res[&quot;distance&quot;] / res[&quot;dt&quot;])
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;, f&quot;speed {_fmt(res[&#x27;speed&#x27;])}&quot;, f&quot;velocity east {_fmt(res[&#x27;velocity_x&#x27;])}&quot;, f&quot;velocity north {_fmt(res[&#x27;velocity_y&#x27;])}&quot;, f&quot;direction {_fmt(res[&#x27;direction_deg&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        dx = rng.randrange(-20, 21)
+        dy = rng.randrange(-20, 21)
+        if math.sqrt(dx * dx + dy * dy) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded tracks: {over} with more than ten metres of travel and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;x1&#x27;: -3, &#x27;y1&#x27;: -4, &#x27;x2&#x27;: 0, &#x27;y2&#x27;: 0, &#x27;dt&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;velocity east&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;velocity_x&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: from (-3, -4) to (0, 0) in 2 seconds gives distance 5, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010.
+Equation: The distance is the straight line between the two positions, which is 5.
+Focus: The focus here is the velocity east: 1.50000.</pre></li><li><h2>An Object At Rest</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. from (0, 0) to (0, 0) in 0.50000 seconds gives distance 0, speed 0, velocity east 0, velocity north 0, direction 0.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre># object-tracking-calculator record 5: An Object At Rest
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x1 = inp.get(&quot;x1&quot;)
+    y1 = inp.get(&quot;y1&quot;)
+    x2 = inp.get(&quot;x2&quot;)
+    y2 = inp.get(&quot;y2&quot;)
+    dt = inp.get(&quot;dt&quot;)
+    for key, val in ((&quot;first x&quot;, x1), (&quot;first y&quot;, y1), (&quot;second x&quot;, x2), (&quot;second y&quot;, y2)):
+        if not _is_num(val) or val &lt; -1000 or val &gt; 1000:
+            return {&quot;error&quot;: f&quot;The {key} must be a number from minus one thousand to one thousand.&quot;}
+    if not _is_num(dt) or dt &lt;= 0 or dt &gt; 100:
+        return {&quot;error&quot;: &quot;The time must be a number greater than zero and no more than one hundred.&quot;}
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = _r5(math.sqrt(dx * dx + dy * dy))
+    speed = _r5(dist / dt)
+    vx = _r5(dx / dt)
+    vy = _r5(dy / dt)
+    direction = _r5(math.atan2(dy, dx) * 180 / math.pi)
+    return {&quot;x1&quot;: x1, &quot;y1&quot;: y1, &quot;x2&quot;: x2, &quot;y2&quot;: y2, &quot;dt&quot;: dt,
+            &quot;distance&quot;: dist, &quot;speed&quot;: speed, &quot;velocity_x&quot;: vx,
+            &quot;velocity_y&quot;: vy, &quot;direction_deg&quot;: direction}
+def _inputs_phrase(inp):
+    return f&quot;from ({_fmt(inp.get(&#x27;x1&#x27;))}, {_fmt(inp.get(&#x27;y1&#x27;))}) to ({_fmt(inp.get(&#x27;x2&#x27;))}, {_fmt(inp.get(&#x27;y2&#x27;))}) in {_fmt(inp.get(&#x27;dt&#x27;))} seconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; , f&quot;The speed is {_fmt(res[&#x27;distance&#x27;])} over {_fmt(inp.get(&#x27;dt&#x27;))}, which is {_fmt(res[&#x27;speed&#x27;])}.&quot; , f&quot;The direction is the angle of the motion, which is {_fmt(res[&#x27;direction_deg&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the speed the other way: the distance over the speed is {_fmt(_r5(res[&#x27;distance&#x27;] / res[&#x27;speed&#x27;])) if res[&#x27;speed&#x27;] else &#x27;none&#x27;}, the time.&quot; 
+def alt_agrees(inp, res):
+    return res[&quot;speed&quot;] == _r5(res[&quot;distance&quot;] / res[&quot;dt&quot;])
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;, f&quot;speed {_fmt(res[&#x27;speed&#x27;])}&quot;, f&quot;velocity east {_fmt(res[&#x27;velocity_x&#x27;])}&quot;, f&quot;velocity north {_fmt(res[&#x27;velocity_y&#x27;])}&quot;, f&quot;direction {_fmt(res[&#x27;direction_deg&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        dx = rng.randrange(-20, 21)
+        dy = rng.randrange(-20, 21)
+        if math.sqrt(dx * dx + dy * dy) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded tracks: {over} with more than ten metres of travel and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;x1&#x27;: 0, &#x27;y1&#x27;: 0, &#x27;x2&#x27;: 0, &#x27;y2&#x27;: 0, &#x27;dt&#x27;: 0.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: from (0, 0) to (0, 0) in 0.50000 seconds gives distance 0, speed 0, velocity east 0, velocity north 0, direction 0.
+Equation: The distance is the straight line between the two positions, which is 0.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. from (0, 0) to (3, 4) in 0 seconds is rejected: The time must be a number greater than zero and no more than one hundred.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre># object-tracking-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x1 = inp.get(&quot;x1&quot;)
+    y1 = inp.get(&quot;y1&quot;)
+    x2 = inp.get(&quot;x2&quot;)
+    y2 = inp.get(&quot;y2&quot;)
+    dt = inp.get(&quot;dt&quot;)
+    for key, val in ((&quot;first x&quot;, x1), (&quot;first y&quot;, y1), (&quot;second x&quot;, x2), (&quot;second y&quot;, y2)):
+        if not _is_num(val) or val &lt; -1000 or val &gt; 1000:
+            return {&quot;error&quot;: f&quot;The {key} must be a number from minus one thousand to one thousand.&quot;}
+    if not _is_num(dt) or dt &lt;= 0 or dt &gt; 100:
+        return {&quot;error&quot;: &quot;The time must be a number greater than zero and no more than one hundred.&quot;}
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = _r5(math.sqrt(dx * dx + dy * dy))
+    speed = _r5(dist / dt)
+    vx = _r5(dx / dt)
+    vy = _r5(dy / dt)
+    direction = _r5(math.atan2(dy, dx) * 180 / math.pi)
+    return {&quot;x1&quot;: x1, &quot;y1&quot;: y1, &quot;x2&quot;: x2, &quot;y2&quot;: y2, &quot;dt&quot;: dt,
+            &quot;distance&quot;: dist, &quot;speed&quot;: speed, &quot;velocity_x&quot;: vx,
+            &quot;velocity_y&quot;: vy, &quot;direction_deg&quot;: direction}
+def _inputs_phrase(inp):
+    return f&quot;from ({_fmt(inp.get(&#x27;x1&#x27;))}, {_fmt(inp.get(&#x27;y1&#x27;))}) to ({_fmt(inp.get(&#x27;x2&#x27;))}, {_fmt(inp.get(&#x27;y2&#x27;))}) in {_fmt(inp.get(&#x27;dt&#x27;))} seconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; , f&quot;The speed is {_fmt(res[&#x27;distance&#x27;])} over {_fmt(inp.get(&#x27;dt&#x27;))}, which is {_fmt(res[&#x27;speed&#x27;])}.&quot; , f&quot;The direction is the angle of the motion, which is {_fmt(res[&#x27;direction_deg&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the speed the other way: the distance over the speed is {_fmt(_r5(res[&#x27;distance&#x27;] / res[&#x27;speed&#x27;])) if res[&#x27;speed&#x27;] else &#x27;none&#x27;}, the time.&quot; 
+def alt_agrees(inp, res):
+    return res[&quot;speed&quot;] == _r5(res[&quot;distance&quot;] / res[&quot;dt&quot;])
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;, f&quot;speed {_fmt(res[&#x27;speed&#x27;])}&quot;, f&quot;velocity east {_fmt(res[&#x27;velocity_x&#x27;])}&quot;, f&quot;velocity north {_fmt(res[&#x27;velocity_y&#x27;])}&quot;, f&quot;direction {_fmt(res[&#x27;direction_deg&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        dx = rng.randrange(-20, 21)
+        dy = rng.randrange(-20, 21)
+        if math.sqrt(dx * dx + dy * dy) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded tracks: {over} with more than ten metres of travel and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;x1&#x27;: 0, &#x27;y1&#x27;: 0, &#x27;x2&#x27;: 3, &#x27;y2&#x27;: 4, &#x27;dt&#x27;: 0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: from (0, 0) to (3, 4) in 0 seconds is rejected: The time must be a number greater than zero and no more than one hundred.</pre></li><li><h2>The Longest Track</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. from (-1000, -1000) to (1000, 1000) in 100 seconds gives distance 2828.42712, speed 28.28427, velocity east 20, velocity north 20, direction 45.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre># object-tracking-calculator record 7: The Longest Track
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x1 = inp.get(&quot;x1&quot;)
+    y1 = inp.get(&quot;y1&quot;)
+    x2 = inp.get(&quot;x2&quot;)
+    y2 = inp.get(&quot;y2&quot;)
+    dt = inp.get(&quot;dt&quot;)
+    for key, val in ((&quot;first x&quot;, x1), (&quot;first y&quot;, y1), (&quot;second x&quot;, x2), (&quot;second y&quot;, y2)):
+        if not _is_num(val) or val &lt; -1000 or val &gt; 1000:
+            return {&quot;error&quot;: f&quot;The {key} must be a number from minus one thousand to one thousand.&quot;}
+    if not _is_num(dt) or dt &lt;= 0 or dt &gt; 100:
+        return {&quot;error&quot;: &quot;The time must be a number greater than zero and no more than one hundred.&quot;}
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = _r5(math.sqrt(dx * dx + dy * dy))
+    speed = _r5(dist / dt)
+    vx = _r5(dx / dt)
+    vy = _r5(dy / dt)
+    direction = _r5(math.atan2(dy, dx) * 180 / math.pi)
+    return {&quot;x1&quot;: x1, &quot;y1&quot;: y1, &quot;x2&quot;: x2, &quot;y2&quot;: y2, &quot;dt&quot;: dt,
+            &quot;distance&quot;: dist, &quot;speed&quot;: speed, &quot;velocity_x&quot;: vx,
+            &quot;velocity_y&quot;: vy, &quot;direction_deg&quot;: direction}
+def _inputs_phrase(inp):
+    return f&quot;from ({_fmt(inp.get(&#x27;x1&#x27;))}, {_fmt(inp.get(&#x27;y1&#x27;))}) to ({_fmt(inp.get(&#x27;x2&#x27;))}, {_fmt(inp.get(&#x27;y2&#x27;))}) in {_fmt(inp.get(&#x27;dt&#x27;))} seconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; , f&quot;The speed is {_fmt(res[&#x27;distance&#x27;])} over {_fmt(inp.get(&#x27;dt&#x27;))}, which is {_fmt(res[&#x27;speed&#x27;])}.&quot; , f&quot;The direction is the angle of the motion, which is {_fmt(res[&#x27;direction_deg&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the speed the other way: the distance over the speed is {_fmt(_r5(res[&#x27;distance&#x27;] / res[&#x27;speed&#x27;])) if res[&#x27;speed&#x27;] else &#x27;none&#x27;}, the time.&quot; 
+def alt_agrees(inp, res):
+    return res[&quot;speed&quot;] == _r5(res[&quot;distance&quot;] / res[&quot;dt&quot;])
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;, f&quot;speed {_fmt(res[&#x27;speed&#x27;])}&quot;, f&quot;velocity east {_fmt(res[&#x27;velocity_x&#x27;])}&quot;, f&quot;velocity north {_fmt(res[&#x27;velocity_y&#x27;])}&quot;, f&quot;direction {_fmt(res[&#x27;direction_deg&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        dx = rng.randrange(-20, 21)
+        dy = rng.randrange(-20, 21)
+        if math.sqrt(dx * dx + dy * dy) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded tracks: {over} with more than ten metres of travel and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;x1&#x27;: -1000, &#x27;y1&#x27;: -1000, &#x27;x2&#x27;: 1000, &#x27;y2&#x27;: 1000, &#x27;dt&#x27;: 100}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: from (-1000, -1000) to (1000, 1000) in 100 seconds gives distance 2828.42712, speed 28.28427, velocity east 20, velocity north 20, direction 45.
+Equation: The distance is the straight line between the two positions, which is 2828.42712.</pre></li><li><h2>A Large Object Tracking Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large object tracking calculator follows the same rules as a small one: only the size changes. from (-500, -500) to (500, 500) in 10 seconds gives distance 1414.21356, speed 141.42136, velocity east 100, velocity north 100, direction 45.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre># object-tracking-calculator record 8: A Large Object Tracking Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x1 = inp.get(&quot;x1&quot;)
+    y1 = inp.get(&quot;y1&quot;)
+    x2 = inp.get(&quot;x2&quot;)
+    y2 = inp.get(&quot;y2&quot;)
+    dt = inp.get(&quot;dt&quot;)
+    for key, val in ((&quot;first x&quot;, x1), (&quot;first y&quot;, y1), (&quot;second x&quot;, x2), (&quot;second y&quot;, y2)):
+        if not _is_num(val) or val &lt; -1000 or val &gt; 1000:
+            return {&quot;error&quot;: f&quot;The {key} must be a number from minus one thousand to one thousand.&quot;}
+    if not _is_num(dt) or dt &lt;= 0 or dt &gt; 100:
+        return {&quot;error&quot;: &quot;The time must be a number greater than zero and no more than one hundred.&quot;}
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = _r5(math.sqrt(dx * dx + dy * dy))
+    speed = _r5(dist / dt)
+    vx = _r5(dx / dt)
+    vy = _r5(dy / dt)
+    direction = _r5(math.atan2(dy, dx) * 180 / math.pi)
+    return {&quot;x1&quot;: x1, &quot;y1&quot;: y1, &quot;x2&quot;: x2, &quot;y2&quot;: y2, &quot;dt&quot;: dt,
+            &quot;distance&quot;: dist, &quot;speed&quot;: speed, &quot;velocity_x&quot;: vx,
+            &quot;velocity_y&quot;: vy, &quot;direction_deg&quot;: direction}
+def _inputs_phrase(inp):
+    return f&quot;from ({_fmt(inp.get(&#x27;x1&#x27;))}, {_fmt(inp.get(&#x27;y1&#x27;))}) to ({_fmt(inp.get(&#x27;x2&#x27;))}, {_fmt(inp.get(&#x27;y2&#x27;))}) in {_fmt(inp.get(&#x27;dt&#x27;))} seconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; , f&quot;The speed is {_fmt(res[&#x27;distance&#x27;])} over {_fmt(inp.get(&#x27;dt&#x27;))}, which is {_fmt(res[&#x27;speed&#x27;])}.&quot; , f&quot;The direction is the angle of the motion, which is {_fmt(res[&#x27;direction_deg&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the speed the other way: the distance over the speed is {_fmt(_r5(res[&#x27;distance&#x27;] / res[&#x27;speed&#x27;])) if res[&#x27;speed&#x27;] else &#x27;none&#x27;}, the time.&quot; 
+def alt_agrees(inp, res):
+    return res[&quot;speed&quot;] == _r5(res[&quot;distance&quot;] / res[&quot;dt&quot;])
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;, f&quot;speed {_fmt(res[&#x27;speed&#x27;])}&quot;, f&quot;velocity east {_fmt(res[&#x27;velocity_x&#x27;])}&quot;, f&quot;velocity north {_fmt(res[&#x27;velocity_y&#x27;])}&quot;, f&quot;direction {_fmt(res[&#x27;direction_deg&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        dx = rng.randrange(-20, 21)
+        dy = rng.randrange(-20, 21)
+        if math.sqrt(dx * dx + dy * dy) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded tracks: {over} with more than ten metres of travel and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;x1&#x27;: -500, &#x27;y1&#x27;: -500, &#x27;x2&#x27;: 500, &#x27;y2&#x27;: 500, &#x27;dt&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: from (-500, -500) to (500, 500) in 10 seconds gives distance 1414.21356, speed 141.42136, velocity east 100, velocity north 100, direction 45.
+Equation: The distance is the straight line between the two positions, which is 1414.21356.</pre></li><li><h2>A Small Object Tracking Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small object tracking calculator follows the same rules as a large one: only the size changes. from (0, 0) to (1, 1) in 1 seconds gives distance 1.41421, speed 1.41421, velocity east 1, velocity north 1, direction 45.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre># object-tracking-calculator record 9: A Small Object Tracking Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x1 = inp.get(&quot;x1&quot;)
+    y1 = inp.get(&quot;y1&quot;)
+    x2 = inp.get(&quot;x2&quot;)
+    y2 = inp.get(&quot;y2&quot;)
+    dt = inp.get(&quot;dt&quot;)
+    for key, val in ((&quot;first x&quot;, x1), (&quot;first y&quot;, y1), (&quot;second x&quot;, x2), (&quot;second y&quot;, y2)):
+        if not _is_num(val) or val &lt; -1000 or val &gt; 1000:
+            return {&quot;error&quot;: f&quot;The {key} must be a number from minus one thousand to one thousand.&quot;}
+    if not _is_num(dt) or dt &lt;= 0 or dt &gt; 100:
+        return {&quot;error&quot;: &quot;The time must be a number greater than zero and no more than one hundred.&quot;}
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = _r5(math.sqrt(dx * dx + dy * dy))
+    speed = _r5(dist / dt)
+    vx = _r5(dx / dt)
+    vy = _r5(dy / dt)
+    direction = _r5(math.atan2(dy, dx) * 180 / math.pi)
+    return {&quot;x1&quot;: x1, &quot;y1&quot;: y1, &quot;x2&quot;: x2, &quot;y2&quot;: y2, &quot;dt&quot;: dt,
+            &quot;distance&quot;: dist, &quot;speed&quot;: speed, &quot;velocity_x&quot;: vx,
+            &quot;velocity_y&quot;: vy, &quot;direction_deg&quot;: direction}
+def _inputs_phrase(inp):
+    return f&quot;from ({_fmt(inp.get(&#x27;x1&#x27;))}, {_fmt(inp.get(&#x27;y1&#x27;))}) to ({_fmt(inp.get(&#x27;x2&#x27;))}, {_fmt(inp.get(&#x27;y2&#x27;))}) in {_fmt(inp.get(&#x27;dt&#x27;))} seconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; , f&quot;The speed is {_fmt(res[&#x27;distance&#x27;])} over {_fmt(inp.get(&#x27;dt&#x27;))}, which is {_fmt(res[&#x27;speed&#x27;])}.&quot; , f&quot;The direction is the angle of the motion, which is {_fmt(res[&#x27;direction_deg&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the speed the other way: the distance over the speed is {_fmt(_r5(res[&#x27;distance&#x27;] / res[&#x27;speed&#x27;])) if res[&#x27;speed&#x27;] else &#x27;none&#x27;}, the time.&quot; 
+def alt_agrees(inp, res):
+    return res[&quot;speed&quot;] == _r5(res[&quot;distance&quot;] / res[&quot;dt&quot;])
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;, f&quot;speed {_fmt(res[&#x27;speed&#x27;])}&quot;, f&quot;velocity east {_fmt(res[&#x27;velocity_x&#x27;])}&quot;, f&quot;velocity north {_fmt(res[&#x27;velocity_y&#x27;])}&quot;, f&quot;direction {_fmt(res[&#x27;direction_deg&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        dx = rng.randrange(-20, 21)
+        dy = rng.randrange(-20, 21)
+        if math.sqrt(dx * dx + dy * dy) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded tracks: {over} with more than ten metres of travel and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;x1&#x27;: 0, &#x27;y1&#x27;: 0, &#x27;x2&#x27;: 1, &#x27;y2&#x27;: 1, &#x27;dt&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: from (0, 0) to (1, 1) in 1 seconds gives distance 1.41421, speed 1.41421, velocity east 1, velocity north 1, direction 45.
+Equation: The distance is the straight line between the two positions, which is 1.41421.</pre></li><li><h2>A Whole-Number Object Tracking Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. from (0, 0) to (6, 8) in 4 seconds gives distance 10, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre># object-tracking-calculator record 10: A Whole-Number Object Tracking Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x1 = inp.get(&quot;x1&quot;)
+    y1 = inp.get(&quot;y1&quot;)
+    x2 = inp.get(&quot;x2&quot;)
+    y2 = inp.get(&quot;y2&quot;)
+    dt = inp.get(&quot;dt&quot;)
+    for key, val in ((&quot;first x&quot;, x1), (&quot;first y&quot;, y1), (&quot;second x&quot;, x2), (&quot;second y&quot;, y2)):
+        if not _is_num(val) or val &lt; -1000 or val &gt; 1000:
+            return {&quot;error&quot;: f&quot;The {key} must be a number from minus one thousand to one thousand.&quot;}
+    if not _is_num(dt) or dt &lt;= 0 or dt &gt; 100:
+        return {&quot;error&quot;: &quot;The time must be a number greater than zero and no more than one hundred.&quot;}
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = _r5(math.sqrt(dx * dx + dy * dy))
+    speed = _r5(dist / dt)
+    vx = _r5(dx / dt)
+    vy = _r5(dy / dt)
+    direction = _r5(math.atan2(dy, dx) * 180 / math.pi)
+    return {&quot;x1&quot;: x1, &quot;y1&quot;: y1, &quot;x2&quot;: x2, &quot;y2&quot;: y2, &quot;dt&quot;: dt,
+            &quot;distance&quot;: dist, &quot;speed&quot;: speed, &quot;velocity_x&quot;: vx,
+            &quot;velocity_y&quot;: vy, &quot;direction_deg&quot;: direction}
+def _inputs_phrase(inp):
+    return f&quot;from ({_fmt(inp.get(&#x27;x1&#x27;))}, {_fmt(inp.get(&#x27;y1&#x27;))}) to ({_fmt(inp.get(&#x27;x2&#x27;))}, {_fmt(inp.get(&#x27;y2&#x27;))}) in {_fmt(inp.get(&#x27;dt&#x27;))} seconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; , f&quot;The speed is {_fmt(res[&#x27;distance&#x27;])} over {_fmt(inp.get(&#x27;dt&#x27;))}, which is {_fmt(res[&#x27;speed&#x27;])}.&quot; , f&quot;The direction is the angle of the motion, which is {_fmt(res[&#x27;direction_deg&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the speed the other way: the distance over the speed is {_fmt(_r5(res[&#x27;distance&#x27;] / res[&#x27;speed&#x27;])) if res[&#x27;speed&#x27;] else &#x27;none&#x27;}, the time.&quot; 
+def alt_agrees(inp, res):
+    return res[&quot;speed&quot;] == _r5(res[&quot;distance&quot;] / res[&quot;dt&quot;])
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;, f&quot;speed {_fmt(res[&#x27;speed&#x27;])}&quot;, f&quot;velocity east {_fmt(res[&#x27;velocity_x&#x27;])}&quot;, f&quot;velocity north {_fmt(res[&#x27;velocity_y&#x27;])}&quot;, f&quot;direction {_fmt(res[&#x27;direction_deg&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        dx = rng.randrange(-20, 21)
+        dy = rng.randrange(-20, 21)
+        if math.sqrt(dx * dx + dy * dy) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded tracks: {over} with more than ten metres of travel and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;x1&#x27;: 0, &#x27;y1&#x27;: 0, &#x27;x2&#x27;: 6, &#x27;y2&#x27;: 8, &#x27;dt&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: from (0, 0) to (6, 8) in 4 seconds gives distance 10, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010.
+Equation: The distance is the straight line between the two positions, which is 10.</pre></li><li><h2>A Decimal Track</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. from (0.50000, 0.50000) to (4.50000, 4.50000) in 2.50000 seconds gives distance 5.65685, speed 2.26274, velocity east 1.60000, velocity north 1.60000, direction 45.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre># object-tracking-calculator record 11: A Decimal Track
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x1 = inp.get(&quot;x1&quot;)
+    y1 = inp.get(&quot;y1&quot;)
+    x2 = inp.get(&quot;x2&quot;)
+    y2 = inp.get(&quot;y2&quot;)
+    dt = inp.get(&quot;dt&quot;)
+    for key, val in ((&quot;first x&quot;, x1), (&quot;first y&quot;, y1), (&quot;second x&quot;, x2), (&quot;second y&quot;, y2)):
+        if not _is_num(val) or val &lt; -1000 or val &gt; 1000:
+            return {&quot;error&quot;: f&quot;The {key} must be a number from minus one thousand to one thousand.&quot;}
+    if not _is_num(dt) or dt &lt;= 0 or dt &gt; 100:
+        return {&quot;error&quot;: &quot;The time must be a number greater than zero and no more than one hundred.&quot;}
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = _r5(math.sqrt(dx * dx + dy * dy))
+    speed = _r5(dist / dt)
+    vx = _r5(dx / dt)
+    vy = _r5(dy / dt)
+    direction = _r5(math.atan2(dy, dx) * 180 / math.pi)
+    return {&quot;x1&quot;: x1, &quot;y1&quot;: y1, &quot;x2&quot;: x2, &quot;y2&quot;: y2, &quot;dt&quot;: dt,
+            &quot;distance&quot;: dist, &quot;speed&quot;: speed, &quot;velocity_x&quot;: vx,
+            &quot;velocity_y&quot;: vy, &quot;direction_deg&quot;: direction}
+def _inputs_phrase(inp):
+    return f&quot;from ({_fmt(inp.get(&#x27;x1&#x27;))}, {_fmt(inp.get(&#x27;y1&#x27;))}) to ({_fmt(inp.get(&#x27;x2&#x27;))}, {_fmt(inp.get(&#x27;y2&#x27;))}) in {_fmt(inp.get(&#x27;dt&#x27;))} seconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; , f&quot;The speed is {_fmt(res[&#x27;distance&#x27;])} over {_fmt(inp.get(&#x27;dt&#x27;))}, which is {_fmt(res[&#x27;speed&#x27;])}.&quot; , f&quot;The direction is the angle of the motion, which is {_fmt(res[&#x27;direction_deg&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the speed the other way: the distance over the speed is {_fmt(_r5(res[&#x27;distance&#x27;] / res[&#x27;speed&#x27;])) if res[&#x27;speed&#x27;] else &#x27;none&#x27;}, the time.&quot; 
+def alt_agrees(inp, res):
+    return res[&quot;speed&quot;] == _r5(res[&quot;distance&quot;] / res[&quot;dt&quot;])
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;, f&quot;speed {_fmt(res[&#x27;speed&#x27;])}&quot;, f&quot;velocity east {_fmt(res[&#x27;velocity_x&#x27;])}&quot;, f&quot;velocity north {_fmt(res[&#x27;velocity_y&#x27;])}&quot;, f&quot;direction {_fmt(res[&#x27;direction_deg&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        dx = rng.randrange(-20, 21)
+        dy = rng.randrange(-20, 21)
+        if math.sqrt(dx * dx + dy * dy) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded tracks: {over} with more than ten metres of travel and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;x1&#x27;: 0.5, &#x27;y1&#x27;: 0.5, &#x27;x2&#x27;: 4.5, &#x27;y2&#x27;: 4.5, &#x27;dt&#x27;: 2.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: from (0.50000, 0.50000) to (4.50000, 4.50000) in 2.50000 seconds gives distance 5.65685, speed 2.26274, velocity east 1.60000, velocity north 1.60000, direction 45.
+Equation: The distance is the straight line between the two positions, which is 5.65685.</pre></li><li><h2>The Velocity North</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the velocity north of a object tracking calculator: the inputs below give the velocity north step by step. from (0, 0) to (12, 16) in 8 seconds gives distance 20, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010. The focus here is the velocity north: 2.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre># object-tracking-calculator record 12: The Velocity North
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x1 = inp.get(&quot;x1&quot;)
+    y1 = inp.get(&quot;y1&quot;)
+    x2 = inp.get(&quot;x2&quot;)
+    y2 = inp.get(&quot;y2&quot;)
+    dt = inp.get(&quot;dt&quot;)
+    for key, val in ((&quot;first x&quot;, x1), (&quot;first y&quot;, y1), (&quot;second x&quot;, x2), (&quot;second y&quot;, y2)):
+        if not _is_num(val) or val &lt; -1000 or val &gt; 1000:
+            return {&quot;error&quot;: f&quot;The {key} must be a number from minus one thousand to one thousand.&quot;}
+    if not _is_num(dt) or dt &lt;= 0 or dt &gt; 100:
+        return {&quot;error&quot;: &quot;The time must be a number greater than zero and no more than one hundred.&quot;}
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = _r5(math.sqrt(dx * dx + dy * dy))
+    speed = _r5(dist / dt)
+    vx = _r5(dx / dt)
+    vy = _r5(dy / dt)
+    direction = _r5(math.atan2(dy, dx) * 180 / math.pi)
+    return {&quot;x1&quot;: x1, &quot;y1&quot;: y1, &quot;x2&quot;: x2, &quot;y2&quot;: y2, &quot;dt&quot;: dt,
+            &quot;distance&quot;: dist, &quot;speed&quot;: speed, &quot;velocity_x&quot;: vx,
+            &quot;velocity_y&quot;: vy, &quot;direction_deg&quot;: direction}
+def _inputs_phrase(inp):
+    return f&quot;from ({_fmt(inp.get(&#x27;x1&#x27;))}, {_fmt(inp.get(&#x27;y1&#x27;))}) to ({_fmt(inp.get(&#x27;x2&#x27;))}, {_fmt(inp.get(&#x27;y2&#x27;))}) in {_fmt(inp.get(&#x27;dt&#x27;))} seconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; , f&quot;The speed is {_fmt(res[&#x27;distance&#x27;])} over {_fmt(inp.get(&#x27;dt&#x27;))}, which is {_fmt(res[&#x27;speed&#x27;])}.&quot; , f&quot;The direction is the angle of the motion, which is {_fmt(res[&#x27;direction_deg&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the speed the other way: the distance over the speed is {_fmt(_r5(res[&#x27;distance&#x27;] / res[&#x27;speed&#x27;])) if res[&#x27;speed&#x27;] else &#x27;none&#x27;}, the time.&quot; 
+def alt_agrees(inp, res):
+    return res[&quot;speed&quot;] == _r5(res[&quot;distance&quot;] / res[&quot;dt&quot;])
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;, f&quot;speed {_fmt(res[&#x27;speed&#x27;])}&quot;, f&quot;velocity east {_fmt(res[&#x27;velocity_x&#x27;])}&quot;, f&quot;velocity north {_fmt(res[&#x27;velocity_y&#x27;])}&quot;, f&quot;direction {_fmt(res[&#x27;direction_deg&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        dx = rng.randrange(-20, 21)
+        dy = rng.randrange(-20, 21)
+        if math.sqrt(dx * dx + dy * dy) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded tracks: {over} with more than ten metres of travel and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;x1&#x27;: 0, &#x27;y1&#x27;: 0, &#x27;x2&#x27;: 12, &#x27;y2&#x27;: 16, &#x27;dt&#x27;: 8}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;velocity north&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;velocity_y&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: from (0, 0) to (12, 16) in 8 seconds gives distance 20, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010.
+Equation: The distance is the straight line between the two positions, which is 20.
+Focus: The focus here is the velocity north: 2.</pre></li><li><h2>The Direction</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the direction of a object tracking calculator: the inputs below give the direction step by step. from (5, 5) to (17, 21) in 4 seconds gives distance 20, speed 5, velocity east 3, velocity north 4, direction 53.13010. The focus here is the direction: 53.13010.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre># object-tracking-calculator record 13: The Direction
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x1 = inp.get(&quot;x1&quot;)
+    y1 = inp.get(&quot;y1&quot;)
+    x2 = inp.get(&quot;x2&quot;)
+    y2 = inp.get(&quot;y2&quot;)
+    dt = inp.get(&quot;dt&quot;)
+    for key, val in ((&quot;first x&quot;, x1), (&quot;first y&quot;, y1), (&quot;second x&quot;, x2), (&quot;second y&quot;, y2)):
+        if not _is_num(val) or val &lt; -1000 or val &gt; 1000:
+            return {&quot;error&quot;: f&quot;The {key} must be a number from minus one thousand to one thousand.&quot;}
+    if not _is_num(dt) or dt &lt;= 0 or dt &gt; 100:
+        return {&quot;error&quot;: &quot;The time must be a number greater than zero and no more than one hundred.&quot;}
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = _r5(math.sqrt(dx * dx + dy * dy))
+    speed = _r5(dist / dt)
+    vx = _r5(dx / dt)
+    vy = _r5(dy / dt)
+    direction = _r5(math.atan2(dy, dx) * 180 / math.pi)
+    return {&quot;x1&quot;: x1, &quot;y1&quot;: y1, &quot;x2&quot;: x2, &quot;y2&quot;: y2, &quot;dt&quot;: dt,
+            &quot;distance&quot;: dist, &quot;speed&quot;: speed, &quot;velocity_x&quot;: vx,
+            &quot;velocity_y&quot;: vy, &quot;direction_deg&quot;: direction}
+def _inputs_phrase(inp):
+    return f&quot;from ({_fmt(inp.get(&#x27;x1&#x27;))}, {_fmt(inp.get(&#x27;y1&#x27;))}) to ({_fmt(inp.get(&#x27;x2&#x27;))}, {_fmt(inp.get(&#x27;y2&#x27;))}) in {_fmt(inp.get(&#x27;dt&#x27;))} seconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; , f&quot;The speed is {_fmt(res[&#x27;distance&#x27;])} over {_fmt(inp.get(&#x27;dt&#x27;))}, which is {_fmt(res[&#x27;speed&#x27;])}.&quot; , f&quot;The direction is the angle of the motion, which is {_fmt(res[&#x27;direction_deg&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the speed the other way: the distance over the speed is {_fmt(_r5(res[&#x27;distance&#x27;] / res[&#x27;speed&#x27;])) if res[&#x27;speed&#x27;] else &#x27;none&#x27;}, the time.&quot; 
+def alt_agrees(inp, res):
+    return res[&quot;speed&quot;] == _r5(res[&quot;distance&quot;] / res[&quot;dt&quot;])
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;, f&quot;speed {_fmt(res[&#x27;speed&#x27;])}&quot;, f&quot;velocity east {_fmt(res[&#x27;velocity_x&#x27;])}&quot;, f&quot;velocity north {_fmt(res[&#x27;velocity_y&#x27;])}&quot;, f&quot;direction {_fmt(res[&#x27;direction_deg&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        dx = rng.randrange(-20, 21)
+        dy = rng.randrange(-20, 21)
+        if math.sqrt(dx * dx + dy * dy) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded tracks: {over} with more than ten metres of travel and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;x1&#x27;: 5, &#x27;y1&#x27;: 5, &#x27;x2&#x27;: 17, &#x27;y2&#x27;: 21, &#x27;dt&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;direction&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;direction_deg&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: from (5, 5) to (17, 21) in 4 seconds gives distance 20, speed 5, velocity east 3, velocity north 4, direction 53.13010.
+Equation: The distance is the straight line between the two positions, which is 20.
+Focus: The focus here is the direction: 53.13010.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. from (0, 0) to (3, 4) in 2 seconds gives distance 5, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre># object-tracking-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x1 = inp.get(&quot;x1&quot;)
+    y1 = inp.get(&quot;y1&quot;)
+    x2 = inp.get(&quot;x2&quot;)
+    y2 = inp.get(&quot;y2&quot;)
+    dt = inp.get(&quot;dt&quot;)
+    for key, val in ((&quot;first x&quot;, x1), (&quot;first y&quot;, y1), (&quot;second x&quot;, x2), (&quot;second y&quot;, y2)):
+        if not _is_num(val) or val &lt; -1000 or val &gt; 1000:
+            return {&quot;error&quot;: f&quot;The {key} must be a number from minus one thousand to one thousand.&quot;}
+    if not _is_num(dt) or dt &lt;= 0 or dt &gt; 100:
+        return {&quot;error&quot;: &quot;The time must be a number greater than zero and no more than one hundred.&quot;}
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = _r5(math.sqrt(dx * dx + dy * dy))
+    speed = _r5(dist / dt)
+    vx = _r5(dx / dt)
+    vy = _r5(dy / dt)
+    direction = _r5(math.atan2(dy, dx) * 180 / math.pi)
+    return {&quot;x1&quot;: x1, &quot;y1&quot;: y1, &quot;x2&quot;: x2, &quot;y2&quot;: y2, &quot;dt&quot;: dt,
+            &quot;distance&quot;: dist, &quot;speed&quot;: speed, &quot;velocity_x&quot;: vx,
+            &quot;velocity_y&quot;: vy, &quot;direction_deg&quot;: direction}
+def _inputs_phrase(inp):
+    return f&quot;from ({_fmt(inp.get(&#x27;x1&#x27;))}, {_fmt(inp.get(&#x27;y1&#x27;))}) to ({_fmt(inp.get(&#x27;x2&#x27;))}, {_fmt(inp.get(&#x27;y2&#x27;))}) in {_fmt(inp.get(&#x27;dt&#x27;))} seconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; , f&quot;The speed is {_fmt(res[&#x27;distance&#x27;])} over {_fmt(inp.get(&#x27;dt&#x27;))}, which is {_fmt(res[&#x27;speed&#x27;])}.&quot; , f&quot;The direction is the angle of the motion, which is {_fmt(res[&#x27;direction_deg&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the speed the other way: the distance over the speed is {_fmt(_r5(res[&#x27;distance&#x27;] / res[&#x27;speed&#x27;])) if res[&#x27;speed&#x27;] else &#x27;none&#x27;}, the time.&quot; 
+def alt_agrees(inp, res):
+    return res[&quot;speed&quot;] == _r5(res[&quot;distance&quot;] / res[&quot;dt&quot;])
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;, f&quot;speed {_fmt(res[&#x27;speed&#x27;])}&quot;, f&quot;velocity east {_fmt(res[&#x27;velocity_x&#x27;])}&quot;, f&quot;velocity north {_fmt(res[&#x27;velocity_y&#x27;])}&quot;, f&quot;direction {_fmt(res[&#x27;direction_deg&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        dx = rng.randrange(-20, 21)
+        dy = rng.randrange(-20, 21)
+        if math.sqrt(dx * dx + dy * dy) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded tracks: {over} with more than ten metres of travel and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;x1&#x27;: 0, &#x27;y1&#x27;: 0, &#x27;x2&#x27;: 3, &#x27;y2&#x27;: 4, &#x27;dt&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: from (0, 0) to (3, 4) in 2 seconds gives distance 5, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010.
+Equation: The distance is the straight line between the two positions, which is 5.
+Step: The distance is the straight line between the two positions, which is 5.
+Step: The speed is 5 over 2, which is 2.50000.
+Step: The direction is the angle of the motion, which is 53.13010.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. from (0, 0) to (3, 4) in 2 seconds gives distance 5, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre># object-tracking-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x1 = inp.get(&quot;x1&quot;)
+    y1 = inp.get(&quot;y1&quot;)
+    x2 = inp.get(&quot;x2&quot;)
+    y2 = inp.get(&quot;y2&quot;)
+    dt = inp.get(&quot;dt&quot;)
+    for key, val in ((&quot;first x&quot;, x1), (&quot;first y&quot;, y1), (&quot;second x&quot;, x2), (&quot;second y&quot;, y2)):
+        if not _is_num(val) or val &lt; -1000 or val &gt; 1000:
+            return {&quot;error&quot;: f&quot;The {key} must be a number from minus one thousand to one thousand.&quot;}
+    if not _is_num(dt) or dt &lt;= 0 or dt &gt; 100:
+        return {&quot;error&quot;: &quot;The time must be a number greater than zero and no more than one hundred.&quot;}
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = _r5(math.sqrt(dx * dx + dy * dy))
+    speed = _r5(dist / dt)
+    vx = _r5(dx / dt)
+    vy = _r5(dy / dt)
+    direction = _r5(math.atan2(dy, dx) * 180 / math.pi)
+    return {&quot;x1&quot;: x1, &quot;y1&quot;: y1, &quot;x2&quot;: x2, &quot;y2&quot;: y2, &quot;dt&quot;: dt,
+            &quot;distance&quot;: dist, &quot;speed&quot;: speed, &quot;velocity_x&quot;: vx,
+            &quot;velocity_y&quot;: vy, &quot;direction_deg&quot;: direction}
+def _inputs_phrase(inp):
+    return f&quot;from ({_fmt(inp.get(&#x27;x1&#x27;))}, {_fmt(inp.get(&#x27;y1&#x27;))}) to ({_fmt(inp.get(&#x27;x2&#x27;))}, {_fmt(inp.get(&#x27;y2&#x27;))}) in {_fmt(inp.get(&#x27;dt&#x27;))} seconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; , f&quot;The speed is {_fmt(res[&#x27;distance&#x27;])} over {_fmt(inp.get(&#x27;dt&#x27;))}, which is {_fmt(res[&#x27;speed&#x27;])}.&quot; , f&quot;The direction is the angle of the motion, which is {_fmt(res[&#x27;direction_deg&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the speed the other way: the distance over the speed is {_fmt(_r5(res[&#x27;distance&#x27;] / res[&#x27;speed&#x27;])) if res[&#x27;speed&#x27;] else &#x27;none&#x27;}, the time.&quot; 
+def alt_agrees(inp, res):
+    return res[&quot;speed&quot;] == _r5(res[&quot;distance&quot;] / res[&quot;dt&quot;])
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;, f&quot;speed {_fmt(res[&#x27;speed&#x27;])}&quot;, f&quot;velocity east {_fmt(res[&#x27;velocity_x&#x27;])}&quot;, f&quot;velocity north {_fmt(res[&#x27;velocity_y&#x27;])}&quot;, f&quot;direction {_fmt(res[&#x27;direction_deg&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        dx = rng.randrange(-20, 21)
+        dy = rng.randrange(-20, 21)
+        if math.sqrt(dx * dx + dy * dy) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded tracks: {over} with more than ten metres of travel and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;x1&#x27;: 0, &#x27;y1&#x27;: 0, &#x27;x2&#x27;: 3, &#x27;y2&#x27;: 4, &#x27;dt&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: from (0, 0) to (3, 4) in 2 seconds gives distance 5, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010.
+Equation: The distance is the straight line between the two positions, which is 5.
+Second way: Check the speed the other way: the distance over the speed is 2, the time.
+The two ways agree: True.</pre></li><li><h2>A Object Tracking Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A object tracking calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. from (10, 20) to (40, 60) in 5 seconds gives distance 50, speed 10, velocity east 6, velocity north 8, direction 53.13010.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre># object-tracking-calculator record 16: A Object Tracking Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x1 = inp.get(&quot;x1&quot;)
+    y1 = inp.get(&quot;y1&quot;)
+    x2 = inp.get(&quot;x2&quot;)
+    y2 = inp.get(&quot;y2&quot;)
+    dt = inp.get(&quot;dt&quot;)
+    for key, val in ((&quot;first x&quot;, x1), (&quot;first y&quot;, y1), (&quot;second x&quot;, x2), (&quot;second y&quot;, y2)):
+        if not _is_num(val) or val &lt; -1000 or val &gt; 1000:
+            return {&quot;error&quot;: f&quot;The {key} must be a number from minus one thousand to one thousand.&quot;}
+    if not _is_num(dt) or dt &lt;= 0 or dt &gt; 100:
+        return {&quot;error&quot;: &quot;The time must be a number greater than zero and no more than one hundred.&quot;}
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = _r5(math.sqrt(dx * dx + dy * dy))
+    speed = _r5(dist / dt)
+    vx = _r5(dx / dt)
+    vy = _r5(dy / dt)
+    direction = _r5(math.atan2(dy, dx) * 180 / math.pi)
+    return {&quot;x1&quot;: x1, &quot;y1&quot;: y1, &quot;x2&quot;: x2, &quot;y2&quot;: y2, &quot;dt&quot;: dt,
+            &quot;distance&quot;: dist, &quot;speed&quot;: speed, &quot;velocity_x&quot;: vx,
+            &quot;velocity_y&quot;: vy, &quot;direction_deg&quot;: direction}
+def _inputs_phrase(inp):
+    return f&quot;from ({_fmt(inp.get(&#x27;x1&#x27;))}, {_fmt(inp.get(&#x27;y1&#x27;))}) to ({_fmt(inp.get(&#x27;x2&#x27;))}, {_fmt(inp.get(&#x27;y2&#x27;))}) in {_fmt(inp.get(&#x27;dt&#x27;))} seconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; , f&quot;The speed is {_fmt(res[&#x27;distance&#x27;])} over {_fmt(inp.get(&#x27;dt&#x27;))}, which is {_fmt(res[&#x27;speed&#x27;])}.&quot; , f&quot;The direction is the angle of the motion, which is {_fmt(res[&#x27;direction_deg&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the speed the other way: the distance over the speed is {_fmt(_r5(res[&#x27;distance&#x27;] / res[&#x27;speed&#x27;])) if res[&#x27;speed&#x27;] else &#x27;none&#x27;}, the time.&quot; 
+def alt_agrees(inp, res):
+    return res[&quot;speed&quot;] == _r5(res[&quot;distance&quot;] / res[&quot;dt&quot;])
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;, f&quot;speed {_fmt(res[&#x27;speed&#x27;])}&quot;, f&quot;velocity east {_fmt(res[&#x27;velocity_x&#x27;])}&quot;, f&quot;velocity north {_fmt(res[&#x27;velocity_y&#x27;])}&quot;, f&quot;direction {_fmt(res[&#x27;direction_deg&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        dx = rng.randrange(-20, 21)
+        dy = rng.randrange(-20, 21)
+        if math.sqrt(dx * dx + dy * dy) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded tracks: {over} with more than ten metres of travel and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;x1&#x27;: 10, &#x27;y1&#x27;: 20, &#x27;x2&#x27;: 40, &#x27;y2&#x27;: 60, &#x27;dt&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: from (10, 20) to (40, 60) in 5 seconds gives distance 50, speed 10, velocity east 6, velocity north 8, direction 53.13010.
+Equation: The distance is the straight line between the two positions, which is 50.</pre></li><li><h2>The Distance, Again</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the distance, again of a object tracking calculator: the inputs below give the distance, again step by step. from (-3, -4) to (0, 0) in 2 seconds gives distance 5, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010. The focus here is the distance, again: 5.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre># object-tracking-calculator record 17: The Distance, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x1 = inp.get(&quot;x1&quot;)
+    y1 = inp.get(&quot;y1&quot;)
+    x2 = inp.get(&quot;x2&quot;)
+    y2 = inp.get(&quot;y2&quot;)
+    dt = inp.get(&quot;dt&quot;)
+    for key, val in ((&quot;first x&quot;, x1), (&quot;first y&quot;, y1), (&quot;second x&quot;, x2), (&quot;second y&quot;, y2)):
+        if not _is_num(val) or val &lt; -1000 or val &gt; 1000:
+            return {&quot;error&quot;: f&quot;The {key} must be a number from minus one thousand to one thousand.&quot;}
+    if not _is_num(dt) or dt &lt;= 0 or dt &gt; 100:
+        return {&quot;error&quot;: &quot;The time must be a number greater than zero and no more than one hundred.&quot;}
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = _r5(math.sqrt(dx * dx + dy * dy))
+    speed = _r5(dist / dt)
+    vx = _r5(dx / dt)
+    vy = _r5(dy / dt)
+    direction = _r5(math.atan2(dy, dx) * 180 / math.pi)
+    return {&quot;x1&quot;: x1, &quot;y1&quot;: y1, &quot;x2&quot;: x2, &quot;y2&quot;: y2, &quot;dt&quot;: dt,
+            &quot;distance&quot;: dist, &quot;speed&quot;: speed, &quot;velocity_x&quot;: vx,
+            &quot;velocity_y&quot;: vy, &quot;direction_deg&quot;: direction}
+def _inputs_phrase(inp):
+    return f&quot;from ({_fmt(inp.get(&#x27;x1&#x27;))}, {_fmt(inp.get(&#x27;y1&#x27;))}) to ({_fmt(inp.get(&#x27;x2&#x27;))}, {_fmt(inp.get(&#x27;y2&#x27;))}) in {_fmt(inp.get(&#x27;dt&#x27;))} seconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; , f&quot;The speed is {_fmt(res[&#x27;distance&#x27;])} over {_fmt(inp.get(&#x27;dt&#x27;))}, which is {_fmt(res[&#x27;speed&#x27;])}.&quot; , f&quot;The direction is the angle of the motion, which is {_fmt(res[&#x27;direction_deg&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the speed the other way: the distance over the speed is {_fmt(_r5(res[&#x27;distance&#x27;] / res[&#x27;speed&#x27;])) if res[&#x27;speed&#x27;] else &#x27;none&#x27;}, the time.&quot; 
+def alt_agrees(inp, res):
+    return res[&quot;speed&quot;] == _r5(res[&quot;distance&quot;] / res[&quot;dt&quot;])
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;, f&quot;speed {_fmt(res[&#x27;speed&#x27;])}&quot;, f&quot;velocity east {_fmt(res[&#x27;velocity_x&#x27;])}&quot;, f&quot;velocity north {_fmt(res[&#x27;velocity_y&#x27;])}&quot;, f&quot;direction {_fmt(res[&#x27;direction_deg&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        dx = rng.randrange(-20, 21)
+        dy = rng.randrange(-20, 21)
+        if math.sqrt(dx * dx + dy * dy) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded tracks: {over} with more than ten metres of travel and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;x1&#x27;: -3, &#x27;y1&#x27;: -4, &#x27;x2&#x27;: 0, &#x27;y2&#x27;: 0, &#x27;dt&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;distance, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;distance&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: from (-3, -4) to (0, 0) in 2 seconds gives distance 5, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010.
+Equation: The distance is the straight line between the two positions, which is 5.
+Focus: The focus here is the distance, again: 5.</pre></li><li><h2>A Longer Track</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. from (-100, -200) to (200, 400) in 20 seconds gives distance 670.82039, speed 33.54102, velocity east 15, velocity north 30, direction 63.43495.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre># object-tracking-calculator record 18: A Longer Track
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x1 = inp.get(&quot;x1&quot;)
+    y1 = inp.get(&quot;y1&quot;)
+    x2 = inp.get(&quot;x2&quot;)
+    y2 = inp.get(&quot;y2&quot;)
+    dt = inp.get(&quot;dt&quot;)
+    for key, val in ((&quot;first x&quot;, x1), (&quot;first y&quot;, y1), (&quot;second x&quot;, x2), (&quot;second y&quot;, y2)):
+        if not _is_num(val) or val &lt; -1000 or val &gt; 1000:
+            return {&quot;error&quot;: f&quot;The {key} must be a number from minus one thousand to one thousand.&quot;}
+    if not _is_num(dt) or dt &lt;= 0 or dt &gt; 100:
+        return {&quot;error&quot;: &quot;The time must be a number greater than zero and no more than one hundred.&quot;}
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = _r5(math.sqrt(dx * dx + dy * dy))
+    speed = _r5(dist / dt)
+    vx = _r5(dx / dt)
+    vy = _r5(dy / dt)
+    direction = _r5(math.atan2(dy, dx) * 180 / math.pi)
+    return {&quot;x1&quot;: x1, &quot;y1&quot;: y1, &quot;x2&quot;: x2, &quot;y2&quot;: y2, &quot;dt&quot;: dt,
+            &quot;distance&quot;: dist, &quot;speed&quot;: speed, &quot;velocity_x&quot;: vx,
+            &quot;velocity_y&quot;: vy, &quot;direction_deg&quot;: direction}
+def _inputs_phrase(inp):
+    return f&quot;from ({_fmt(inp.get(&#x27;x1&#x27;))}, {_fmt(inp.get(&#x27;y1&#x27;))}) to ({_fmt(inp.get(&#x27;x2&#x27;))}, {_fmt(inp.get(&#x27;y2&#x27;))}) in {_fmt(inp.get(&#x27;dt&#x27;))} seconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; , f&quot;The speed is {_fmt(res[&#x27;distance&#x27;])} over {_fmt(inp.get(&#x27;dt&#x27;))}, which is {_fmt(res[&#x27;speed&#x27;])}.&quot; , f&quot;The direction is the angle of the motion, which is {_fmt(res[&#x27;direction_deg&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the speed the other way: the distance over the speed is {_fmt(_r5(res[&#x27;distance&#x27;] / res[&#x27;speed&#x27;])) if res[&#x27;speed&#x27;] else &#x27;none&#x27;}, the time.&quot; 
+def alt_agrees(inp, res):
+    return res[&quot;speed&quot;] == _r5(res[&quot;distance&quot;] / res[&quot;dt&quot;])
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;, f&quot;speed {_fmt(res[&#x27;speed&#x27;])}&quot;, f&quot;velocity east {_fmt(res[&#x27;velocity_x&#x27;])}&quot;, f&quot;velocity north {_fmt(res[&#x27;velocity_y&#x27;])}&quot;, f&quot;direction {_fmt(res[&#x27;direction_deg&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        dx = rng.randrange(-20, 21)
+        dy = rng.randrange(-20, 21)
+        if math.sqrt(dx * dx + dy * dy) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded tracks: {over} with more than ten metres of travel and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;x1&#x27;: -100, &#x27;y1&#x27;: -200, &#x27;x2&#x27;: 200, &#x27;y2&#x27;: 400, &#x27;dt&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: from (-100, -200) to (200, 400) in 20 seconds gives distance 670.82039, speed 33.54102, velocity east 15, velocity north 30, direction 63.43495.
+Equation: The distance is the straight line between the two positions, which is 670.82039.</pre></li><li><h2>The Track Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. from (0, 0) to (6, 8) in 4 seconds gives distance 10, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010. Each input is twice the textbook input.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre># object-tracking-calculator record 19: The Track Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x1 = inp.get(&quot;x1&quot;)
+    y1 = inp.get(&quot;y1&quot;)
+    x2 = inp.get(&quot;x2&quot;)
+    y2 = inp.get(&quot;y2&quot;)
+    dt = inp.get(&quot;dt&quot;)
+    for key, val in ((&quot;first x&quot;, x1), (&quot;first y&quot;, y1), (&quot;second x&quot;, x2), (&quot;second y&quot;, y2)):
+        if not _is_num(val) or val &lt; -1000 or val &gt; 1000:
+            return {&quot;error&quot;: f&quot;The {key} must be a number from minus one thousand to one thousand.&quot;}
+    if not _is_num(dt) or dt &lt;= 0 or dt &gt; 100:
+        return {&quot;error&quot;: &quot;The time must be a number greater than zero and no more than one hundred.&quot;}
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = _r5(math.sqrt(dx * dx + dy * dy))
+    speed = _r5(dist / dt)
+    vx = _r5(dx / dt)
+    vy = _r5(dy / dt)
+    direction = _r5(math.atan2(dy, dx) * 180 / math.pi)
+    return {&quot;x1&quot;: x1, &quot;y1&quot;: y1, &quot;x2&quot;: x2, &quot;y2&quot;: y2, &quot;dt&quot;: dt,
+            &quot;distance&quot;: dist, &quot;speed&quot;: speed, &quot;velocity_x&quot;: vx,
+            &quot;velocity_y&quot;: vy, &quot;direction_deg&quot;: direction}
+def _inputs_phrase(inp):
+    return f&quot;from ({_fmt(inp.get(&#x27;x1&#x27;))}, {_fmt(inp.get(&#x27;y1&#x27;))}) to ({_fmt(inp.get(&#x27;x2&#x27;))}, {_fmt(inp.get(&#x27;y2&#x27;))}) in {_fmt(inp.get(&#x27;dt&#x27;))} seconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; , f&quot;The speed is {_fmt(res[&#x27;distance&#x27;])} over {_fmt(inp.get(&#x27;dt&#x27;))}, which is {_fmt(res[&#x27;speed&#x27;])}.&quot; , f&quot;The direction is the angle of the motion, which is {_fmt(res[&#x27;direction_deg&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the speed the other way: the distance over the speed is {_fmt(_r5(res[&#x27;distance&#x27;] / res[&#x27;speed&#x27;])) if res[&#x27;speed&#x27;] else &#x27;none&#x27;}, the time.&quot; 
+def alt_agrees(inp, res):
+    return res[&quot;speed&quot;] == _r5(res[&quot;distance&quot;] / res[&quot;dt&quot;])
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;, f&quot;speed {_fmt(res[&#x27;speed&#x27;])}&quot;, f&quot;velocity east {_fmt(res[&#x27;velocity_x&#x27;])}&quot;, f&quot;velocity north {_fmt(res[&#x27;velocity_y&#x27;])}&quot;, f&quot;direction {_fmt(res[&#x27;direction_deg&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        dx = rng.randrange(-20, 21)
+        dy = rng.randrange(-20, 21)
+        if math.sqrt(dx * dx + dy * dy) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded tracks: {over} with more than ten metres of travel and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;x1&#x27;: 0, &#x27;y1&#x27;: 0, &#x27;x2&#x27;: 6, &#x27;y2&#x27;: 8, &#x27;dt&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: from (0, 0) to (6, 8) in 4 seconds gives distance 10, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010.
+Equation: The distance is the straight line between the two positions, which is 10.
+Each input is twice the textbook input.</pre></li><li><h2>The Track Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. from (0, 0) to (1.50000, 2) in 1 seconds gives distance 2.50000, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010. Each input is half the textbook input.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre># object-tracking-calculator record 20: The Track Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x1 = inp.get(&quot;x1&quot;)
+    y1 = inp.get(&quot;y1&quot;)
+    x2 = inp.get(&quot;x2&quot;)
+    y2 = inp.get(&quot;y2&quot;)
+    dt = inp.get(&quot;dt&quot;)
+    for key, val in ((&quot;first x&quot;, x1), (&quot;first y&quot;, y1), (&quot;second x&quot;, x2), (&quot;second y&quot;, y2)):
+        if not _is_num(val) or val &lt; -1000 or val &gt; 1000:
+            return {&quot;error&quot;: f&quot;The {key} must be a number from minus one thousand to one thousand.&quot;}
+    if not _is_num(dt) or dt &lt;= 0 or dt &gt; 100:
+        return {&quot;error&quot;: &quot;The time must be a number greater than zero and no more than one hundred.&quot;}
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = _r5(math.sqrt(dx * dx + dy * dy))
+    speed = _r5(dist / dt)
+    vx = _r5(dx / dt)
+    vy = _r5(dy / dt)
+    direction = _r5(math.atan2(dy, dx) * 180 / math.pi)
+    return {&quot;x1&quot;: x1, &quot;y1&quot;: y1, &quot;x2&quot;: x2, &quot;y2&quot;: y2, &quot;dt&quot;: dt,
+            &quot;distance&quot;: dist, &quot;speed&quot;: speed, &quot;velocity_x&quot;: vx,
+            &quot;velocity_y&quot;: vy, &quot;direction_deg&quot;: direction}
+def _inputs_phrase(inp):
+    return f&quot;from ({_fmt(inp.get(&#x27;x1&#x27;))}, {_fmt(inp.get(&#x27;y1&#x27;))}) to ({_fmt(inp.get(&#x27;x2&#x27;))}, {_fmt(inp.get(&#x27;y2&#x27;))}) in {_fmt(inp.get(&#x27;dt&#x27;))} seconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; , f&quot;The speed is {_fmt(res[&#x27;distance&#x27;])} over {_fmt(inp.get(&#x27;dt&#x27;))}, which is {_fmt(res[&#x27;speed&#x27;])}.&quot; , f&quot;The direction is the angle of the motion, which is {_fmt(res[&#x27;direction_deg&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the speed the other way: the distance over the speed is {_fmt(_r5(res[&#x27;distance&#x27;] / res[&#x27;speed&#x27;])) if res[&#x27;speed&#x27;] else &#x27;none&#x27;}, the time.&quot; 
+def alt_agrees(inp, res):
+    return res[&quot;speed&quot;] == _r5(res[&quot;distance&quot;] / res[&quot;dt&quot;])
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;, f&quot;speed {_fmt(res[&#x27;speed&#x27;])}&quot;, f&quot;velocity east {_fmt(res[&#x27;velocity_x&#x27;])}&quot;, f&quot;velocity north {_fmt(res[&#x27;velocity_y&#x27;])}&quot;, f&quot;direction {_fmt(res[&#x27;direction_deg&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        dx = rng.randrange(-20, 21)
+        dy = rng.randrange(-20, 21)
+        if math.sqrt(dx * dx + dy * dy) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded tracks: {over} with more than ten metres of travel and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;x1&#x27;: 0, &#x27;y1&#x27;: 0, &#x27;x2&#x27;: 1.5, &#x27;y2&#x27;: 2, &#x27;dt&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: from (0, 0) to (1.50000, 2) in 1 seconds gives distance 2.50000, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010.
+Equation: The distance is the straight line between the two positions, which is 2.50000.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Object Tracking Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded object tracking calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded tracks: 86 with more than ten metres of travel and 14 at or under it.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre># object-tracking-calculator record 21: A Hundred Object Tracking Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x1 = inp.get(&quot;x1&quot;)
+    y1 = inp.get(&quot;y1&quot;)
+    x2 = inp.get(&quot;x2&quot;)
+    y2 = inp.get(&quot;y2&quot;)
+    dt = inp.get(&quot;dt&quot;)
+    for key, val in ((&quot;first x&quot;, x1), (&quot;first y&quot;, y1), (&quot;second x&quot;, x2), (&quot;second y&quot;, y2)):
+        if not _is_num(val) or val &lt; -1000 or val &gt; 1000:
+            return {&quot;error&quot;: f&quot;The {key} must be a number from minus one thousand to one thousand.&quot;}
+    if not _is_num(dt) or dt &lt;= 0 or dt &gt; 100:
+        return {&quot;error&quot;: &quot;The time must be a number greater than zero and no more than one hundred.&quot;}
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = _r5(math.sqrt(dx * dx + dy * dy))
+    speed = _r5(dist / dt)
+    vx = _r5(dx / dt)
+    vy = _r5(dy / dt)
+    direction = _r5(math.atan2(dy, dx) * 180 / math.pi)
+    return {&quot;x1&quot;: x1, &quot;y1&quot;: y1, &quot;x2&quot;: x2, &quot;y2&quot;: y2, &quot;dt&quot;: dt,
+            &quot;distance&quot;: dist, &quot;speed&quot;: speed, &quot;velocity_x&quot;: vx,
+            &quot;velocity_y&quot;: vy, &quot;direction_deg&quot;: direction}
+def _inputs_phrase(inp):
+    return f&quot;from ({_fmt(inp.get(&#x27;x1&#x27;))}, {_fmt(inp.get(&#x27;y1&#x27;))}) to ({_fmt(inp.get(&#x27;x2&#x27;))}, {_fmt(inp.get(&#x27;y2&#x27;))}) in {_fmt(inp.get(&#x27;dt&#x27;))} seconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; , f&quot;The speed is {_fmt(res[&#x27;distance&#x27;])} over {_fmt(inp.get(&#x27;dt&#x27;))}, which is {_fmt(res[&#x27;speed&#x27;])}.&quot; , f&quot;The direction is the angle of the motion, which is {_fmt(res[&#x27;direction_deg&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the speed the other way: the distance over the speed is {_fmt(_r5(res[&#x27;distance&#x27;] / res[&#x27;speed&#x27;])) if res[&#x27;speed&#x27;] else &#x27;none&#x27;}, the time.&quot; 
+def alt_agrees(inp, res):
+    return res[&quot;speed&quot;] == _r5(res[&quot;distance&quot;] / res[&quot;dt&quot;])
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;, f&quot;speed {_fmt(res[&#x27;speed&#x27;])}&quot;, f&quot;velocity east {_fmt(res[&#x27;velocity_x&#x27;])}&quot;, f&quot;velocity north {_fmt(res[&#x27;velocity_y&#x27;])}&quot;, f&quot;direction {_fmt(res[&#x27;direction_deg&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        dx = rng.randrange(-20, 21)
+        dy = rng.randrange(-20, 21)
+        if math.sqrt(dx * dx + dy * dy) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded tracks: {over} with more than ten metres of travel and {100 - over} at or under it.&#x27;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded tracks: 86 with more than ten metres of travel and 14 at or under it.</pre></li><li><h2>A Final Object Tracking Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final object tracking calculator gathers every measure at once, so the whole calculator can be seen in one worked example. from (0, 0) to (3, 4) in 2 seconds gives distance 5, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010. All measures above come from the same inputs.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre># object-tracking-calculator record 22: A Final Object Tracking Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x1 = inp.get(&quot;x1&quot;)
+    y1 = inp.get(&quot;y1&quot;)
+    x2 = inp.get(&quot;x2&quot;)
+    y2 = inp.get(&quot;y2&quot;)
+    dt = inp.get(&quot;dt&quot;)
+    for key, val in ((&quot;first x&quot;, x1), (&quot;first y&quot;, y1), (&quot;second x&quot;, x2), (&quot;second y&quot;, y2)):
+        if not _is_num(val) or val &lt; -1000 or val &gt; 1000:
+            return {&quot;error&quot;: f&quot;The {key} must be a number from minus one thousand to one thousand.&quot;}
+    if not _is_num(dt) or dt &lt;= 0 or dt &gt; 100:
+        return {&quot;error&quot;: &quot;The time must be a number greater than zero and no more than one hundred.&quot;}
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = _r5(math.sqrt(dx * dx + dy * dy))
+    speed = _r5(dist / dt)
+    vx = _r5(dx / dt)
+    vy = _r5(dy / dt)
+    direction = _r5(math.atan2(dy, dx) * 180 / math.pi)
+    return {&quot;x1&quot;: x1, &quot;y1&quot;: y1, &quot;x2&quot;: x2, &quot;y2&quot;: y2, &quot;dt&quot;: dt,
+            &quot;distance&quot;: dist, &quot;speed&quot;: speed, &quot;velocity_x&quot;: vx,
+            &quot;velocity_y&quot;: vy, &quot;direction_deg&quot;: direction}
+def _inputs_phrase(inp):
+    return f&quot;from ({_fmt(inp.get(&#x27;x1&#x27;))}, {_fmt(inp.get(&#x27;y1&#x27;))}) to ({_fmt(inp.get(&#x27;x2&#x27;))}, {_fmt(inp.get(&#x27;y2&#x27;))}) in {_fmt(inp.get(&#x27;dt&#x27;))} seconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; , f&quot;The speed is {_fmt(res[&#x27;distance&#x27;])} over {_fmt(inp.get(&#x27;dt&#x27;))}, which is {_fmt(res[&#x27;speed&#x27;])}.&quot; , f&quot;The direction is the angle of the motion, which is {_fmt(res[&#x27;direction_deg&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the speed the other way: the distance over the speed is {_fmt(_r5(res[&#x27;distance&#x27;] / res[&#x27;speed&#x27;])) if res[&#x27;speed&#x27;] else &#x27;none&#x27;}, the time.&quot; 
+def alt_agrees(inp, res):
+    return res[&quot;speed&quot;] == _r5(res[&quot;distance&quot;] / res[&quot;dt&quot;])
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;, f&quot;speed {_fmt(res[&#x27;speed&#x27;])}&quot;, f&quot;velocity east {_fmt(res[&#x27;velocity_x&#x27;])}&quot;, f&quot;velocity north {_fmt(res[&#x27;velocity_y&#x27;])}&quot;, f&quot;direction {_fmt(res[&#x27;direction_deg&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        dx = rng.randrange(-20, 21)
+        dy = rng.randrange(-20, 21)
+        if math.sqrt(dx * dx + dy * dy) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded tracks: {over} with more than ten metres of travel and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;x1&#x27;: 0, &#x27;y1&#x27;: 0, &#x27;x2&#x27;: 3, &#x27;y2&#x27;: 4, &#x27;dt&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: from (0, 0) to (3, 4) in 2 seconds gives distance 5, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010.
+Equation: The distance is the straight line between the two positions, which is 5.
+All measures above come from the same inputs.</pre></li><li><h2>The Object Tracking Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. from (0, 0) to (3, 4) in 2 seconds gives distance 5, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre># object-tracking-calculator record 23: The Object Tracking Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x1 = inp.get(&quot;x1&quot;)
+    y1 = inp.get(&quot;y1&quot;)
+    x2 = inp.get(&quot;x2&quot;)
+    y2 = inp.get(&quot;y2&quot;)
+    dt = inp.get(&quot;dt&quot;)
+    for key, val in ((&quot;first x&quot;, x1), (&quot;first y&quot;, y1), (&quot;second x&quot;, x2), (&quot;second y&quot;, y2)):
+        if not _is_num(val) or val &lt; -1000 or val &gt; 1000:
+            return {&quot;error&quot;: f&quot;The {key} must be a number from minus one thousand to one thousand.&quot;}
+    if not _is_num(dt) or dt &lt;= 0 or dt &gt; 100:
+        return {&quot;error&quot;: &quot;The time must be a number greater than zero and no more than one hundred.&quot;}
+    dx = x2 - x1
+    dy = y2 - y1
+    dist = _r5(math.sqrt(dx * dx + dy * dy))
+    speed = _r5(dist / dt)
+    vx = _r5(dx / dt)
+    vy = _r5(dy / dt)
+    direction = _r5(math.atan2(dy, dx) * 180 / math.pi)
+    return {&quot;x1&quot;: x1, &quot;y1&quot;: y1, &quot;x2&quot;: x2, &quot;y2&quot;: y2, &quot;dt&quot;: dt,
+            &quot;distance&quot;: dist, &quot;speed&quot;: speed, &quot;velocity_x&quot;: vx,
+            &quot;velocity_y&quot;: vy, &quot;direction_deg&quot;: direction}
+def _inputs_phrase(inp):
+    return f&quot;from ({_fmt(inp.get(&#x27;x1&#x27;))}, {_fmt(inp.get(&#x27;y1&#x27;))}) to ({_fmt(inp.get(&#x27;x2&#x27;))}, {_fmt(inp.get(&#x27;y2&#x27;))}) in {_fmt(inp.get(&#x27;dt&#x27;))} seconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The distance is the straight line between the two positions, which is {_fmt(res[&#x27;distance&#x27;])}.&quot; , f&quot;The speed is {_fmt(res[&#x27;distance&#x27;])} over {_fmt(inp.get(&#x27;dt&#x27;))}, which is {_fmt(res[&#x27;speed&#x27;])}.&quot; , f&quot;The direction is the angle of the motion, which is {_fmt(res[&#x27;direction_deg&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the speed the other way: the distance over the speed is {_fmt(_r5(res[&#x27;distance&#x27;] / res[&#x27;speed&#x27;])) if res[&#x27;speed&#x27;] else &#x27;none&#x27;}, the time.&quot; 
+def alt_agrees(inp, res):
+    return res[&quot;speed&quot;] == _r5(res[&quot;distance&quot;] / res[&quot;dt&quot;])
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;, f&quot;speed {_fmt(res[&#x27;speed&#x27;])}&quot;, f&quot;velocity east {_fmt(res[&#x27;velocity_x&#x27;])}&quot;, f&quot;velocity north {_fmt(res[&#x27;velocity_y&#x27;])}&quot;, f&quot;direction {_fmt(res[&#x27;direction_deg&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        dx = rng.randrange(-20, 21)
+        dy = rng.randrange(-20, 21)
+        if math.sqrt(dx * dx + dy * dy) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded tracks: {over} with more than ten metres of travel and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;x1&#x27;: 0, &#x27;y1&#x27;: 0, &#x27;x2&#x27;: 3, &#x27;y2&#x27;: 4, &#x27;dt&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: from (0, 0) to (3, 4) in 2 seconds gives distance 5, speed 2.50000, velocity east 1.50000, velocity north 2, direction 53.13010.
+Equation: The distance is the straight line between the two positions, which is 5.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Object Tracking Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole object tracking calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A Object Tracking Calculator Is; The Distance; The Speed; The Velocity East; An Object At Rest; A Rejected Input; The Longest Track; A Large Object Tracking Calculator; A Small Object Tracking Calculator; A Whole-Number Object Tracking Calculator; A Decimal Track; The Velocity North; The Direction; Checking by Hand; Two Ways to the Same Answer; A Object Tracking Calculator in the Workshop; The Distance, Again; A Longer Track; The Track Doubled; The Track Halved; A Hundred Object Tracking Calculators; A Final Object Tracking Calculator; The Object Tracking Calculator&#x27;s Limit.</p><p><b>Math proof:</b> Distance is the straight line between two positions: the square root of the sum of the squared differences in each axis. Speed is distance over time. Velocity splits the motion by axis: the change in each axis over the time. Direction is the angle of the motion, from the arctangent of the north change over the east change. Speed is distance over time by definition, which is how the answers are checked.</p><p><b>Science proof:</b> Tracking means watching where a thing was and where it is now, and reading the motion between the two: how far it went, how fast, in which direction, and how the motion splits across the axes. Two positions and a time are enough to recover the whole motion, as long as the motion between them runs straight.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A Object Tracking Calculator Is; last: The Object Tracking Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A Object Tracking Calculator Is; last: The Object Tracking Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

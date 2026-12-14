@@ -1,0 +1,3371 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Numerical Stability Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The Numerical Stability Calculator Database (Public)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. A numerical stability calculator takes an input value, a small change in the input, an output value, and the change in the output and returns the input relative change, the output relative change, the condition number, and the error amplification. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/numerical-stability-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What A Numerical Stability Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One numerical stability calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. An input of 2 changing by 0.01000 with an output of 4 changing by 0.04000 gives input relative change 0.00500, output relative change 0.01000, condition number 2, error amplification 4.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre># numerical-stability-calculator record 1: What A Numerical Stability Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x = inp.get(&quot;input_value&quot;)
+    dx = inp.get(&quot;input_change&quot;)
+    f = inp.get(&quot;output_value&quot;)
+    df = inp.get(&quot;output_change&quot;)
+    if not _is_num(x):
+        return {&quot;error&quot;: &quot;The input value must be a number.&quot;}
+    if not _is_num(dx):
+        return {&quot;error&quot;: &quot;The input change must be a number.&quot;}
+    if not _is_num(f):
+        return {&quot;error&quot;: &quot;The output value must be a number.&quot;}
+    if not _is_num(df):
+        return {&quot;error&quot;: &quot;The output change must be a number.&quot;}
+    if x == 0:
+        return {&quot;error&quot;: &quot;The input value cannot be zero, since the input relative change would have no base.&quot;}
+    if f == 0:
+        return {&quot;error&quot;: &quot;The output value cannot be zero, since the output relative change would have no base.&quot;}
+    if dx == 0:
+        return {&quot;error&quot;: &quot;The input change cannot be zero, since the condition number would have no base.&quot;}
+    in_rel = _r5(abs(dx) / abs(x))
+    out_rel = _r5(abs(df) / abs(f))
+    return {&quot;input_value&quot;: x, &quot;input_change&quot;: dx, &quot;output_value&quot;: f, &quot;output_change&quot;: df,
+            &quot;input_relative_change&quot;: in_rel, &quot;output_relative_change&quot;: out_rel,
+            &quot;condition_number&quot;: _r5(out_rel / in_rel),
+            &quot;error_amplification&quot;: _r5(abs(df) / abs(dx))}
+
+def _inputs_phrase(inp):
+    return (f&quot;An input of {_fmt(inp.get(&#x27;input_value&#x27;))} changing by {_fmt(inp.get(&#x27;input_change&#x27;))} &quot;
+            f&quot;with an output of {_fmt(inp.get(&#x27;output_value&#x27;))} changing by {_fmt(inp.get(&#x27;output_change&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over &quot;
+            f&quot;{_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The input relative change is {_fmt(inp.get(&#x27;input_change&#x27;))} over {_fmt(inp.get(&#x27;input_value&#x27;))}, which is {_fmt(res[&#x27;input_relative_change&#x27;])}.&quot;,
+            f&quot;The output relative change is {_fmt(inp.get(&#x27;output_change&#x27;))} over {_fmt(inp.get(&#x27;output_value&#x27;))}, which is {_fmt(res[&#x27;output_relative_change&#x27;])}.&quot;,
+            f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over {_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Multiply the condition number by the input change: {_fmt(res[&#x27;condition_number&#x27;])} &quot;
+            f&quot;times {_fmt(res[&#x27;input_relative_change&#x27;])} is {_fmt(res[&#x27;output_relative_change&#x27;])}, the output change.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;condition_number&quot;] * res[&quot;input_relative_change&quot;]) == res[&quot;output_relative_change&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;input relative change {_fmt(res[&#x27;input_relative_change&#x27;])}&quot;,
+            f&quot;output relative change {_fmt(res[&#x27;output_relative_change&#x27;])}&quot;,
+            f&quot;condition number {_fmt(res[&#x27;condition_number&#x27;])}&quot;,
+            f&quot;error amplification {_fmt(res[&#x27;error_amplification&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        x = rng.randrange(1, 10)
+        dx = rng.randrange(1, 10) / 100
+        f = rng.randrange(1, 10)
+        df = rng.randrange(1, 10) / 100
+        cond = (abs(df) / f) / (abs(dx) / x)
+        if cond &gt; 2:
+            over += 1
+    return f&quot;100 seeded stabilities: {over} with a condition number above two and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;input_value&#x27;: 2.0, &#x27;input_change&#x27;: 0.01, &#x27;output_value&#x27;: 4.0, &#x27;output_change&#x27;: 0.04}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: An input of 2 changing by 0.01000 with an output of 4 changing by 0.04000 gives input relative change 0.00500, output relative change 0.01000, condition number 2, error amplification 4.
+Equation: The condition number is 0.01000 over 0.00500, which is 2.</pre></li><li><h2>The Input Relative Change</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the input relative change of a numerical stability calculator: the inputs below give the input relative change step by step. An input of 3 changing by 0.03000 with an output of 9 changing by 0.09000 gives input relative change 0.01000, output relative change 0.01000, condition number 1, error amplification 3. The focus here is the input relative change: 0.01000.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre># numerical-stability-calculator record 2: The Input Relative Change
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x = inp.get(&quot;input_value&quot;)
+    dx = inp.get(&quot;input_change&quot;)
+    f = inp.get(&quot;output_value&quot;)
+    df = inp.get(&quot;output_change&quot;)
+    if not _is_num(x):
+        return {&quot;error&quot;: &quot;The input value must be a number.&quot;}
+    if not _is_num(dx):
+        return {&quot;error&quot;: &quot;The input change must be a number.&quot;}
+    if not _is_num(f):
+        return {&quot;error&quot;: &quot;The output value must be a number.&quot;}
+    if not _is_num(df):
+        return {&quot;error&quot;: &quot;The output change must be a number.&quot;}
+    if x == 0:
+        return {&quot;error&quot;: &quot;The input value cannot be zero, since the input relative change would have no base.&quot;}
+    if f == 0:
+        return {&quot;error&quot;: &quot;The output value cannot be zero, since the output relative change would have no base.&quot;}
+    if dx == 0:
+        return {&quot;error&quot;: &quot;The input change cannot be zero, since the condition number would have no base.&quot;}
+    in_rel = _r5(abs(dx) / abs(x))
+    out_rel = _r5(abs(df) / abs(f))
+    return {&quot;input_value&quot;: x, &quot;input_change&quot;: dx, &quot;output_value&quot;: f, &quot;output_change&quot;: df,
+            &quot;input_relative_change&quot;: in_rel, &quot;output_relative_change&quot;: out_rel,
+            &quot;condition_number&quot;: _r5(out_rel / in_rel),
+            &quot;error_amplification&quot;: _r5(abs(df) / abs(dx))}
+
+def _inputs_phrase(inp):
+    return (f&quot;An input of {_fmt(inp.get(&#x27;input_value&#x27;))} changing by {_fmt(inp.get(&#x27;input_change&#x27;))} &quot;
+            f&quot;with an output of {_fmt(inp.get(&#x27;output_value&#x27;))} changing by {_fmt(inp.get(&#x27;output_change&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over &quot;
+            f&quot;{_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The input relative change is {_fmt(inp.get(&#x27;input_change&#x27;))} over {_fmt(inp.get(&#x27;input_value&#x27;))}, which is {_fmt(res[&#x27;input_relative_change&#x27;])}.&quot;,
+            f&quot;The output relative change is {_fmt(inp.get(&#x27;output_change&#x27;))} over {_fmt(inp.get(&#x27;output_value&#x27;))}, which is {_fmt(res[&#x27;output_relative_change&#x27;])}.&quot;,
+            f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over {_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Multiply the condition number by the input change: {_fmt(res[&#x27;condition_number&#x27;])} &quot;
+            f&quot;times {_fmt(res[&#x27;input_relative_change&#x27;])} is {_fmt(res[&#x27;output_relative_change&#x27;])}, the output change.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;condition_number&quot;] * res[&quot;input_relative_change&quot;]) == res[&quot;output_relative_change&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;input relative change {_fmt(res[&#x27;input_relative_change&#x27;])}&quot;,
+            f&quot;output relative change {_fmt(res[&#x27;output_relative_change&#x27;])}&quot;,
+            f&quot;condition number {_fmt(res[&#x27;condition_number&#x27;])}&quot;,
+            f&quot;error amplification {_fmt(res[&#x27;error_amplification&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        x = rng.randrange(1, 10)
+        dx = rng.randrange(1, 10) / 100
+        f = rng.randrange(1, 10)
+        df = rng.randrange(1, 10) / 100
+        cond = (abs(df) / f) / (abs(dx) / x)
+        if cond &gt; 2:
+            over += 1
+    return f&quot;100 seeded stabilities: {over} with a condition number above two and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;input_value&#x27;: 3.0, &#x27;input_change&#x27;: 0.03, &#x27;output_value&#x27;: 9.0, &#x27;output_change&#x27;: 0.09}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;input relative change&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;input_relative_change&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: An input of 3 changing by 0.03000 with an output of 9 changing by 0.09000 gives input relative change 0.01000, output relative change 0.01000, condition number 1, error amplification 3.
+Equation: The condition number is 0.01000 over 0.01000, which is 1.
+Focus: The focus here is the input relative change: 0.01000.</pre></li><li><h2>The Output Relative Change</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the output relative change of a numerical stability calculator: the inputs below give the output relative change step by step. An input of 5 changing by 0.05000 with an output of 25 changing by 0.50000 gives input relative change 0.01000, output relative change 0.02000, condition number 2, error amplification 10. The focus here is the output relative change: 0.02000.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre># numerical-stability-calculator record 3: The Output Relative Change
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x = inp.get(&quot;input_value&quot;)
+    dx = inp.get(&quot;input_change&quot;)
+    f = inp.get(&quot;output_value&quot;)
+    df = inp.get(&quot;output_change&quot;)
+    if not _is_num(x):
+        return {&quot;error&quot;: &quot;The input value must be a number.&quot;}
+    if not _is_num(dx):
+        return {&quot;error&quot;: &quot;The input change must be a number.&quot;}
+    if not _is_num(f):
+        return {&quot;error&quot;: &quot;The output value must be a number.&quot;}
+    if not _is_num(df):
+        return {&quot;error&quot;: &quot;The output change must be a number.&quot;}
+    if x == 0:
+        return {&quot;error&quot;: &quot;The input value cannot be zero, since the input relative change would have no base.&quot;}
+    if f == 0:
+        return {&quot;error&quot;: &quot;The output value cannot be zero, since the output relative change would have no base.&quot;}
+    if dx == 0:
+        return {&quot;error&quot;: &quot;The input change cannot be zero, since the condition number would have no base.&quot;}
+    in_rel = _r5(abs(dx) / abs(x))
+    out_rel = _r5(abs(df) / abs(f))
+    return {&quot;input_value&quot;: x, &quot;input_change&quot;: dx, &quot;output_value&quot;: f, &quot;output_change&quot;: df,
+            &quot;input_relative_change&quot;: in_rel, &quot;output_relative_change&quot;: out_rel,
+            &quot;condition_number&quot;: _r5(out_rel / in_rel),
+            &quot;error_amplification&quot;: _r5(abs(df) / abs(dx))}
+
+def _inputs_phrase(inp):
+    return (f&quot;An input of {_fmt(inp.get(&#x27;input_value&#x27;))} changing by {_fmt(inp.get(&#x27;input_change&#x27;))} &quot;
+            f&quot;with an output of {_fmt(inp.get(&#x27;output_value&#x27;))} changing by {_fmt(inp.get(&#x27;output_change&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over &quot;
+            f&quot;{_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The input relative change is {_fmt(inp.get(&#x27;input_change&#x27;))} over {_fmt(inp.get(&#x27;input_value&#x27;))}, which is {_fmt(res[&#x27;input_relative_change&#x27;])}.&quot;,
+            f&quot;The output relative change is {_fmt(inp.get(&#x27;output_change&#x27;))} over {_fmt(inp.get(&#x27;output_value&#x27;))}, which is {_fmt(res[&#x27;output_relative_change&#x27;])}.&quot;,
+            f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over {_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Multiply the condition number by the input change: {_fmt(res[&#x27;condition_number&#x27;])} &quot;
+            f&quot;times {_fmt(res[&#x27;input_relative_change&#x27;])} is {_fmt(res[&#x27;output_relative_change&#x27;])}, the output change.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;condition_number&quot;] * res[&quot;input_relative_change&quot;]) == res[&quot;output_relative_change&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;input relative change {_fmt(res[&#x27;input_relative_change&#x27;])}&quot;,
+            f&quot;output relative change {_fmt(res[&#x27;output_relative_change&#x27;])}&quot;,
+            f&quot;condition number {_fmt(res[&#x27;condition_number&#x27;])}&quot;,
+            f&quot;error amplification {_fmt(res[&#x27;error_amplification&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        x = rng.randrange(1, 10)
+        dx = rng.randrange(1, 10) / 100
+        f = rng.randrange(1, 10)
+        df = rng.randrange(1, 10) / 100
+        cond = (abs(df) / f) / (abs(dx) / x)
+        if cond &gt; 2:
+            over += 1
+    return f&quot;100 seeded stabilities: {over} with a condition number above two and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;input_value&#x27;: 5.0, &#x27;input_change&#x27;: 0.05, &#x27;output_value&#x27;: 25.0, &#x27;output_change&#x27;: 0.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;output relative change&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;output_relative_change&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: An input of 5 changing by 0.05000 with an output of 25 changing by 0.50000 gives input relative change 0.01000, output relative change 0.02000, condition number 2, error amplification 10.
+Equation: The condition number is 0.02000 over 0.01000, which is 2.
+Focus: The focus here is the output relative change: 0.02000.</pre></li><li><h2>The Condition Number</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the condition number of a numerical stability calculator: the inputs below give the condition number step by step. An input of 1 changing by 0.01000 with an output of 2 changing by 0.02000 gives input relative change 0.01000, output relative change 0.01000, condition number 1, error amplification 2. The focus here is the condition number: 1.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre># numerical-stability-calculator record 4: The Condition Number
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x = inp.get(&quot;input_value&quot;)
+    dx = inp.get(&quot;input_change&quot;)
+    f = inp.get(&quot;output_value&quot;)
+    df = inp.get(&quot;output_change&quot;)
+    if not _is_num(x):
+        return {&quot;error&quot;: &quot;The input value must be a number.&quot;}
+    if not _is_num(dx):
+        return {&quot;error&quot;: &quot;The input change must be a number.&quot;}
+    if not _is_num(f):
+        return {&quot;error&quot;: &quot;The output value must be a number.&quot;}
+    if not _is_num(df):
+        return {&quot;error&quot;: &quot;The output change must be a number.&quot;}
+    if x == 0:
+        return {&quot;error&quot;: &quot;The input value cannot be zero, since the input relative change would have no base.&quot;}
+    if f == 0:
+        return {&quot;error&quot;: &quot;The output value cannot be zero, since the output relative change would have no base.&quot;}
+    if dx == 0:
+        return {&quot;error&quot;: &quot;The input change cannot be zero, since the condition number would have no base.&quot;}
+    in_rel = _r5(abs(dx) / abs(x))
+    out_rel = _r5(abs(df) / abs(f))
+    return {&quot;input_value&quot;: x, &quot;input_change&quot;: dx, &quot;output_value&quot;: f, &quot;output_change&quot;: df,
+            &quot;input_relative_change&quot;: in_rel, &quot;output_relative_change&quot;: out_rel,
+            &quot;condition_number&quot;: _r5(out_rel / in_rel),
+            &quot;error_amplification&quot;: _r5(abs(df) / abs(dx))}
+
+def _inputs_phrase(inp):
+    return (f&quot;An input of {_fmt(inp.get(&#x27;input_value&#x27;))} changing by {_fmt(inp.get(&#x27;input_change&#x27;))} &quot;
+            f&quot;with an output of {_fmt(inp.get(&#x27;output_value&#x27;))} changing by {_fmt(inp.get(&#x27;output_change&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over &quot;
+            f&quot;{_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The input relative change is {_fmt(inp.get(&#x27;input_change&#x27;))} over {_fmt(inp.get(&#x27;input_value&#x27;))}, which is {_fmt(res[&#x27;input_relative_change&#x27;])}.&quot;,
+            f&quot;The output relative change is {_fmt(inp.get(&#x27;output_change&#x27;))} over {_fmt(inp.get(&#x27;output_value&#x27;))}, which is {_fmt(res[&#x27;output_relative_change&#x27;])}.&quot;,
+            f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over {_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Multiply the condition number by the input change: {_fmt(res[&#x27;condition_number&#x27;])} &quot;
+            f&quot;times {_fmt(res[&#x27;input_relative_change&#x27;])} is {_fmt(res[&#x27;output_relative_change&#x27;])}, the output change.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;condition_number&quot;] * res[&quot;input_relative_change&quot;]) == res[&quot;output_relative_change&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;input relative change {_fmt(res[&#x27;input_relative_change&#x27;])}&quot;,
+            f&quot;output relative change {_fmt(res[&#x27;output_relative_change&#x27;])}&quot;,
+            f&quot;condition number {_fmt(res[&#x27;condition_number&#x27;])}&quot;,
+            f&quot;error amplification {_fmt(res[&#x27;error_amplification&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        x = rng.randrange(1, 10)
+        dx = rng.randrange(1, 10) / 100
+        f = rng.randrange(1, 10)
+        df = rng.randrange(1, 10) / 100
+        cond = (abs(df) / f) / (abs(dx) / x)
+        if cond &gt; 2:
+            over += 1
+    return f&quot;100 seeded stabilities: {over} with a condition number above two and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;input_value&#x27;: 1.0, &#x27;input_change&#x27;: 0.01, &#x27;output_value&#x27;: 2.0, &#x27;output_change&#x27;: 0.02}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;condition number&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;condition_number&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: An input of 1 changing by 0.01000 with an output of 2 changing by 0.02000 gives input relative change 0.01000, output relative change 0.01000, condition number 1, error amplification 2.
+Equation: The condition number is 0.01000 over 0.01000, which is 1.
+Focus: The focus here is the condition number: 1.</pre></li><li><h2>The Smallest Change</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. An input of 1 changing by 0.01000 with an output of 1 changing by 0.01000 gives input relative change 0.01000, output relative change 0.01000, condition number 1, error amplification 1.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre># numerical-stability-calculator record 5: The Smallest Change
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x = inp.get(&quot;input_value&quot;)
+    dx = inp.get(&quot;input_change&quot;)
+    f = inp.get(&quot;output_value&quot;)
+    df = inp.get(&quot;output_change&quot;)
+    if not _is_num(x):
+        return {&quot;error&quot;: &quot;The input value must be a number.&quot;}
+    if not _is_num(dx):
+        return {&quot;error&quot;: &quot;The input change must be a number.&quot;}
+    if not _is_num(f):
+        return {&quot;error&quot;: &quot;The output value must be a number.&quot;}
+    if not _is_num(df):
+        return {&quot;error&quot;: &quot;The output change must be a number.&quot;}
+    if x == 0:
+        return {&quot;error&quot;: &quot;The input value cannot be zero, since the input relative change would have no base.&quot;}
+    if f == 0:
+        return {&quot;error&quot;: &quot;The output value cannot be zero, since the output relative change would have no base.&quot;}
+    if dx == 0:
+        return {&quot;error&quot;: &quot;The input change cannot be zero, since the condition number would have no base.&quot;}
+    in_rel = _r5(abs(dx) / abs(x))
+    out_rel = _r5(abs(df) / abs(f))
+    return {&quot;input_value&quot;: x, &quot;input_change&quot;: dx, &quot;output_value&quot;: f, &quot;output_change&quot;: df,
+            &quot;input_relative_change&quot;: in_rel, &quot;output_relative_change&quot;: out_rel,
+            &quot;condition_number&quot;: _r5(out_rel / in_rel),
+            &quot;error_amplification&quot;: _r5(abs(df) / abs(dx))}
+
+def _inputs_phrase(inp):
+    return (f&quot;An input of {_fmt(inp.get(&#x27;input_value&#x27;))} changing by {_fmt(inp.get(&#x27;input_change&#x27;))} &quot;
+            f&quot;with an output of {_fmt(inp.get(&#x27;output_value&#x27;))} changing by {_fmt(inp.get(&#x27;output_change&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over &quot;
+            f&quot;{_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The input relative change is {_fmt(inp.get(&#x27;input_change&#x27;))} over {_fmt(inp.get(&#x27;input_value&#x27;))}, which is {_fmt(res[&#x27;input_relative_change&#x27;])}.&quot;,
+            f&quot;The output relative change is {_fmt(inp.get(&#x27;output_change&#x27;))} over {_fmt(inp.get(&#x27;output_value&#x27;))}, which is {_fmt(res[&#x27;output_relative_change&#x27;])}.&quot;,
+            f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over {_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Multiply the condition number by the input change: {_fmt(res[&#x27;condition_number&#x27;])} &quot;
+            f&quot;times {_fmt(res[&#x27;input_relative_change&#x27;])} is {_fmt(res[&#x27;output_relative_change&#x27;])}, the output change.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;condition_number&quot;] * res[&quot;input_relative_change&quot;]) == res[&quot;output_relative_change&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;input relative change {_fmt(res[&#x27;input_relative_change&#x27;])}&quot;,
+            f&quot;output relative change {_fmt(res[&#x27;output_relative_change&#x27;])}&quot;,
+            f&quot;condition number {_fmt(res[&#x27;condition_number&#x27;])}&quot;,
+            f&quot;error amplification {_fmt(res[&#x27;error_amplification&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        x = rng.randrange(1, 10)
+        dx = rng.randrange(1, 10) / 100
+        f = rng.randrange(1, 10)
+        df = rng.randrange(1, 10) / 100
+        cond = (abs(df) / f) / (abs(dx) / x)
+        if cond &gt; 2:
+            over += 1
+    return f&quot;100 seeded stabilities: {over} with a condition number above two and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;input_value&#x27;: 1.0, &#x27;input_change&#x27;: 0.01, &#x27;output_value&#x27;: 1.0, &#x27;output_change&#x27;: 0.01}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: An input of 1 changing by 0.01000 with an output of 1 changing by 0.01000 gives input relative change 0.01000, output relative change 0.01000, condition number 1, error amplification 1.
+Equation: The condition number is 0.01000 over 0.01000, which is 1.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. An input of 2 changing by 0 with an output of 4 changing by 0.04000 is rejected: The input change cannot be zero, since the condition number would have no base.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre># numerical-stability-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x = inp.get(&quot;input_value&quot;)
+    dx = inp.get(&quot;input_change&quot;)
+    f = inp.get(&quot;output_value&quot;)
+    df = inp.get(&quot;output_change&quot;)
+    if not _is_num(x):
+        return {&quot;error&quot;: &quot;The input value must be a number.&quot;}
+    if not _is_num(dx):
+        return {&quot;error&quot;: &quot;The input change must be a number.&quot;}
+    if not _is_num(f):
+        return {&quot;error&quot;: &quot;The output value must be a number.&quot;}
+    if not _is_num(df):
+        return {&quot;error&quot;: &quot;The output change must be a number.&quot;}
+    if x == 0:
+        return {&quot;error&quot;: &quot;The input value cannot be zero, since the input relative change would have no base.&quot;}
+    if f == 0:
+        return {&quot;error&quot;: &quot;The output value cannot be zero, since the output relative change would have no base.&quot;}
+    if dx == 0:
+        return {&quot;error&quot;: &quot;The input change cannot be zero, since the condition number would have no base.&quot;}
+    in_rel = _r5(abs(dx) / abs(x))
+    out_rel = _r5(abs(df) / abs(f))
+    return {&quot;input_value&quot;: x, &quot;input_change&quot;: dx, &quot;output_value&quot;: f, &quot;output_change&quot;: df,
+            &quot;input_relative_change&quot;: in_rel, &quot;output_relative_change&quot;: out_rel,
+            &quot;condition_number&quot;: _r5(out_rel / in_rel),
+            &quot;error_amplification&quot;: _r5(abs(df) / abs(dx))}
+
+def _inputs_phrase(inp):
+    return (f&quot;An input of {_fmt(inp.get(&#x27;input_value&#x27;))} changing by {_fmt(inp.get(&#x27;input_change&#x27;))} &quot;
+            f&quot;with an output of {_fmt(inp.get(&#x27;output_value&#x27;))} changing by {_fmt(inp.get(&#x27;output_change&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over &quot;
+            f&quot;{_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The input relative change is {_fmt(inp.get(&#x27;input_change&#x27;))} over {_fmt(inp.get(&#x27;input_value&#x27;))}, which is {_fmt(res[&#x27;input_relative_change&#x27;])}.&quot;,
+            f&quot;The output relative change is {_fmt(inp.get(&#x27;output_change&#x27;))} over {_fmt(inp.get(&#x27;output_value&#x27;))}, which is {_fmt(res[&#x27;output_relative_change&#x27;])}.&quot;,
+            f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over {_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Multiply the condition number by the input change: {_fmt(res[&#x27;condition_number&#x27;])} &quot;
+            f&quot;times {_fmt(res[&#x27;input_relative_change&#x27;])} is {_fmt(res[&#x27;output_relative_change&#x27;])}, the output change.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;condition_number&quot;] * res[&quot;input_relative_change&quot;]) == res[&quot;output_relative_change&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;input relative change {_fmt(res[&#x27;input_relative_change&#x27;])}&quot;,
+            f&quot;output relative change {_fmt(res[&#x27;output_relative_change&#x27;])}&quot;,
+            f&quot;condition number {_fmt(res[&#x27;condition_number&#x27;])}&quot;,
+            f&quot;error amplification {_fmt(res[&#x27;error_amplification&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        x = rng.randrange(1, 10)
+        dx = rng.randrange(1, 10) / 100
+        f = rng.randrange(1, 10)
+        df = rng.randrange(1, 10) / 100
+        cond = (abs(df) / f) / (abs(dx) / x)
+        if cond &gt; 2:
+            over += 1
+    return f&quot;100 seeded stabilities: {over} with a condition number above two and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;input_value&#x27;: 2.0, &#x27;input_change&#x27;: 0.0, &#x27;output_value&#x27;: 4.0, &#x27;output_change&#x27;: 0.04}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: An input of 2 changing by 0 with an output of 4 changing by 0.04000 is rejected: The input change cannot be zero, since the condition number would have no base.</pre></li><li><h2>A Hundredfold Change</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. An input of 100 changing by 1 with an output of 100 changing by 1 gives input relative change 0.01000, output relative change 0.01000, condition number 1, error amplification 1.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre># numerical-stability-calculator record 7: A Hundredfold Change
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x = inp.get(&quot;input_value&quot;)
+    dx = inp.get(&quot;input_change&quot;)
+    f = inp.get(&quot;output_value&quot;)
+    df = inp.get(&quot;output_change&quot;)
+    if not _is_num(x):
+        return {&quot;error&quot;: &quot;The input value must be a number.&quot;}
+    if not _is_num(dx):
+        return {&quot;error&quot;: &quot;The input change must be a number.&quot;}
+    if not _is_num(f):
+        return {&quot;error&quot;: &quot;The output value must be a number.&quot;}
+    if not _is_num(df):
+        return {&quot;error&quot;: &quot;The output change must be a number.&quot;}
+    if x == 0:
+        return {&quot;error&quot;: &quot;The input value cannot be zero, since the input relative change would have no base.&quot;}
+    if f == 0:
+        return {&quot;error&quot;: &quot;The output value cannot be zero, since the output relative change would have no base.&quot;}
+    if dx == 0:
+        return {&quot;error&quot;: &quot;The input change cannot be zero, since the condition number would have no base.&quot;}
+    in_rel = _r5(abs(dx) / abs(x))
+    out_rel = _r5(abs(df) / abs(f))
+    return {&quot;input_value&quot;: x, &quot;input_change&quot;: dx, &quot;output_value&quot;: f, &quot;output_change&quot;: df,
+            &quot;input_relative_change&quot;: in_rel, &quot;output_relative_change&quot;: out_rel,
+            &quot;condition_number&quot;: _r5(out_rel / in_rel),
+            &quot;error_amplification&quot;: _r5(abs(df) / abs(dx))}
+
+def _inputs_phrase(inp):
+    return (f&quot;An input of {_fmt(inp.get(&#x27;input_value&#x27;))} changing by {_fmt(inp.get(&#x27;input_change&#x27;))} &quot;
+            f&quot;with an output of {_fmt(inp.get(&#x27;output_value&#x27;))} changing by {_fmt(inp.get(&#x27;output_change&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over &quot;
+            f&quot;{_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The input relative change is {_fmt(inp.get(&#x27;input_change&#x27;))} over {_fmt(inp.get(&#x27;input_value&#x27;))}, which is {_fmt(res[&#x27;input_relative_change&#x27;])}.&quot;,
+            f&quot;The output relative change is {_fmt(inp.get(&#x27;output_change&#x27;))} over {_fmt(inp.get(&#x27;output_value&#x27;))}, which is {_fmt(res[&#x27;output_relative_change&#x27;])}.&quot;,
+            f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over {_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Multiply the condition number by the input change: {_fmt(res[&#x27;condition_number&#x27;])} &quot;
+            f&quot;times {_fmt(res[&#x27;input_relative_change&#x27;])} is {_fmt(res[&#x27;output_relative_change&#x27;])}, the output change.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;condition_number&quot;] * res[&quot;input_relative_change&quot;]) == res[&quot;output_relative_change&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;input relative change {_fmt(res[&#x27;input_relative_change&#x27;])}&quot;,
+            f&quot;output relative change {_fmt(res[&#x27;output_relative_change&#x27;])}&quot;,
+            f&quot;condition number {_fmt(res[&#x27;condition_number&#x27;])}&quot;,
+            f&quot;error amplification {_fmt(res[&#x27;error_amplification&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        x = rng.randrange(1, 10)
+        dx = rng.randrange(1, 10) / 100
+        f = rng.randrange(1, 10)
+        df = rng.randrange(1, 10) / 100
+        cond = (abs(df) / f) / (abs(dx) / x)
+        if cond &gt; 2:
+            over += 1
+    return f&quot;100 seeded stabilities: {over} with a condition number above two and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;input_value&#x27;: 100.0, &#x27;input_change&#x27;: 1.0, &#x27;output_value&#x27;: 100.0, &#x27;output_change&#x27;: 1.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: An input of 100 changing by 1 with an output of 100 changing by 1 gives input relative change 0.01000, output relative change 0.01000, condition number 1, error amplification 1.
+Equation: The condition number is 0.01000 over 0.01000, which is 1.</pre></li><li><h2>A Large Numerical Stability Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large numerical stability calculator follows the same rules as a small one: only the size changes. An input of 50 changing by 0.50000 with an output of 100 changing by 2 gives input relative change 0.01000, output relative change 0.02000, condition number 2, error amplification 4.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre># numerical-stability-calculator record 8: A Large Numerical Stability Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x = inp.get(&quot;input_value&quot;)
+    dx = inp.get(&quot;input_change&quot;)
+    f = inp.get(&quot;output_value&quot;)
+    df = inp.get(&quot;output_change&quot;)
+    if not _is_num(x):
+        return {&quot;error&quot;: &quot;The input value must be a number.&quot;}
+    if not _is_num(dx):
+        return {&quot;error&quot;: &quot;The input change must be a number.&quot;}
+    if not _is_num(f):
+        return {&quot;error&quot;: &quot;The output value must be a number.&quot;}
+    if not _is_num(df):
+        return {&quot;error&quot;: &quot;The output change must be a number.&quot;}
+    if x == 0:
+        return {&quot;error&quot;: &quot;The input value cannot be zero, since the input relative change would have no base.&quot;}
+    if f == 0:
+        return {&quot;error&quot;: &quot;The output value cannot be zero, since the output relative change would have no base.&quot;}
+    if dx == 0:
+        return {&quot;error&quot;: &quot;The input change cannot be zero, since the condition number would have no base.&quot;}
+    in_rel = _r5(abs(dx) / abs(x))
+    out_rel = _r5(abs(df) / abs(f))
+    return {&quot;input_value&quot;: x, &quot;input_change&quot;: dx, &quot;output_value&quot;: f, &quot;output_change&quot;: df,
+            &quot;input_relative_change&quot;: in_rel, &quot;output_relative_change&quot;: out_rel,
+            &quot;condition_number&quot;: _r5(out_rel / in_rel),
+            &quot;error_amplification&quot;: _r5(abs(df) / abs(dx))}
+
+def _inputs_phrase(inp):
+    return (f&quot;An input of {_fmt(inp.get(&#x27;input_value&#x27;))} changing by {_fmt(inp.get(&#x27;input_change&#x27;))} &quot;
+            f&quot;with an output of {_fmt(inp.get(&#x27;output_value&#x27;))} changing by {_fmt(inp.get(&#x27;output_change&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over &quot;
+            f&quot;{_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The input relative change is {_fmt(inp.get(&#x27;input_change&#x27;))} over {_fmt(inp.get(&#x27;input_value&#x27;))}, which is {_fmt(res[&#x27;input_relative_change&#x27;])}.&quot;,
+            f&quot;The output relative change is {_fmt(inp.get(&#x27;output_change&#x27;))} over {_fmt(inp.get(&#x27;output_value&#x27;))}, which is {_fmt(res[&#x27;output_relative_change&#x27;])}.&quot;,
+            f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over {_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Multiply the condition number by the input change: {_fmt(res[&#x27;condition_number&#x27;])} &quot;
+            f&quot;times {_fmt(res[&#x27;input_relative_change&#x27;])} is {_fmt(res[&#x27;output_relative_change&#x27;])}, the output change.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;condition_number&quot;] * res[&quot;input_relative_change&quot;]) == res[&quot;output_relative_change&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;input relative change {_fmt(res[&#x27;input_relative_change&#x27;])}&quot;,
+            f&quot;output relative change {_fmt(res[&#x27;output_relative_change&#x27;])}&quot;,
+            f&quot;condition number {_fmt(res[&#x27;condition_number&#x27;])}&quot;,
+            f&quot;error amplification {_fmt(res[&#x27;error_amplification&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        x = rng.randrange(1, 10)
+        dx = rng.randrange(1, 10) / 100
+        f = rng.randrange(1, 10)
+        df = rng.randrange(1, 10) / 100
+        cond = (abs(df) / f) / (abs(dx) / x)
+        if cond &gt; 2:
+            over += 1
+    return f&quot;100 seeded stabilities: {over} with a condition number above two and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;input_value&#x27;: 50.0, &#x27;input_change&#x27;: 0.5, &#x27;output_value&#x27;: 100.0, &#x27;output_change&#x27;: 2.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: An input of 50 changing by 0.50000 with an output of 100 changing by 2 gives input relative change 0.01000, output relative change 0.02000, condition number 2, error amplification 4.
+Equation: The condition number is 0.02000 over 0.01000, which is 2.</pre></li><li><h2>A Small Numerical Stability Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small numerical stability calculator follows the same rules as a large one: only the size changes. An input of 0.50000 changing by 0.01000 with an output of 0.50000 changing by 0.01000 gives input relative change 0.02000, output relative change 0.02000, condition number 1, error amplification 1.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre># numerical-stability-calculator record 9: A Small Numerical Stability Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x = inp.get(&quot;input_value&quot;)
+    dx = inp.get(&quot;input_change&quot;)
+    f = inp.get(&quot;output_value&quot;)
+    df = inp.get(&quot;output_change&quot;)
+    if not _is_num(x):
+        return {&quot;error&quot;: &quot;The input value must be a number.&quot;}
+    if not _is_num(dx):
+        return {&quot;error&quot;: &quot;The input change must be a number.&quot;}
+    if not _is_num(f):
+        return {&quot;error&quot;: &quot;The output value must be a number.&quot;}
+    if not _is_num(df):
+        return {&quot;error&quot;: &quot;The output change must be a number.&quot;}
+    if x == 0:
+        return {&quot;error&quot;: &quot;The input value cannot be zero, since the input relative change would have no base.&quot;}
+    if f == 0:
+        return {&quot;error&quot;: &quot;The output value cannot be zero, since the output relative change would have no base.&quot;}
+    if dx == 0:
+        return {&quot;error&quot;: &quot;The input change cannot be zero, since the condition number would have no base.&quot;}
+    in_rel = _r5(abs(dx) / abs(x))
+    out_rel = _r5(abs(df) / abs(f))
+    return {&quot;input_value&quot;: x, &quot;input_change&quot;: dx, &quot;output_value&quot;: f, &quot;output_change&quot;: df,
+            &quot;input_relative_change&quot;: in_rel, &quot;output_relative_change&quot;: out_rel,
+            &quot;condition_number&quot;: _r5(out_rel / in_rel),
+            &quot;error_amplification&quot;: _r5(abs(df) / abs(dx))}
+
+def _inputs_phrase(inp):
+    return (f&quot;An input of {_fmt(inp.get(&#x27;input_value&#x27;))} changing by {_fmt(inp.get(&#x27;input_change&#x27;))} &quot;
+            f&quot;with an output of {_fmt(inp.get(&#x27;output_value&#x27;))} changing by {_fmt(inp.get(&#x27;output_change&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over &quot;
+            f&quot;{_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The input relative change is {_fmt(inp.get(&#x27;input_change&#x27;))} over {_fmt(inp.get(&#x27;input_value&#x27;))}, which is {_fmt(res[&#x27;input_relative_change&#x27;])}.&quot;,
+            f&quot;The output relative change is {_fmt(inp.get(&#x27;output_change&#x27;))} over {_fmt(inp.get(&#x27;output_value&#x27;))}, which is {_fmt(res[&#x27;output_relative_change&#x27;])}.&quot;,
+            f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over {_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Multiply the condition number by the input change: {_fmt(res[&#x27;condition_number&#x27;])} &quot;
+            f&quot;times {_fmt(res[&#x27;input_relative_change&#x27;])} is {_fmt(res[&#x27;output_relative_change&#x27;])}, the output change.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;condition_number&quot;] * res[&quot;input_relative_change&quot;]) == res[&quot;output_relative_change&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;input relative change {_fmt(res[&#x27;input_relative_change&#x27;])}&quot;,
+            f&quot;output relative change {_fmt(res[&#x27;output_relative_change&#x27;])}&quot;,
+            f&quot;condition number {_fmt(res[&#x27;condition_number&#x27;])}&quot;,
+            f&quot;error amplification {_fmt(res[&#x27;error_amplification&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        x = rng.randrange(1, 10)
+        dx = rng.randrange(1, 10) / 100
+        f = rng.randrange(1, 10)
+        df = rng.randrange(1, 10) / 100
+        cond = (abs(df) / f) / (abs(dx) / x)
+        if cond &gt; 2:
+            over += 1
+    return f&quot;100 seeded stabilities: {over} with a condition number above two and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;input_value&#x27;: 0.5, &#x27;input_change&#x27;: 0.01, &#x27;output_value&#x27;: 0.5, &#x27;output_change&#x27;: 0.01}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: An input of 0.50000 changing by 0.01000 with an output of 0.50000 changing by 0.01000 gives input relative change 0.02000, output relative change 0.02000, condition number 1, error amplification 1.
+Equation: The condition number is 0.02000 over 0.02000, which is 1.</pre></li><li><h2>A Whole-Number Numerical Stability Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. An input of 4 changing by 0.04000 with an output of 8 changing by 0.16000 gives input relative change 0.01000, output relative change 0.02000, condition number 2, error amplification 4.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre># numerical-stability-calculator record 10: A Whole-Number Numerical Stability Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x = inp.get(&quot;input_value&quot;)
+    dx = inp.get(&quot;input_change&quot;)
+    f = inp.get(&quot;output_value&quot;)
+    df = inp.get(&quot;output_change&quot;)
+    if not _is_num(x):
+        return {&quot;error&quot;: &quot;The input value must be a number.&quot;}
+    if not _is_num(dx):
+        return {&quot;error&quot;: &quot;The input change must be a number.&quot;}
+    if not _is_num(f):
+        return {&quot;error&quot;: &quot;The output value must be a number.&quot;}
+    if not _is_num(df):
+        return {&quot;error&quot;: &quot;The output change must be a number.&quot;}
+    if x == 0:
+        return {&quot;error&quot;: &quot;The input value cannot be zero, since the input relative change would have no base.&quot;}
+    if f == 0:
+        return {&quot;error&quot;: &quot;The output value cannot be zero, since the output relative change would have no base.&quot;}
+    if dx == 0:
+        return {&quot;error&quot;: &quot;The input change cannot be zero, since the condition number would have no base.&quot;}
+    in_rel = _r5(abs(dx) / abs(x))
+    out_rel = _r5(abs(df) / abs(f))
+    return {&quot;input_value&quot;: x, &quot;input_change&quot;: dx, &quot;output_value&quot;: f, &quot;output_change&quot;: df,
+            &quot;input_relative_change&quot;: in_rel, &quot;output_relative_change&quot;: out_rel,
+            &quot;condition_number&quot;: _r5(out_rel / in_rel),
+            &quot;error_amplification&quot;: _r5(abs(df) / abs(dx))}
+
+def _inputs_phrase(inp):
+    return (f&quot;An input of {_fmt(inp.get(&#x27;input_value&#x27;))} changing by {_fmt(inp.get(&#x27;input_change&#x27;))} &quot;
+            f&quot;with an output of {_fmt(inp.get(&#x27;output_value&#x27;))} changing by {_fmt(inp.get(&#x27;output_change&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over &quot;
+            f&quot;{_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The input relative change is {_fmt(inp.get(&#x27;input_change&#x27;))} over {_fmt(inp.get(&#x27;input_value&#x27;))}, which is {_fmt(res[&#x27;input_relative_change&#x27;])}.&quot;,
+            f&quot;The output relative change is {_fmt(inp.get(&#x27;output_change&#x27;))} over {_fmt(inp.get(&#x27;output_value&#x27;))}, which is {_fmt(res[&#x27;output_relative_change&#x27;])}.&quot;,
+            f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over {_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Multiply the condition number by the input change: {_fmt(res[&#x27;condition_number&#x27;])} &quot;
+            f&quot;times {_fmt(res[&#x27;input_relative_change&#x27;])} is {_fmt(res[&#x27;output_relative_change&#x27;])}, the output change.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;condition_number&quot;] * res[&quot;input_relative_change&quot;]) == res[&quot;output_relative_change&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;input relative change {_fmt(res[&#x27;input_relative_change&#x27;])}&quot;,
+            f&quot;output relative change {_fmt(res[&#x27;output_relative_change&#x27;])}&quot;,
+            f&quot;condition number {_fmt(res[&#x27;condition_number&#x27;])}&quot;,
+            f&quot;error amplification {_fmt(res[&#x27;error_amplification&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        x = rng.randrange(1, 10)
+        dx = rng.randrange(1, 10) / 100
+        f = rng.randrange(1, 10)
+        df = rng.randrange(1, 10) / 100
+        cond = (abs(df) / f) / (abs(dx) / x)
+        if cond &gt; 2:
+            over += 1
+    return f&quot;100 seeded stabilities: {over} with a condition number above two and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;input_value&#x27;: 4.0, &#x27;input_change&#x27;: 0.04, &#x27;output_value&#x27;: 8.0, &#x27;output_change&#x27;: 0.16}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: An input of 4 changing by 0.04000 with an output of 8 changing by 0.16000 gives input relative change 0.01000, output relative change 0.02000, condition number 2, error amplification 4.
+Equation: The condition number is 0.02000 over 0.01000, which is 2.</pre></li><li><h2>A Second Stability</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. An input of 2.50000 changing by 0.05000 with an output of 5 changing by 0.10000 gives input relative change 0.02000, output relative change 0.02000, condition number 1, error amplification 2.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre># numerical-stability-calculator record 11: A Second Stability
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x = inp.get(&quot;input_value&quot;)
+    dx = inp.get(&quot;input_change&quot;)
+    f = inp.get(&quot;output_value&quot;)
+    df = inp.get(&quot;output_change&quot;)
+    if not _is_num(x):
+        return {&quot;error&quot;: &quot;The input value must be a number.&quot;}
+    if not _is_num(dx):
+        return {&quot;error&quot;: &quot;The input change must be a number.&quot;}
+    if not _is_num(f):
+        return {&quot;error&quot;: &quot;The output value must be a number.&quot;}
+    if not _is_num(df):
+        return {&quot;error&quot;: &quot;The output change must be a number.&quot;}
+    if x == 0:
+        return {&quot;error&quot;: &quot;The input value cannot be zero, since the input relative change would have no base.&quot;}
+    if f == 0:
+        return {&quot;error&quot;: &quot;The output value cannot be zero, since the output relative change would have no base.&quot;}
+    if dx == 0:
+        return {&quot;error&quot;: &quot;The input change cannot be zero, since the condition number would have no base.&quot;}
+    in_rel = _r5(abs(dx) / abs(x))
+    out_rel = _r5(abs(df) / abs(f))
+    return {&quot;input_value&quot;: x, &quot;input_change&quot;: dx, &quot;output_value&quot;: f, &quot;output_change&quot;: df,
+            &quot;input_relative_change&quot;: in_rel, &quot;output_relative_change&quot;: out_rel,
+            &quot;condition_number&quot;: _r5(out_rel / in_rel),
+            &quot;error_amplification&quot;: _r5(abs(df) / abs(dx))}
+
+def _inputs_phrase(inp):
+    return (f&quot;An input of {_fmt(inp.get(&#x27;input_value&#x27;))} changing by {_fmt(inp.get(&#x27;input_change&#x27;))} &quot;
+            f&quot;with an output of {_fmt(inp.get(&#x27;output_value&#x27;))} changing by {_fmt(inp.get(&#x27;output_change&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over &quot;
+            f&quot;{_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The input relative change is {_fmt(inp.get(&#x27;input_change&#x27;))} over {_fmt(inp.get(&#x27;input_value&#x27;))}, which is {_fmt(res[&#x27;input_relative_change&#x27;])}.&quot;,
+            f&quot;The output relative change is {_fmt(inp.get(&#x27;output_change&#x27;))} over {_fmt(inp.get(&#x27;output_value&#x27;))}, which is {_fmt(res[&#x27;output_relative_change&#x27;])}.&quot;,
+            f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over {_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Multiply the condition number by the input change: {_fmt(res[&#x27;condition_number&#x27;])} &quot;
+            f&quot;times {_fmt(res[&#x27;input_relative_change&#x27;])} is {_fmt(res[&#x27;output_relative_change&#x27;])}, the output change.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;condition_number&quot;] * res[&quot;input_relative_change&quot;]) == res[&quot;output_relative_change&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;input relative change {_fmt(res[&#x27;input_relative_change&#x27;])}&quot;,
+            f&quot;output relative change {_fmt(res[&#x27;output_relative_change&#x27;])}&quot;,
+            f&quot;condition number {_fmt(res[&#x27;condition_number&#x27;])}&quot;,
+            f&quot;error amplification {_fmt(res[&#x27;error_amplification&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        x = rng.randrange(1, 10)
+        dx = rng.randrange(1, 10) / 100
+        f = rng.randrange(1, 10)
+        df = rng.randrange(1, 10) / 100
+        cond = (abs(df) / f) / (abs(dx) / x)
+        if cond &gt; 2:
+            over += 1
+    return f&quot;100 seeded stabilities: {over} with a condition number above two and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;input_value&#x27;: 2.5, &#x27;input_change&#x27;: 0.05, &#x27;output_value&#x27;: 5.0, &#x27;output_change&#x27;: 0.1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: An input of 2.50000 changing by 0.05000 with an output of 5 changing by 0.10000 gives input relative change 0.02000, output relative change 0.02000, condition number 1, error amplification 2.
+Equation: The condition number is 0.02000 over 0.02000, which is 1.</pre></li><li><h2>The Error Amplification</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the error amplification of a numerical stability calculator: the inputs below give the error amplification step by step. An input of 6 changing by 0.06000 with an output of 12 changing by 0.12000 gives input relative change 0.01000, output relative change 0.01000, condition number 1, error amplification 2. The focus here is the error amplification: 2.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre># numerical-stability-calculator record 12: The Error Amplification
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x = inp.get(&quot;input_value&quot;)
+    dx = inp.get(&quot;input_change&quot;)
+    f = inp.get(&quot;output_value&quot;)
+    df = inp.get(&quot;output_change&quot;)
+    if not _is_num(x):
+        return {&quot;error&quot;: &quot;The input value must be a number.&quot;}
+    if not _is_num(dx):
+        return {&quot;error&quot;: &quot;The input change must be a number.&quot;}
+    if not _is_num(f):
+        return {&quot;error&quot;: &quot;The output value must be a number.&quot;}
+    if not _is_num(df):
+        return {&quot;error&quot;: &quot;The output change must be a number.&quot;}
+    if x == 0:
+        return {&quot;error&quot;: &quot;The input value cannot be zero, since the input relative change would have no base.&quot;}
+    if f == 0:
+        return {&quot;error&quot;: &quot;The output value cannot be zero, since the output relative change would have no base.&quot;}
+    if dx == 0:
+        return {&quot;error&quot;: &quot;The input change cannot be zero, since the condition number would have no base.&quot;}
+    in_rel = _r5(abs(dx) / abs(x))
+    out_rel = _r5(abs(df) / abs(f))
+    return {&quot;input_value&quot;: x, &quot;input_change&quot;: dx, &quot;output_value&quot;: f, &quot;output_change&quot;: df,
+            &quot;input_relative_change&quot;: in_rel, &quot;output_relative_change&quot;: out_rel,
+            &quot;condition_number&quot;: _r5(out_rel / in_rel),
+            &quot;error_amplification&quot;: _r5(abs(df) / abs(dx))}
+
+def _inputs_phrase(inp):
+    return (f&quot;An input of {_fmt(inp.get(&#x27;input_value&#x27;))} changing by {_fmt(inp.get(&#x27;input_change&#x27;))} &quot;
+            f&quot;with an output of {_fmt(inp.get(&#x27;output_value&#x27;))} changing by {_fmt(inp.get(&#x27;output_change&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over &quot;
+            f&quot;{_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The input relative change is {_fmt(inp.get(&#x27;input_change&#x27;))} over {_fmt(inp.get(&#x27;input_value&#x27;))}, which is {_fmt(res[&#x27;input_relative_change&#x27;])}.&quot;,
+            f&quot;The output relative change is {_fmt(inp.get(&#x27;output_change&#x27;))} over {_fmt(inp.get(&#x27;output_value&#x27;))}, which is {_fmt(res[&#x27;output_relative_change&#x27;])}.&quot;,
+            f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over {_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Multiply the condition number by the input change: {_fmt(res[&#x27;condition_number&#x27;])} &quot;
+            f&quot;times {_fmt(res[&#x27;input_relative_change&#x27;])} is {_fmt(res[&#x27;output_relative_change&#x27;])}, the output change.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;condition_number&quot;] * res[&quot;input_relative_change&quot;]) == res[&quot;output_relative_change&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;input relative change {_fmt(res[&#x27;input_relative_change&#x27;])}&quot;,
+            f&quot;output relative change {_fmt(res[&#x27;output_relative_change&#x27;])}&quot;,
+            f&quot;condition number {_fmt(res[&#x27;condition_number&#x27;])}&quot;,
+            f&quot;error amplification {_fmt(res[&#x27;error_amplification&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        x = rng.randrange(1, 10)
+        dx = rng.randrange(1, 10) / 100
+        f = rng.randrange(1, 10)
+        df = rng.randrange(1, 10) / 100
+        cond = (abs(df) / f) / (abs(dx) / x)
+        if cond &gt; 2:
+            over += 1
+    return f&quot;100 seeded stabilities: {over} with a condition number above two and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;input_value&#x27;: 6.0, &#x27;input_change&#x27;: 0.06, &#x27;output_value&#x27;: 12.0, &#x27;output_change&#x27;: 0.12}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;error amplification&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;error_amplification&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: An input of 6 changing by 0.06000 with an output of 12 changing by 0.12000 gives input relative change 0.01000, output relative change 0.01000, condition number 1, error amplification 2.
+Equation: The condition number is 0.01000 over 0.01000, which is 1.
+Focus: The focus here is the error amplification: 2.</pre></li><li><h2>The Condition Number, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the condition number, again of a numerical stability calculator: the inputs below give the condition number, again step by step. An input of 7 changing by 0.07000 with an output of 14 changing by 0.28000 gives input relative change 0.01000, output relative change 0.02000, condition number 2, error amplification 4. The focus here is the condition number, again: 2.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre># numerical-stability-calculator record 13: The Condition Number, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x = inp.get(&quot;input_value&quot;)
+    dx = inp.get(&quot;input_change&quot;)
+    f = inp.get(&quot;output_value&quot;)
+    df = inp.get(&quot;output_change&quot;)
+    if not _is_num(x):
+        return {&quot;error&quot;: &quot;The input value must be a number.&quot;}
+    if not _is_num(dx):
+        return {&quot;error&quot;: &quot;The input change must be a number.&quot;}
+    if not _is_num(f):
+        return {&quot;error&quot;: &quot;The output value must be a number.&quot;}
+    if not _is_num(df):
+        return {&quot;error&quot;: &quot;The output change must be a number.&quot;}
+    if x == 0:
+        return {&quot;error&quot;: &quot;The input value cannot be zero, since the input relative change would have no base.&quot;}
+    if f == 0:
+        return {&quot;error&quot;: &quot;The output value cannot be zero, since the output relative change would have no base.&quot;}
+    if dx == 0:
+        return {&quot;error&quot;: &quot;The input change cannot be zero, since the condition number would have no base.&quot;}
+    in_rel = _r5(abs(dx) / abs(x))
+    out_rel = _r5(abs(df) / abs(f))
+    return {&quot;input_value&quot;: x, &quot;input_change&quot;: dx, &quot;output_value&quot;: f, &quot;output_change&quot;: df,
+            &quot;input_relative_change&quot;: in_rel, &quot;output_relative_change&quot;: out_rel,
+            &quot;condition_number&quot;: _r5(out_rel / in_rel),
+            &quot;error_amplification&quot;: _r5(abs(df) / abs(dx))}
+
+def _inputs_phrase(inp):
+    return (f&quot;An input of {_fmt(inp.get(&#x27;input_value&#x27;))} changing by {_fmt(inp.get(&#x27;input_change&#x27;))} &quot;
+            f&quot;with an output of {_fmt(inp.get(&#x27;output_value&#x27;))} changing by {_fmt(inp.get(&#x27;output_change&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over &quot;
+            f&quot;{_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The input relative change is {_fmt(inp.get(&#x27;input_change&#x27;))} over {_fmt(inp.get(&#x27;input_value&#x27;))}, which is {_fmt(res[&#x27;input_relative_change&#x27;])}.&quot;,
+            f&quot;The output relative change is {_fmt(inp.get(&#x27;output_change&#x27;))} over {_fmt(inp.get(&#x27;output_value&#x27;))}, which is {_fmt(res[&#x27;output_relative_change&#x27;])}.&quot;,
+            f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over {_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Multiply the condition number by the input change: {_fmt(res[&#x27;condition_number&#x27;])} &quot;
+            f&quot;times {_fmt(res[&#x27;input_relative_change&#x27;])} is {_fmt(res[&#x27;output_relative_change&#x27;])}, the output change.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;condition_number&quot;] * res[&quot;input_relative_change&quot;]) == res[&quot;output_relative_change&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;input relative change {_fmt(res[&#x27;input_relative_change&#x27;])}&quot;,
+            f&quot;output relative change {_fmt(res[&#x27;output_relative_change&#x27;])}&quot;,
+            f&quot;condition number {_fmt(res[&#x27;condition_number&#x27;])}&quot;,
+            f&quot;error amplification {_fmt(res[&#x27;error_amplification&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        x = rng.randrange(1, 10)
+        dx = rng.randrange(1, 10) / 100
+        f = rng.randrange(1, 10)
+        df = rng.randrange(1, 10) / 100
+        cond = (abs(df) / f) / (abs(dx) / x)
+        if cond &gt; 2:
+            over += 1
+    return f&quot;100 seeded stabilities: {over} with a condition number above two and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;input_value&#x27;: 7.0, &#x27;input_change&#x27;: 0.07, &#x27;output_value&#x27;: 14.0, &#x27;output_change&#x27;: 0.28}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;condition number, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;condition_number&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: An input of 7 changing by 0.07000 with an output of 14 changing by 0.28000 gives input relative change 0.01000, output relative change 0.02000, condition number 2, error amplification 4.
+Equation: The condition number is 0.02000 over 0.01000, which is 2.
+Focus: The focus here is the condition number, again: 2.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. An input of 2 changing by 0.01000 with an output of 4 changing by 0.04000 gives input relative change 0.00500, output relative change 0.01000, condition number 2, error amplification 4.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre># numerical-stability-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x = inp.get(&quot;input_value&quot;)
+    dx = inp.get(&quot;input_change&quot;)
+    f = inp.get(&quot;output_value&quot;)
+    df = inp.get(&quot;output_change&quot;)
+    if not _is_num(x):
+        return {&quot;error&quot;: &quot;The input value must be a number.&quot;}
+    if not _is_num(dx):
+        return {&quot;error&quot;: &quot;The input change must be a number.&quot;}
+    if not _is_num(f):
+        return {&quot;error&quot;: &quot;The output value must be a number.&quot;}
+    if not _is_num(df):
+        return {&quot;error&quot;: &quot;The output change must be a number.&quot;}
+    if x == 0:
+        return {&quot;error&quot;: &quot;The input value cannot be zero, since the input relative change would have no base.&quot;}
+    if f == 0:
+        return {&quot;error&quot;: &quot;The output value cannot be zero, since the output relative change would have no base.&quot;}
+    if dx == 0:
+        return {&quot;error&quot;: &quot;The input change cannot be zero, since the condition number would have no base.&quot;}
+    in_rel = _r5(abs(dx) / abs(x))
+    out_rel = _r5(abs(df) / abs(f))
+    return {&quot;input_value&quot;: x, &quot;input_change&quot;: dx, &quot;output_value&quot;: f, &quot;output_change&quot;: df,
+            &quot;input_relative_change&quot;: in_rel, &quot;output_relative_change&quot;: out_rel,
+            &quot;condition_number&quot;: _r5(out_rel / in_rel),
+            &quot;error_amplification&quot;: _r5(abs(df) / abs(dx))}
+
+def _inputs_phrase(inp):
+    return (f&quot;An input of {_fmt(inp.get(&#x27;input_value&#x27;))} changing by {_fmt(inp.get(&#x27;input_change&#x27;))} &quot;
+            f&quot;with an output of {_fmt(inp.get(&#x27;output_value&#x27;))} changing by {_fmt(inp.get(&#x27;output_change&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over &quot;
+            f&quot;{_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The input relative change is {_fmt(inp.get(&#x27;input_change&#x27;))} over {_fmt(inp.get(&#x27;input_value&#x27;))}, which is {_fmt(res[&#x27;input_relative_change&#x27;])}.&quot;,
+            f&quot;The output relative change is {_fmt(inp.get(&#x27;output_change&#x27;))} over {_fmt(inp.get(&#x27;output_value&#x27;))}, which is {_fmt(res[&#x27;output_relative_change&#x27;])}.&quot;,
+            f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over {_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Multiply the condition number by the input change: {_fmt(res[&#x27;condition_number&#x27;])} &quot;
+            f&quot;times {_fmt(res[&#x27;input_relative_change&#x27;])} is {_fmt(res[&#x27;output_relative_change&#x27;])}, the output change.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;condition_number&quot;] * res[&quot;input_relative_change&quot;]) == res[&quot;output_relative_change&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;input relative change {_fmt(res[&#x27;input_relative_change&#x27;])}&quot;,
+            f&quot;output relative change {_fmt(res[&#x27;output_relative_change&#x27;])}&quot;,
+            f&quot;condition number {_fmt(res[&#x27;condition_number&#x27;])}&quot;,
+            f&quot;error amplification {_fmt(res[&#x27;error_amplification&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        x = rng.randrange(1, 10)
+        dx = rng.randrange(1, 10) / 100
+        f = rng.randrange(1, 10)
+        df = rng.randrange(1, 10) / 100
+        cond = (abs(df) / f) / (abs(dx) / x)
+        if cond &gt; 2:
+            over += 1
+    return f&quot;100 seeded stabilities: {over} with a condition number above two and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;input_value&#x27;: 2.0, &#x27;input_change&#x27;: 0.01, &#x27;output_value&#x27;: 4.0, &#x27;output_change&#x27;: 0.04}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: An input of 2 changing by 0.01000 with an output of 4 changing by 0.04000 gives input relative change 0.00500, output relative change 0.01000, condition number 2, error amplification 4.
+Equation: The condition number is 0.01000 over 0.00500, which is 2.
+Step: The input relative change is 0.01000 over 2, which is 0.00500.
+Step: The output relative change is 0.04000 over 4, which is 0.01000.
+Step: The condition number is 0.01000 over 0.00500, which is 2.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. An input of 2 changing by 0.01000 with an output of 4 changing by 0.04000 gives input relative change 0.00500, output relative change 0.01000, condition number 2, error amplification 4.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre># numerical-stability-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x = inp.get(&quot;input_value&quot;)
+    dx = inp.get(&quot;input_change&quot;)
+    f = inp.get(&quot;output_value&quot;)
+    df = inp.get(&quot;output_change&quot;)
+    if not _is_num(x):
+        return {&quot;error&quot;: &quot;The input value must be a number.&quot;}
+    if not _is_num(dx):
+        return {&quot;error&quot;: &quot;The input change must be a number.&quot;}
+    if not _is_num(f):
+        return {&quot;error&quot;: &quot;The output value must be a number.&quot;}
+    if not _is_num(df):
+        return {&quot;error&quot;: &quot;The output change must be a number.&quot;}
+    if x == 0:
+        return {&quot;error&quot;: &quot;The input value cannot be zero, since the input relative change would have no base.&quot;}
+    if f == 0:
+        return {&quot;error&quot;: &quot;The output value cannot be zero, since the output relative change would have no base.&quot;}
+    if dx == 0:
+        return {&quot;error&quot;: &quot;The input change cannot be zero, since the condition number would have no base.&quot;}
+    in_rel = _r5(abs(dx) / abs(x))
+    out_rel = _r5(abs(df) / abs(f))
+    return {&quot;input_value&quot;: x, &quot;input_change&quot;: dx, &quot;output_value&quot;: f, &quot;output_change&quot;: df,
+            &quot;input_relative_change&quot;: in_rel, &quot;output_relative_change&quot;: out_rel,
+            &quot;condition_number&quot;: _r5(out_rel / in_rel),
+            &quot;error_amplification&quot;: _r5(abs(df) / abs(dx))}
+
+def _inputs_phrase(inp):
+    return (f&quot;An input of {_fmt(inp.get(&#x27;input_value&#x27;))} changing by {_fmt(inp.get(&#x27;input_change&#x27;))} &quot;
+            f&quot;with an output of {_fmt(inp.get(&#x27;output_value&#x27;))} changing by {_fmt(inp.get(&#x27;output_change&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over &quot;
+            f&quot;{_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The input relative change is {_fmt(inp.get(&#x27;input_change&#x27;))} over {_fmt(inp.get(&#x27;input_value&#x27;))}, which is {_fmt(res[&#x27;input_relative_change&#x27;])}.&quot;,
+            f&quot;The output relative change is {_fmt(inp.get(&#x27;output_change&#x27;))} over {_fmt(inp.get(&#x27;output_value&#x27;))}, which is {_fmt(res[&#x27;output_relative_change&#x27;])}.&quot;,
+            f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over {_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Multiply the condition number by the input change: {_fmt(res[&#x27;condition_number&#x27;])} &quot;
+            f&quot;times {_fmt(res[&#x27;input_relative_change&#x27;])} is {_fmt(res[&#x27;output_relative_change&#x27;])}, the output change.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;condition_number&quot;] * res[&quot;input_relative_change&quot;]) == res[&quot;output_relative_change&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;input relative change {_fmt(res[&#x27;input_relative_change&#x27;])}&quot;,
+            f&quot;output relative change {_fmt(res[&#x27;output_relative_change&#x27;])}&quot;,
+            f&quot;condition number {_fmt(res[&#x27;condition_number&#x27;])}&quot;,
+            f&quot;error amplification {_fmt(res[&#x27;error_amplification&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        x = rng.randrange(1, 10)
+        dx = rng.randrange(1, 10) / 100
+        f = rng.randrange(1, 10)
+        df = rng.randrange(1, 10) / 100
+        cond = (abs(df) / f) / (abs(dx) / x)
+        if cond &gt; 2:
+            over += 1
+    return f&quot;100 seeded stabilities: {over} with a condition number above two and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;input_value&#x27;: 2.0, &#x27;input_change&#x27;: 0.01, &#x27;output_value&#x27;: 4.0, &#x27;output_change&#x27;: 0.04}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: An input of 2 changing by 0.01000 with an output of 4 changing by 0.04000 gives input relative change 0.00500, output relative change 0.01000, condition number 2, error amplification 4.
+Equation: The condition number is 0.01000 over 0.00500, which is 2.
+Second way: Multiply the condition number by the input change: 2 times 0.00500 is 0.01000, the output change.
+The two ways agree: True.</pre></li><li><h2>A Numerical Stability Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A numerical stability calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. An input of 10 changing by 0.20000 with an output of 20 changing by 0.40000 gives input relative change 0.02000, output relative change 0.02000, condition number 1, error amplification 2.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre># numerical-stability-calculator record 16: A Numerical Stability Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x = inp.get(&quot;input_value&quot;)
+    dx = inp.get(&quot;input_change&quot;)
+    f = inp.get(&quot;output_value&quot;)
+    df = inp.get(&quot;output_change&quot;)
+    if not _is_num(x):
+        return {&quot;error&quot;: &quot;The input value must be a number.&quot;}
+    if not _is_num(dx):
+        return {&quot;error&quot;: &quot;The input change must be a number.&quot;}
+    if not _is_num(f):
+        return {&quot;error&quot;: &quot;The output value must be a number.&quot;}
+    if not _is_num(df):
+        return {&quot;error&quot;: &quot;The output change must be a number.&quot;}
+    if x == 0:
+        return {&quot;error&quot;: &quot;The input value cannot be zero, since the input relative change would have no base.&quot;}
+    if f == 0:
+        return {&quot;error&quot;: &quot;The output value cannot be zero, since the output relative change would have no base.&quot;}
+    if dx == 0:
+        return {&quot;error&quot;: &quot;The input change cannot be zero, since the condition number would have no base.&quot;}
+    in_rel = _r5(abs(dx) / abs(x))
+    out_rel = _r5(abs(df) / abs(f))
+    return {&quot;input_value&quot;: x, &quot;input_change&quot;: dx, &quot;output_value&quot;: f, &quot;output_change&quot;: df,
+            &quot;input_relative_change&quot;: in_rel, &quot;output_relative_change&quot;: out_rel,
+            &quot;condition_number&quot;: _r5(out_rel / in_rel),
+            &quot;error_amplification&quot;: _r5(abs(df) / abs(dx))}
+
+def _inputs_phrase(inp):
+    return (f&quot;An input of {_fmt(inp.get(&#x27;input_value&#x27;))} changing by {_fmt(inp.get(&#x27;input_change&#x27;))} &quot;
+            f&quot;with an output of {_fmt(inp.get(&#x27;output_value&#x27;))} changing by {_fmt(inp.get(&#x27;output_change&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over &quot;
+            f&quot;{_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The input relative change is {_fmt(inp.get(&#x27;input_change&#x27;))} over {_fmt(inp.get(&#x27;input_value&#x27;))}, which is {_fmt(res[&#x27;input_relative_change&#x27;])}.&quot;,
+            f&quot;The output relative change is {_fmt(inp.get(&#x27;output_change&#x27;))} over {_fmt(inp.get(&#x27;output_value&#x27;))}, which is {_fmt(res[&#x27;output_relative_change&#x27;])}.&quot;,
+            f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over {_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Multiply the condition number by the input change: {_fmt(res[&#x27;condition_number&#x27;])} &quot;
+            f&quot;times {_fmt(res[&#x27;input_relative_change&#x27;])} is {_fmt(res[&#x27;output_relative_change&#x27;])}, the output change.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;condition_number&quot;] * res[&quot;input_relative_change&quot;]) == res[&quot;output_relative_change&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;input relative change {_fmt(res[&#x27;input_relative_change&#x27;])}&quot;,
+            f&quot;output relative change {_fmt(res[&#x27;output_relative_change&#x27;])}&quot;,
+            f&quot;condition number {_fmt(res[&#x27;condition_number&#x27;])}&quot;,
+            f&quot;error amplification {_fmt(res[&#x27;error_amplification&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        x = rng.randrange(1, 10)
+        dx = rng.randrange(1, 10) / 100
+        f = rng.randrange(1, 10)
+        df = rng.randrange(1, 10) / 100
+        cond = (abs(df) / f) / (abs(dx) / x)
+        if cond &gt; 2:
+            over += 1
+    return f&quot;100 seeded stabilities: {over} with a condition number above two and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;input_value&#x27;: 10.0, &#x27;input_change&#x27;: 0.2, &#x27;output_value&#x27;: 20.0, &#x27;output_change&#x27;: 0.4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: An input of 10 changing by 0.20000 with an output of 20 changing by 0.40000 gives input relative change 0.02000, output relative change 0.02000, condition number 1, error amplification 2.
+Equation: The condition number is 0.02000 over 0.02000, which is 1.</pre></li><li><h2>The Error Amplification, Once More</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the error amplification, once more of a numerical stability calculator: the inputs below give the error amplification, once more step by step. An input of 9 changing by 0.09000 with an output of 18 changing by 0.18000 gives input relative change 0.01000, output relative change 0.01000, condition number 1, error amplification 2. The focus here is the error amplification, once more: 2.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre># numerical-stability-calculator record 17: The Error Amplification, Once More
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x = inp.get(&quot;input_value&quot;)
+    dx = inp.get(&quot;input_change&quot;)
+    f = inp.get(&quot;output_value&quot;)
+    df = inp.get(&quot;output_change&quot;)
+    if not _is_num(x):
+        return {&quot;error&quot;: &quot;The input value must be a number.&quot;}
+    if not _is_num(dx):
+        return {&quot;error&quot;: &quot;The input change must be a number.&quot;}
+    if not _is_num(f):
+        return {&quot;error&quot;: &quot;The output value must be a number.&quot;}
+    if not _is_num(df):
+        return {&quot;error&quot;: &quot;The output change must be a number.&quot;}
+    if x == 0:
+        return {&quot;error&quot;: &quot;The input value cannot be zero, since the input relative change would have no base.&quot;}
+    if f == 0:
+        return {&quot;error&quot;: &quot;The output value cannot be zero, since the output relative change would have no base.&quot;}
+    if dx == 0:
+        return {&quot;error&quot;: &quot;The input change cannot be zero, since the condition number would have no base.&quot;}
+    in_rel = _r5(abs(dx) / abs(x))
+    out_rel = _r5(abs(df) / abs(f))
+    return {&quot;input_value&quot;: x, &quot;input_change&quot;: dx, &quot;output_value&quot;: f, &quot;output_change&quot;: df,
+            &quot;input_relative_change&quot;: in_rel, &quot;output_relative_change&quot;: out_rel,
+            &quot;condition_number&quot;: _r5(out_rel / in_rel),
+            &quot;error_amplification&quot;: _r5(abs(df) / abs(dx))}
+
+def _inputs_phrase(inp):
+    return (f&quot;An input of {_fmt(inp.get(&#x27;input_value&#x27;))} changing by {_fmt(inp.get(&#x27;input_change&#x27;))} &quot;
+            f&quot;with an output of {_fmt(inp.get(&#x27;output_value&#x27;))} changing by {_fmt(inp.get(&#x27;output_change&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over &quot;
+            f&quot;{_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The input relative change is {_fmt(inp.get(&#x27;input_change&#x27;))} over {_fmt(inp.get(&#x27;input_value&#x27;))}, which is {_fmt(res[&#x27;input_relative_change&#x27;])}.&quot;,
+            f&quot;The output relative change is {_fmt(inp.get(&#x27;output_change&#x27;))} over {_fmt(inp.get(&#x27;output_value&#x27;))}, which is {_fmt(res[&#x27;output_relative_change&#x27;])}.&quot;,
+            f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over {_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Multiply the condition number by the input change: {_fmt(res[&#x27;condition_number&#x27;])} &quot;
+            f&quot;times {_fmt(res[&#x27;input_relative_change&#x27;])} is {_fmt(res[&#x27;output_relative_change&#x27;])}, the output change.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;condition_number&quot;] * res[&quot;input_relative_change&quot;]) == res[&quot;output_relative_change&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;input relative change {_fmt(res[&#x27;input_relative_change&#x27;])}&quot;,
+            f&quot;output relative change {_fmt(res[&#x27;output_relative_change&#x27;])}&quot;,
+            f&quot;condition number {_fmt(res[&#x27;condition_number&#x27;])}&quot;,
+            f&quot;error amplification {_fmt(res[&#x27;error_amplification&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        x = rng.randrange(1, 10)
+        dx = rng.randrange(1, 10) / 100
+        f = rng.randrange(1, 10)
+        df = rng.randrange(1, 10) / 100
+        cond = (abs(df) / f) / (abs(dx) / x)
+        if cond &gt; 2:
+            over += 1
+    return f&quot;100 seeded stabilities: {over} with a condition number above two and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;input_value&#x27;: 9.0, &#x27;input_change&#x27;: 0.09, &#x27;output_value&#x27;: 18.0, &#x27;output_change&#x27;: 0.18}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;error amplification, once more&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;error_amplification&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: An input of 9 changing by 0.09000 with an output of 18 changing by 0.18000 gives input relative change 0.01000, output relative change 0.01000, condition number 1, error amplification 2.
+Equation: The condition number is 0.01000 over 0.01000, which is 1.
+Focus: The focus here is the error amplification, once more: 2.</pre></li><li><h2>A Longer Stability</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. An input of 20 changing by 0.10000 with an output of 40 changing by 0.40000 gives input relative change 0.00500, output relative change 0.01000, condition number 2, error amplification 4.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre># numerical-stability-calculator record 18: A Longer Stability
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x = inp.get(&quot;input_value&quot;)
+    dx = inp.get(&quot;input_change&quot;)
+    f = inp.get(&quot;output_value&quot;)
+    df = inp.get(&quot;output_change&quot;)
+    if not _is_num(x):
+        return {&quot;error&quot;: &quot;The input value must be a number.&quot;}
+    if not _is_num(dx):
+        return {&quot;error&quot;: &quot;The input change must be a number.&quot;}
+    if not _is_num(f):
+        return {&quot;error&quot;: &quot;The output value must be a number.&quot;}
+    if not _is_num(df):
+        return {&quot;error&quot;: &quot;The output change must be a number.&quot;}
+    if x == 0:
+        return {&quot;error&quot;: &quot;The input value cannot be zero, since the input relative change would have no base.&quot;}
+    if f == 0:
+        return {&quot;error&quot;: &quot;The output value cannot be zero, since the output relative change would have no base.&quot;}
+    if dx == 0:
+        return {&quot;error&quot;: &quot;The input change cannot be zero, since the condition number would have no base.&quot;}
+    in_rel = _r5(abs(dx) / abs(x))
+    out_rel = _r5(abs(df) / abs(f))
+    return {&quot;input_value&quot;: x, &quot;input_change&quot;: dx, &quot;output_value&quot;: f, &quot;output_change&quot;: df,
+            &quot;input_relative_change&quot;: in_rel, &quot;output_relative_change&quot;: out_rel,
+            &quot;condition_number&quot;: _r5(out_rel / in_rel),
+            &quot;error_amplification&quot;: _r5(abs(df) / abs(dx))}
+
+def _inputs_phrase(inp):
+    return (f&quot;An input of {_fmt(inp.get(&#x27;input_value&#x27;))} changing by {_fmt(inp.get(&#x27;input_change&#x27;))} &quot;
+            f&quot;with an output of {_fmt(inp.get(&#x27;output_value&#x27;))} changing by {_fmt(inp.get(&#x27;output_change&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over &quot;
+            f&quot;{_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The input relative change is {_fmt(inp.get(&#x27;input_change&#x27;))} over {_fmt(inp.get(&#x27;input_value&#x27;))}, which is {_fmt(res[&#x27;input_relative_change&#x27;])}.&quot;,
+            f&quot;The output relative change is {_fmt(inp.get(&#x27;output_change&#x27;))} over {_fmt(inp.get(&#x27;output_value&#x27;))}, which is {_fmt(res[&#x27;output_relative_change&#x27;])}.&quot;,
+            f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over {_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Multiply the condition number by the input change: {_fmt(res[&#x27;condition_number&#x27;])} &quot;
+            f&quot;times {_fmt(res[&#x27;input_relative_change&#x27;])} is {_fmt(res[&#x27;output_relative_change&#x27;])}, the output change.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;condition_number&quot;] * res[&quot;input_relative_change&quot;]) == res[&quot;output_relative_change&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;input relative change {_fmt(res[&#x27;input_relative_change&#x27;])}&quot;,
+            f&quot;output relative change {_fmt(res[&#x27;output_relative_change&#x27;])}&quot;,
+            f&quot;condition number {_fmt(res[&#x27;condition_number&#x27;])}&quot;,
+            f&quot;error amplification {_fmt(res[&#x27;error_amplification&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        x = rng.randrange(1, 10)
+        dx = rng.randrange(1, 10) / 100
+        f = rng.randrange(1, 10)
+        df = rng.randrange(1, 10) / 100
+        cond = (abs(df) / f) / (abs(dx) / x)
+        if cond &gt; 2:
+            over += 1
+    return f&quot;100 seeded stabilities: {over} with a condition number above two and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;input_value&#x27;: 20.0, &#x27;input_change&#x27;: 0.1, &#x27;output_value&#x27;: 40.0, &#x27;output_change&#x27;: 0.4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: An input of 20 changing by 0.10000 with an output of 40 changing by 0.40000 gives input relative change 0.00500, output relative change 0.01000, condition number 2, error amplification 4.
+Equation: The condition number is 0.01000 over 0.00500, which is 2.</pre></li><li><h2>The Stability Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. An input of 4 changing by 0.02000 with an output of 8 changing by 0.08000 gives input relative change 0.00500, output relative change 0.01000, condition number 2, error amplification 4. Each input is twice the textbook input.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre># numerical-stability-calculator record 19: The Stability Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x = inp.get(&quot;input_value&quot;)
+    dx = inp.get(&quot;input_change&quot;)
+    f = inp.get(&quot;output_value&quot;)
+    df = inp.get(&quot;output_change&quot;)
+    if not _is_num(x):
+        return {&quot;error&quot;: &quot;The input value must be a number.&quot;}
+    if not _is_num(dx):
+        return {&quot;error&quot;: &quot;The input change must be a number.&quot;}
+    if not _is_num(f):
+        return {&quot;error&quot;: &quot;The output value must be a number.&quot;}
+    if not _is_num(df):
+        return {&quot;error&quot;: &quot;The output change must be a number.&quot;}
+    if x == 0:
+        return {&quot;error&quot;: &quot;The input value cannot be zero, since the input relative change would have no base.&quot;}
+    if f == 0:
+        return {&quot;error&quot;: &quot;The output value cannot be zero, since the output relative change would have no base.&quot;}
+    if dx == 0:
+        return {&quot;error&quot;: &quot;The input change cannot be zero, since the condition number would have no base.&quot;}
+    in_rel = _r5(abs(dx) / abs(x))
+    out_rel = _r5(abs(df) / abs(f))
+    return {&quot;input_value&quot;: x, &quot;input_change&quot;: dx, &quot;output_value&quot;: f, &quot;output_change&quot;: df,
+            &quot;input_relative_change&quot;: in_rel, &quot;output_relative_change&quot;: out_rel,
+            &quot;condition_number&quot;: _r5(out_rel / in_rel),
+            &quot;error_amplification&quot;: _r5(abs(df) / abs(dx))}
+
+def _inputs_phrase(inp):
+    return (f&quot;An input of {_fmt(inp.get(&#x27;input_value&#x27;))} changing by {_fmt(inp.get(&#x27;input_change&#x27;))} &quot;
+            f&quot;with an output of {_fmt(inp.get(&#x27;output_value&#x27;))} changing by {_fmt(inp.get(&#x27;output_change&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over &quot;
+            f&quot;{_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The input relative change is {_fmt(inp.get(&#x27;input_change&#x27;))} over {_fmt(inp.get(&#x27;input_value&#x27;))}, which is {_fmt(res[&#x27;input_relative_change&#x27;])}.&quot;,
+            f&quot;The output relative change is {_fmt(inp.get(&#x27;output_change&#x27;))} over {_fmt(inp.get(&#x27;output_value&#x27;))}, which is {_fmt(res[&#x27;output_relative_change&#x27;])}.&quot;,
+            f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over {_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Multiply the condition number by the input change: {_fmt(res[&#x27;condition_number&#x27;])} &quot;
+            f&quot;times {_fmt(res[&#x27;input_relative_change&#x27;])} is {_fmt(res[&#x27;output_relative_change&#x27;])}, the output change.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;condition_number&quot;] * res[&quot;input_relative_change&quot;]) == res[&quot;output_relative_change&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;input relative change {_fmt(res[&#x27;input_relative_change&#x27;])}&quot;,
+            f&quot;output relative change {_fmt(res[&#x27;output_relative_change&#x27;])}&quot;,
+            f&quot;condition number {_fmt(res[&#x27;condition_number&#x27;])}&quot;,
+            f&quot;error amplification {_fmt(res[&#x27;error_amplification&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        x = rng.randrange(1, 10)
+        dx = rng.randrange(1, 10) / 100
+        f = rng.randrange(1, 10)
+        df = rng.randrange(1, 10) / 100
+        cond = (abs(df) / f) / (abs(dx) / x)
+        if cond &gt; 2:
+            over += 1
+    return f&quot;100 seeded stabilities: {over} with a condition number above two and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;input_value&#x27;: 4.0, &#x27;input_change&#x27;: 0.02, &#x27;output_value&#x27;: 8.0, &#x27;output_change&#x27;: 0.08}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: An input of 4 changing by 0.02000 with an output of 8 changing by 0.08000 gives input relative change 0.00500, output relative change 0.01000, condition number 2, error amplification 4.
+Equation: The condition number is 0.01000 over 0.00500, which is 2.
+Each input is twice the textbook input.</pre></li><li><h2>The Stability Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. An input of 1 changing by 0.00500 with an output of 2 changing by 0.02000 gives input relative change 0.00500, output relative change 0.01000, condition number 2, error amplification 4. Each input is half the textbook input.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre># numerical-stability-calculator record 20: The Stability Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x = inp.get(&quot;input_value&quot;)
+    dx = inp.get(&quot;input_change&quot;)
+    f = inp.get(&quot;output_value&quot;)
+    df = inp.get(&quot;output_change&quot;)
+    if not _is_num(x):
+        return {&quot;error&quot;: &quot;The input value must be a number.&quot;}
+    if not _is_num(dx):
+        return {&quot;error&quot;: &quot;The input change must be a number.&quot;}
+    if not _is_num(f):
+        return {&quot;error&quot;: &quot;The output value must be a number.&quot;}
+    if not _is_num(df):
+        return {&quot;error&quot;: &quot;The output change must be a number.&quot;}
+    if x == 0:
+        return {&quot;error&quot;: &quot;The input value cannot be zero, since the input relative change would have no base.&quot;}
+    if f == 0:
+        return {&quot;error&quot;: &quot;The output value cannot be zero, since the output relative change would have no base.&quot;}
+    if dx == 0:
+        return {&quot;error&quot;: &quot;The input change cannot be zero, since the condition number would have no base.&quot;}
+    in_rel = _r5(abs(dx) / abs(x))
+    out_rel = _r5(abs(df) / abs(f))
+    return {&quot;input_value&quot;: x, &quot;input_change&quot;: dx, &quot;output_value&quot;: f, &quot;output_change&quot;: df,
+            &quot;input_relative_change&quot;: in_rel, &quot;output_relative_change&quot;: out_rel,
+            &quot;condition_number&quot;: _r5(out_rel / in_rel),
+            &quot;error_amplification&quot;: _r5(abs(df) / abs(dx))}
+
+def _inputs_phrase(inp):
+    return (f&quot;An input of {_fmt(inp.get(&#x27;input_value&#x27;))} changing by {_fmt(inp.get(&#x27;input_change&#x27;))} &quot;
+            f&quot;with an output of {_fmt(inp.get(&#x27;output_value&#x27;))} changing by {_fmt(inp.get(&#x27;output_change&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over &quot;
+            f&quot;{_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The input relative change is {_fmt(inp.get(&#x27;input_change&#x27;))} over {_fmt(inp.get(&#x27;input_value&#x27;))}, which is {_fmt(res[&#x27;input_relative_change&#x27;])}.&quot;,
+            f&quot;The output relative change is {_fmt(inp.get(&#x27;output_change&#x27;))} over {_fmt(inp.get(&#x27;output_value&#x27;))}, which is {_fmt(res[&#x27;output_relative_change&#x27;])}.&quot;,
+            f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over {_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Multiply the condition number by the input change: {_fmt(res[&#x27;condition_number&#x27;])} &quot;
+            f&quot;times {_fmt(res[&#x27;input_relative_change&#x27;])} is {_fmt(res[&#x27;output_relative_change&#x27;])}, the output change.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;condition_number&quot;] * res[&quot;input_relative_change&quot;]) == res[&quot;output_relative_change&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;input relative change {_fmt(res[&#x27;input_relative_change&#x27;])}&quot;,
+            f&quot;output relative change {_fmt(res[&#x27;output_relative_change&#x27;])}&quot;,
+            f&quot;condition number {_fmt(res[&#x27;condition_number&#x27;])}&quot;,
+            f&quot;error amplification {_fmt(res[&#x27;error_amplification&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        x = rng.randrange(1, 10)
+        dx = rng.randrange(1, 10) / 100
+        f = rng.randrange(1, 10)
+        df = rng.randrange(1, 10) / 100
+        cond = (abs(df) / f) / (abs(dx) / x)
+        if cond &gt; 2:
+            over += 1
+    return f&quot;100 seeded stabilities: {over} with a condition number above two and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;input_value&#x27;: 1.0, &#x27;input_change&#x27;: 0.005, &#x27;output_value&#x27;: 2.0, &#x27;output_change&#x27;: 0.02}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: An input of 1 changing by 0.00500 with an output of 2 changing by 0.02000 gives input relative change 0.00500, output relative change 0.01000, condition number 2, error amplification 4.
+Equation: The condition number is 0.01000 over 0.00500, which is 2.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Numerical Stability Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded numerical stability calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded stabilities: 28 with a condition number above two and 72 at or under it.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre># numerical-stability-calculator record 21: A Hundred Numerical Stability Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x = inp.get(&quot;input_value&quot;)
+    dx = inp.get(&quot;input_change&quot;)
+    f = inp.get(&quot;output_value&quot;)
+    df = inp.get(&quot;output_change&quot;)
+    if not _is_num(x):
+        return {&quot;error&quot;: &quot;The input value must be a number.&quot;}
+    if not _is_num(dx):
+        return {&quot;error&quot;: &quot;The input change must be a number.&quot;}
+    if not _is_num(f):
+        return {&quot;error&quot;: &quot;The output value must be a number.&quot;}
+    if not _is_num(df):
+        return {&quot;error&quot;: &quot;The output change must be a number.&quot;}
+    if x == 0:
+        return {&quot;error&quot;: &quot;The input value cannot be zero, since the input relative change would have no base.&quot;}
+    if f == 0:
+        return {&quot;error&quot;: &quot;The output value cannot be zero, since the output relative change would have no base.&quot;}
+    if dx == 0:
+        return {&quot;error&quot;: &quot;The input change cannot be zero, since the condition number would have no base.&quot;}
+    in_rel = _r5(abs(dx) / abs(x))
+    out_rel = _r5(abs(df) / abs(f))
+    return {&quot;input_value&quot;: x, &quot;input_change&quot;: dx, &quot;output_value&quot;: f, &quot;output_change&quot;: df,
+            &quot;input_relative_change&quot;: in_rel, &quot;output_relative_change&quot;: out_rel,
+            &quot;condition_number&quot;: _r5(out_rel / in_rel),
+            &quot;error_amplification&quot;: _r5(abs(df) / abs(dx))}
+
+def _inputs_phrase(inp):
+    return (f&quot;An input of {_fmt(inp.get(&#x27;input_value&#x27;))} changing by {_fmt(inp.get(&#x27;input_change&#x27;))} &quot;
+            f&quot;with an output of {_fmt(inp.get(&#x27;output_value&#x27;))} changing by {_fmt(inp.get(&#x27;output_change&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over &quot;
+            f&quot;{_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The input relative change is {_fmt(inp.get(&#x27;input_change&#x27;))} over {_fmt(inp.get(&#x27;input_value&#x27;))}, which is {_fmt(res[&#x27;input_relative_change&#x27;])}.&quot;,
+            f&quot;The output relative change is {_fmt(inp.get(&#x27;output_change&#x27;))} over {_fmt(inp.get(&#x27;output_value&#x27;))}, which is {_fmt(res[&#x27;output_relative_change&#x27;])}.&quot;,
+            f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over {_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Multiply the condition number by the input change: {_fmt(res[&#x27;condition_number&#x27;])} &quot;
+            f&quot;times {_fmt(res[&#x27;input_relative_change&#x27;])} is {_fmt(res[&#x27;output_relative_change&#x27;])}, the output change.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;condition_number&quot;] * res[&quot;input_relative_change&quot;]) == res[&quot;output_relative_change&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;input relative change {_fmt(res[&#x27;input_relative_change&#x27;])}&quot;,
+            f&quot;output relative change {_fmt(res[&#x27;output_relative_change&#x27;])}&quot;,
+            f&quot;condition number {_fmt(res[&#x27;condition_number&#x27;])}&quot;,
+            f&quot;error amplification {_fmt(res[&#x27;error_amplification&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        x = rng.randrange(1, 10)
+        dx = rng.randrange(1, 10) / 100
+        f = rng.randrange(1, 10)
+        df = rng.randrange(1, 10) / 100
+        cond = (abs(df) / f) / (abs(dx) / x)
+        if cond &gt; 2:
+            over += 1
+    return f&quot;100 seeded stabilities: {over} with a condition number above two and {100 - over} at or under it.&quot;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded stabilities: 28 with a condition number above two and 72 at or under it.</pre></li><li><h2>A Final Numerical Stability Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final numerical stability calculator gathers every measure at once, so the whole calculator can be seen in one worked example. An input of 2 changing by 0.01000 with an output of 4 changing by 0.04000 gives input relative change 0.00500, output relative change 0.01000, condition number 2, error amplification 4. All measures above come from the same inputs.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre># numerical-stability-calculator record 22: A Final Numerical Stability Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x = inp.get(&quot;input_value&quot;)
+    dx = inp.get(&quot;input_change&quot;)
+    f = inp.get(&quot;output_value&quot;)
+    df = inp.get(&quot;output_change&quot;)
+    if not _is_num(x):
+        return {&quot;error&quot;: &quot;The input value must be a number.&quot;}
+    if not _is_num(dx):
+        return {&quot;error&quot;: &quot;The input change must be a number.&quot;}
+    if not _is_num(f):
+        return {&quot;error&quot;: &quot;The output value must be a number.&quot;}
+    if not _is_num(df):
+        return {&quot;error&quot;: &quot;The output change must be a number.&quot;}
+    if x == 0:
+        return {&quot;error&quot;: &quot;The input value cannot be zero, since the input relative change would have no base.&quot;}
+    if f == 0:
+        return {&quot;error&quot;: &quot;The output value cannot be zero, since the output relative change would have no base.&quot;}
+    if dx == 0:
+        return {&quot;error&quot;: &quot;The input change cannot be zero, since the condition number would have no base.&quot;}
+    in_rel = _r5(abs(dx) / abs(x))
+    out_rel = _r5(abs(df) / abs(f))
+    return {&quot;input_value&quot;: x, &quot;input_change&quot;: dx, &quot;output_value&quot;: f, &quot;output_change&quot;: df,
+            &quot;input_relative_change&quot;: in_rel, &quot;output_relative_change&quot;: out_rel,
+            &quot;condition_number&quot;: _r5(out_rel / in_rel),
+            &quot;error_amplification&quot;: _r5(abs(df) / abs(dx))}
+
+def _inputs_phrase(inp):
+    return (f&quot;An input of {_fmt(inp.get(&#x27;input_value&#x27;))} changing by {_fmt(inp.get(&#x27;input_change&#x27;))} &quot;
+            f&quot;with an output of {_fmt(inp.get(&#x27;output_value&#x27;))} changing by {_fmt(inp.get(&#x27;output_change&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over &quot;
+            f&quot;{_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The input relative change is {_fmt(inp.get(&#x27;input_change&#x27;))} over {_fmt(inp.get(&#x27;input_value&#x27;))}, which is {_fmt(res[&#x27;input_relative_change&#x27;])}.&quot;,
+            f&quot;The output relative change is {_fmt(inp.get(&#x27;output_change&#x27;))} over {_fmt(inp.get(&#x27;output_value&#x27;))}, which is {_fmt(res[&#x27;output_relative_change&#x27;])}.&quot;,
+            f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over {_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Multiply the condition number by the input change: {_fmt(res[&#x27;condition_number&#x27;])} &quot;
+            f&quot;times {_fmt(res[&#x27;input_relative_change&#x27;])} is {_fmt(res[&#x27;output_relative_change&#x27;])}, the output change.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;condition_number&quot;] * res[&quot;input_relative_change&quot;]) == res[&quot;output_relative_change&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;input relative change {_fmt(res[&#x27;input_relative_change&#x27;])}&quot;,
+            f&quot;output relative change {_fmt(res[&#x27;output_relative_change&#x27;])}&quot;,
+            f&quot;condition number {_fmt(res[&#x27;condition_number&#x27;])}&quot;,
+            f&quot;error amplification {_fmt(res[&#x27;error_amplification&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        x = rng.randrange(1, 10)
+        dx = rng.randrange(1, 10) / 100
+        f = rng.randrange(1, 10)
+        df = rng.randrange(1, 10) / 100
+        cond = (abs(df) / f) / (abs(dx) / x)
+        if cond &gt; 2:
+            over += 1
+    return f&quot;100 seeded stabilities: {over} with a condition number above two and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;input_value&#x27;: 2.0, &#x27;input_change&#x27;: 0.01, &#x27;output_value&#x27;: 4.0, &#x27;output_change&#x27;: 0.04}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: An input of 2 changing by 0.01000 with an output of 4 changing by 0.04000 gives input relative change 0.00500, output relative change 0.01000, condition number 2, error amplification 4.
+Equation: The condition number is 0.01000 over 0.00500, which is 2.
+All measures above come from the same inputs.</pre></li><li><h2>The Numerical Stability Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. An input of 2 changing by 0.01000 with an output of 4 changing by 0.04000 gives input relative change 0.00500, output relative change 0.01000, condition number 2, error amplification 4. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre># numerical-stability-calculator record 23: The Numerical Stability Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    x = inp.get(&quot;input_value&quot;)
+    dx = inp.get(&quot;input_change&quot;)
+    f = inp.get(&quot;output_value&quot;)
+    df = inp.get(&quot;output_change&quot;)
+    if not _is_num(x):
+        return {&quot;error&quot;: &quot;The input value must be a number.&quot;}
+    if not _is_num(dx):
+        return {&quot;error&quot;: &quot;The input change must be a number.&quot;}
+    if not _is_num(f):
+        return {&quot;error&quot;: &quot;The output value must be a number.&quot;}
+    if not _is_num(df):
+        return {&quot;error&quot;: &quot;The output change must be a number.&quot;}
+    if x == 0:
+        return {&quot;error&quot;: &quot;The input value cannot be zero, since the input relative change would have no base.&quot;}
+    if f == 0:
+        return {&quot;error&quot;: &quot;The output value cannot be zero, since the output relative change would have no base.&quot;}
+    if dx == 0:
+        return {&quot;error&quot;: &quot;The input change cannot be zero, since the condition number would have no base.&quot;}
+    in_rel = _r5(abs(dx) / abs(x))
+    out_rel = _r5(abs(df) / abs(f))
+    return {&quot;input_value&quot;: x, &quot;input_change&quot;: dx, &quot;output_value&quot;: f, &quot;output_change&quot;: df,
+            &quot;input_relative_change&quot;: in_rel, &quot;output_relative_change&quot;: out_rel,
+            &quot;condition_number&quot;: _r5(out_rel / in_rel),
+            &quot;error_amplification&quot;: _r5(abs(df) / abs(dx))}
+
+def _inputs_phrase(inp):
+    return (f&quot;An input of {_fmt(inp.get(&#x27;input_value&#x27;))} changing by {_fmt(inp.get(&#x27;input_change&#x27;))} &quot;
+            f&quot;with an output of {_fmt(inp.get(&#x27;output_value&#x27;))} changing by {_fmt(inp.get(&#x27;output_change&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over &quot;
+            f&quot;{_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The input relative change is {_fmt(inp.get(&#x27;input_change&#x27;))} over {_fmt(inp.get(&#x27;input_value&#x27;))}, which is {_fmt(res[&#x27;input_relative_change&#x27;])}.&quot;,
+            f&quot;The output relative change is {_fmt(inp.get(&#x27;output_change&#x27;))} over {_fmt(inp.get(&#x27;output_value&#x27;))}, which is {_fmt(res[&#x27;output_relative_change&#x27;])}.&quot;,
+            f&quot;The condition number is {_fmt(res[&#x27;output_relative_change&#x27;])} over {_fmt(res[&#x27;input_relative_change&#x27;])}, which is {_fmt(res[&#x27;condition_number&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Multiply the condition number by the input change: {_fmt(res[&#x27;condition_number&#x27;])} &quot;
+            f&quot;times {_fmt(res[&#x27;input_relative_change&#x27;])} is {_fmt(res[&#x27;output_relative_change&#x27;])}, the output change.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;condition_number&quot;] * res[&quot;input_relative_change&quot;]) == res[&quot;output_relative_change&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;input relative change {_fmt(res[&#x27;input_relative_change&#x27;])}&quot;,
+            f&quot;output relative change {_fmt(res[&#x27;output_relative_change&#x27;])}&quot;,
+            f&quot;condition number {_fmt(res[&#x27;condition_number&#x27;])}&quot;,
+            f&quot;error amplification {_fmt(res[&#x27;error_amplification&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        x = rng.randrange(1, 10)
+        dx = rng.randrange(1, 10) / 100
+        f = rng.randrange(1, 10)
+        df = rng.randrange(1, 10) / 100
+        cond = (abs(df) / f) / (abs(dx) / x)
+        if cond &gt; 2:
+            over += 1
+    return f&quot;100 seeded stabilities: {over} with a condition number above two and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;input_value&#x27;: 2.0, &#x27;input_change&#x27;: 0.01, &#x27;output_value&#x27;: 4.0, &#x27;output_change&#x27;: 0.04}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: An input of 2 changing by 0.01000 with an output of 4 changing by 0.04000 gives input relative change 0.00500, output relative change 0.01000, condition number 2, error amplification 4.
+Equation: The condition number is 0.01000 over 0.00500, which is 2.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Numerical Stability Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole numerical stability calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A Numerical Stability Calculator Is; The Input Relative Change; The Output Relative Change; The Condition Number; The Smallest Change; A Rejected Input; A Hundredfold Change; A Large Numerical Stability Calculator; A Small Numerical Stability Calculator; A Whole-Number Numerical Stability Calculator; A Second Stability; The Error Amplification; The Condition Number, Again; Checking by Hand; Two Ways to the Same Answer; A Numerical Stability Calculator in the Workshop; The Error Amplification, Once More; A Longer Stability; The Stability Doubled; The Stability Halved; A Hundred Numerical Stability Calculators; A Final Numerical Stability Calculator; The Numerical Stability Calculator&#x27;s Limit.</p><p><b>Math proof:</b> The input relative change is the input change over the input value. The output relative change is the output change over the output value. The condition number is the output relative change over the input relative change, which says how much a problem stretches a small input error. The error amplification is the output change over the input change. A condition number near one means the problem is steady, while a large one means a small input error grows into a large output error, and multiplying the condition number by the input relative change returns the output relative change, which is how the answers are checked.</p><p><b>Science proof:</b> Some problems are steady and some are touchy: the same small wobble in the input can pass through one problem almost unchanged and come out of another problem blown up beyond use. The condition number measures that touchiness, and it is the first thing a careful worker checks before trusting a computed answer.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A Numerical Stability Calculator Is; last: The Numerical Stability Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A Numerical Stability Calculator Is; last: The Numerical Stability Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

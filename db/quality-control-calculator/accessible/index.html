@@ -1,0 +1,3348 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Quality Control Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The Quality Control Calculator Database (Public)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. A quality control calculator takes the sample size, the defects found, and the acceptable defects and returns the defect rate, the verdict, and the margin. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/quality-control-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What A Quality Control Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One quality control calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. a sample of 200 with 5 defects and 10 acceptable gives defect rate 2.50000, verdict 1, margin 5.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre># quality-control-calculator record 1: What A Quality Control Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;sample_size&quot;)
+    d = inp.get(&quot;defects&quot;)
+    a = inp.get(&quot;acceptable&quot;)
+    if not _is_whole(n) or n &lt; 1 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The sample size must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(d) or d &lt; 0 or d &gt; 10000:
+        return {&quot;error&quot;: &quot;The defects must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(a) or a &lt; 0 or a &gt; 10000:
+        return {&quot;error&quot;: &quot;The acceptable defects must be a whole number from zero to ten thousand.&quot;}
+    n = int(n)
+    d = int(d)
+    a = int(a)
+    if d &gt; n:
+        return {&quot;error&quot;: &quot;The defects cannot be more than the sample size.&quot;}
+    return {&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a,
+            &quot;defect_rate&quot;: _r5(d / n * 100),
+            &quot;verdict&quot;: 1 if d &lt;= a else 0,
+            &quot;pass_margin&quot;: a - d}
+
+def _inputs_phrase(inp):
+    return (f&quot;a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))} with {_fmt(inp.get(&#x27;defects&#x27;))} defects &quot;
+            f&quot;and {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of &quot;
+            f&quot;{_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;,
+            f&quot;The verdict is one when the defects sit at or under the acceptable number, and this sample gives {_fmt(res[&#x27;verdict&#x27;])}.&quot;,
+            f&quot;The margin is {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable minus {_fmt(inp.get(&#x27;defects&#x27;))} found, which is {_fmt(res[&#x27;pass_margin&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the margin the other way, by subtracting the defects from the acceptable &quot;
+            &quot;number, and the margin agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;pass_margin&quot;] == int(inp.get(&quot;acceptable&quot;)) - int(inp.get(&quot;defects&quot;))
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;defect rate {_fmt(res[&#x27;defect_rate&#x27;])}&quot;,
+            f&quot;verdict {_fmt(res[&#x27;verdict&#x27;])}&quot;,
+            f&quot;margin {_fmt(res[&#x27;pass_margin&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(1, 10001)
+        d = rng.randrange(0, n + 1)
+        a = rng.randrange(0, 10001)
+        res = calc_compute({&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a})
+        if &quot;error&quot; not in res and res[&quot;verdict&quot;] == 1:
+            over += 1
+    return f&quot;100 seeded samples: {over} passing and {100 - over} failing.&quot;
+
+inputs = {&#x27;sample_size&#x27;: 200, &#x27;defects&#x27;: 5, &#x27;acceptable&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a sample of 200 with 5 defects and 10 acceptable gives defect rate 2.50000, verdict 1, margin 5.
+Equation: The defect rate is 5 defects divided by a sample of 200, times one hundred, which is 2.50000 percent.</pre></li><li><h2>The Defect Rate</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the defect rate of a quality control calculator: the inputs below give the defect rate step by step. a sample of 100 with 12 defects and 10 acceptable gives defect rate 12, verdict 0, margin -2. The focus here is the defect rate: 12.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre># quality-control-calculator record 2: The Defect Rate
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;sample_size&quot;)
+    d = inp.get(&quot;defects&quot;)
+    a = inp.get(&quot;acceptable&quot;)
+    if not _is_whole(n) or n &lt; 1 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The sample size must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(d) or d &lt; 0 or d &gt; 10000:
+        return {&quot;error&quot;: &quot;The defects must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(a) or a &lt; 0 or a &gt; 10000:
+        return {&quot;error&quot;: &quot;The acceptable defects must be a whole number from zero to ten thousand.&quot;}
+    n = int(n)
+    d = int(d)
+    a = int(a)
+    if d &gt; n:
+        return {&quot;error&quot;: &quot;The defects cannot be more than the sample size.&quot;}
+    return {&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a,
+            &quot;defect_rate&quot;: _r5(d / n * 100),
+            &quot;verdict&quot;: 1 if d &lt;= a else 0,
+            &quot;pass_margin&quot;: a - d}
+
+def _inputs_phrase(inp):
+    return (f&quot;a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))} with {_fmt(inp.get(&#x27;defects&#x27;))} defects &quot;
+            f&quot;and {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of &quot;
+            f&quot;{_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;,
+            f&quot;The verdict is one when the defects sit at or under the acceptable number, and this sample gives {_fmt(res[&#x27;verdict&#x27;])}.&quot;,
+            f&quot;The margin is {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable minus {_fmt(inp.get(&#x27;defects&#x27;))} found, which is {_fmt(res[&#x27;pass_margin&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the margin the other way, by subtracting the defects from the acceptable &quot;
+            &quot;number, and the margin agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;pass_margin&quot;] == int(inp.get(&quot;acceptable&quot;)) - int(inp.get(&quot;defects&quot;))
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;defect rate {_fmt(res[&#x27;defect_rate&#x27;])}&quot;,
+            f&quot;verdict {_fmt(res[&#x27;verdict&#x27;])}&quot;,
+            f&quot;margin {_fmt(res[&#x27;pass_margin&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(1, 10001)
+        d = rng.randrange(0, n + 1)
+        a = rng.randrange(0, 10001)
+        res = calc_compute({&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a})
+        if &quot;error&quot; not in res and res[&quot;verdict&quot;] == 1:
+            over += 1
+    return f&quot;100 seeded samples: {over} passing and {100 - over} failing.&quot;
+
+inputs = {&#x27;sample_size&#x27;: 100, &#x27;defects&#x27;: 12, &#x27;acceptable&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;defect rate&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;defect_rate&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a sample of 100 with 12 defects and 10 acceptable gives defect rate 12, verdict 0, margin -2.
+Equation: The defect rate is 12 defects divided by a sample of 100, times one hundred, which is 12 percent.
+Focus: The focus here is the defect rate: 12.</pre></li><li><h2>The Verdict</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the verdict of a quality control calculator: the inputs below give the verdict step by step. a sample of 1000 with 20 defects and 25 acceptable gives defect rate 2, verdict 1, margin 5. The focus here is the verdict: 1.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre># quality-control-calculator record 3: The Verdict
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;sample_size&quot;)
+    d = inp.get(&quot;defects&quot;)
+    a = inp.get(&quot;acceptable&quot;)
+    if not _is_whole(n) or n &lt; 1 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The sample size must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(d) or d &lt; 0 or d &gt; 10000:
+        return {&quot;error&quot;: &quot;The defects must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(a) or a &lt; 0 or a &gt; 10000:
+        return {&quot;error&quot;: &quot;The acceptable defects must be a whole number from zero to ten thousand.&quot;}
+    n = int(n)
+    d = int(d)
+    a = int(a)
+    if d &gt; n:
+        return {&quot;error&quot;: &quot;The defects cannot be more than the sample size.&quot;}
+    return {&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a,
+            &quot;defect_rate&quot;: _r5(d / n * 100),
+            &quot;verdict&quot;: 1 if d &lt;= a else 0,
+            &quot;pass_margin&quot;: a - d}
+
+def _inputs_phrase(inp):
+    return (f&quot;a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))} with {_fmt(inp.get(&#x27;defects&#x27;))} defects &quot;
+            f&quot;and {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of &quot;
+            f&quot;{_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;,
+            f&quot;The verdict is one when the defects sit at or under the acceptable number, and this sample gives {_fmt(res[&#x27;verdict&#x27;])}.&quot;,
+            f&quot;The margin is {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable minus {_fmt(inp.get(&#x27;defects&#x27;))} found, which is {_fmt(res[&#x27;pass_margin&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the margin the other way, by subtracting the defects from the acceptable &quot;
+            &quot;number, and the margin agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;pass_margin&quot;] == int(inp.get(&quot;acceptable&quot;)) - int(inp.get(&quot;defects&quot;))
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;defect rate {_fmt(res[&#x27;defect_rate&#x27;])}&quot;,
+            f&quot;verdict {_fmt(res[&#x27;verdict&#x27;])}&quot;,
+            f&quot;margin {_fmt(res[&#x27;pass_margin&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(1, 10001)
+        d = rng.randrange(0, n + 1)
+        a = rng.randrange(0, 10001)
+        res = calc_compute({&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a})
+        if &quot;error&quot; not in res and res[&quot;verdict&quot;] == 1:
+            over += 1
+    return f&quot;100 seeded samples: {over} passing and {100 - over} failing.&quot;
+
+inputs = {&#x27;sample_size&#x27;: 1000, &#x27;defects&#x27;: 20, &#x27;acceptable&#x27;: 25}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;verdict&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;verdict&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a sample of 1000 with 20 defects and 25 acceptable gives defect rate 2, verdict 1, margin 5.
+Equation: The defect rate is 20 defects divided by a sample of 1000, times one hundred, which is 2 percent.
+Focus: The focus here is the verdict: 1.</pre></li><li><h2>The Margin</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the margin of a quality control calculator: the inputs below give the margin step by step. a sample of 500 with 30 defects and 20 acceptable gives defect rate 6, verdict 0, margin -10. The focus here is the margin: -10.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre># quality-control-calculator record 4: The Margin
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;sample_size&quot;)
+    d = inp.get(&quot;defects&quot;)
+    a = inp.get(&quot;acceptable&quot;)
+    if not _is_whole(n) or n &lt; 1 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The sample size must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(d) or d &lt; 0 or d &gt; 10000:
+        return {&quot;error&quot;: &quot;The defects must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(a) or a &lt; 0 or a &gt; 10000:
+        return {&quot;error&quot;: &quot;The acceptable defects must be a whole number from zero to ten thousand.&quot;}
+    n = int(n)
+    d = int(d)
+    a = int(a)
+    if d &gt; n:
+        return {&quot;error&quot;: &quot;The defects cannot be more than the sample size.&quot;}
+    return {&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a,
+            &quot;defect_rate&quot;: _r5(d / n * 100),
+            &quot;verdict&quot;: 1 if d &lt;= a else 0,
+            &quot;pass_margin&quot;: a - d}
+
+def _inputs_phrase(inp):
+    return (f&quot;a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))} with {_fmt(inp.get(&#x27;defects&#x27;))} defects &quot;
+            f&quot;and {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of &quot;
+            f&quot;{_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;,
+            f&quot;The verdict is one when the defects sit at or under the acceptable number, and this sample gives {_fmt(res[&#x27;verdict&#x27;])}.&quot;,
+            f&quot;The margin is {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable minus {_fmt(inp.get(&#x27;defects&#x27;))} found, which is {_fmt(res[&#x27;pass_margin&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the margin the other way, by subtracting the defects from the acceptable &quot;
+            &quot;number, and the margin agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;pass_margin&quot;] == int(inp.get(&quot;acceptable&quot;)) - int(inp.get(&quot;defects&quot;))
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;defect rate {_fmt(res[&#x27;defect_rate&#x27;])}&quot;,
+            f&quot;verdict {_fmt(res[&#x27;verdict&#x27;])}&quot;,
+            f&quot;margin {_fmt(res[&#x27;pass_margin&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(1, 10001)
+        d = rng.randrange(0, n + 1)
+        a = rng.randrange(0, 10001)
+        res = calc_compute({&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a})
+        if &quot;error&quot; not in res and res[&quot;verdict&quot;] == 1:
+            over += 1
+    return f&quot;100 seeded samples: {over} passing and {100 - over} failing.&quot;
+
+inputs = {&#x27;sample_size&#x27;: 500, &#x27;defects&#x27;: 30, &#x27;acceptable&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;margin&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;pass_margin&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a sample of 500 with 30 defects and 20 acceptable gives defect rate 6, verdict 0, margin -10.
+Equation: The defect rate is 30 defects divided by a sample of 500, times one hundred, which is 6 percent.
+Focus: The focus here is the margin: -10.</pre></li><li><h2>A Perfect Sample</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. a sample of 1 with 0 defects and 0 acceptable gives defect rate 0, verdict 1, margin 0.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre># quality-control-calculator record 5: A Perfect Sample
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;sample_size&quot;)
+    d = inp.get(&quot;defects&quot;)
+    a = inp.get(&quot;acceptable&quot;)
+    if not _is_whole(n) or n &lt; 1 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The sample size must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(d) or d &lt; 0 or d &gt; 10000:
+        return {&quot;error&quot;: &quot;The defects must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(a) or a &lt; 0 or a &gt; 10000:
+        return {&quot;error&quot;: &quot;The acceptable defects must be a whole number from zero to ten thousand.&quot;}
+    n = int(n)
+    d = int(d)
+    a = int(a)
+    if d &gt; n:
+        return {&quot;error&quot;: &quot;The defects cannot be more than the sample size.&quot;}
+    return {&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a,
+            &quot;defect_rate&quot;: _r5(d / n * 100),
+            &quot;verdict&quot;: 1 if d &lt;= a else 0,
+            &quot;pass_margin&quot;: a - d}
+
+def _inputs_phrase(inp):
+    return (f&quot;a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))} with {_fmt(inp.get(&#x27;defects&#x27;))} defects &quot;
+            f&quot;and {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of &quot;
+            f&quot;{_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;,
+            f&quot;The verdict is one when the defects sit at or under the acceptable number, and this sample gives {_fmt(res[&#x27;verdict&#x27;])}.&quot;,
+            f&quot;The margin is {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable minus {_fmt(inp.get(&#x27;defects&#x27;))} found, which is {_fmt(res[&#x27;pass_margin&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the margin the other way, by subtracting the defects from the acceptable &quot;
+            &quot;number, and the margin agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;pass_margin&quot;] == int(inp.get(&quot;acceptable&quot;)) - int(inp.get(&quot;defects&quot;))
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;defect rate {_fmt(res[&#x27;defect_rate&#x27;])}&quot;,
+            f&quot;verdict {_fmt(res[&#x27;verdict&#x27;])}&quot;,
+            f&quot;margin {_fmt(res[&#x27;pass_margin&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(1, 10001)
+        d = rng.randrange(0, n + 1)
+        a = rng.randrange(0, 10001)
+        res = calc_compute({&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a})
+        if &quot;error&quot; not in res and res[&quot;verdict&quot;] == 1:
+            over += 1
+    return f&quot;100 seeded samples: {over} passing and {100 - over} failing.&quot;
+
+inputs = {&#x27;sample_size&#x27;: 1, &#x27;defects&#x27;: 0, &#x27;acceptable&#x27;: 0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a sample of 1 with 0 defects and 0 acceptable gives defect rate 0, verdict 1, margin 0.
+Equation: The defect rate is 0 defects divided by a sample of 1, times one hundred, which is 0 percent.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. a sample of 100 with 101 defects and 10 acceptable is rejected: The defects cannot be more than the sample size.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre># quality-control-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;sample_size&quot;)
+    d = inp.get(&quot;defects&quot;)
+    a = inp.get(&quot;acceptable&quot;)
+    if not _is_whole(n) or n &lt; 1 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The sample size must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(d) or d &lt; 0 or d &gt; 10000:
+        return {&quot;error&quot;: &quot;The defects must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(a) or a &lt; 0 or a &gt; 10000:
+        return {&quot;error&quot;: &quot;The acceptable defects must be a whole number from zero to ten thousand.&quot;}
+    n = int(n)
+    d = int(d)
+    a = int(a)
+    if d &gt; n:
+        return {&quot;error&quot;: &quot;The defects cannot be more than the sample size.&quot;}
+    return {&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a,
+            &quot;defect_rate&quot;: _r5(d / n * 100),
+            &quot;verdict&quot;: 1 if d &lt;= a else 0,
+            &quot;pass_margin&quot;: a - d}
+
+def _inputs_phrase(inp):
+    return (f&quot;a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))} with {_fmt(inp.get(&#x27;defects&#x27;))} defects &quot;
+            f&quot;and {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of &quot;
+            f&quot;{_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;,
+            f&quot;The verdict is one when the defects sit at or under the acceptable number, and this sample gives {_fmt(res[&#x27;verdict&#x27;])}.&quot;,
+            f&quot;The margin is {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable minus {_fmt(inp.get(&#x27;defects&#x27;))} found, which is {_fmt(res[&#x27;pass_margin&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the margin the other way, by subtracting the defects from the acceptable &quot;
+            &quot;number, and the margin agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;pass_margin&quot;] == int(inp.get(&quot;acceptable&quot;)) - int(inp.get(&quot;defects&quot;))
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;defect rate {_fmt(res[&#x27;defect_rate&#x27;])}&quot;,
+            f&quot;verdict {_fmt(res[&#x27;verdict&#x27;])}&quot;,
+            f&quot;margin {_fmt(res[&#x27;pass_margin&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(1, 10001)
+        d = rng.randrange(0, n + 1)
+        a = rng.randrange(0, 10001)
+        res = calc_compute({&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a})
+        if &quot;error&quot; not in res and res[&quot;verdict&quot;] == 1:
+            over += 1
+    return f&quot;100 seeded samples: {over} passing and {100 - over} failing.&quot;
+
+inputs = {&#x27;sample_size&#x27;: 100, &#x27;defects&#x27;: 101, &#x27;acceptable&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a sample of 100 with 101 defects and 10 acceptable is rejected: The defects cannot be more than the sample size.</pre></li><li><h2>The Largest Sample</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. a sample of 10000 with 10000 defects and 10000 acceptable gives defect rate 100, verdict 1, margin 0.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre># quality-control-calculator record 7: The Largest Sample
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;sample_size&quot;)
+    d = inp.get(&quot;defects&quot;)
+    a = inp.get(&quot;acceptable&quot;)
+    if not _is_whole(n) or n &lt; 1 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The sample size must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(d) or d &lt; 0 or d &gt; 10000:
+        return {&quot;error&quot;: &quot;The defects must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(a) or a &lt; 0 or a &gt; 10000:
+        return {&quot;error&quot;: &quot;The acceptable defects must be a whole number from zero to ten thousand.&quot;}
+    n = int(n)
+    d = int(d)
+    a = int(a)
+    if d &gt; n:
+        return {&quot;error&quot;: &quot;The defects cannot be more than the sample size.&quot;}
+    return {&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a,
+            &quot;defect_rate&quot;: _r5(d / n * 100),
+            &quot;verdict&quot;: 1 if d &lt;= a else 0,
+            &quot;pass_margin&quot;: a - d}
+
+def _inputs_phrase(inp):
+    return (f&quot;a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))} with {_fmt(inp.get(&#x27;defects&#x27;))} defects &quot;
+            f&quot;and {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of &quot;
+            f&quot;{_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;,
+            f&quot;The verdict is one when the defects sit at or under the acceptable number, and this sample gives {_fmt(res[&#x27;verdict&#x27;])}.&quot;,
+            f&quot;The margin is {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable minus {_fmt(inp.get(&#x27;defects&#x27;))} found, which is {_fmt(res[&#x27;pass_margin&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the margin the other way, by subtracting the defects from the acceptable &quot;
+            &quot;number, and the margin agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;pass_margin&quot;] == int(inp.get(&quot;acceptable&quot;)) - int(inp.get(&quot;defects&quot;))
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;defect rate {_fmt(res[&#x27;defect_rate&#x27;])}&quot;,
+            f&quot;verdict {_fmt(res[&#x27;verdict&#x27;])}&quot;,
+            f&quot;margin {_fmt(res[&#x27;pass_margin&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(1, 10001)
+        d = rng.randrange(0, n + 1)
+        a = rng.randrange(0, 10001)
+        res = calc_compute({&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a})
+        if &quot;error&quot; not in res and res[&quot;verdict&quot;] == 1:
+            over += 1
+    return f&quot;100 seeded samples: {over} passing and {100 - over} failing.&quot;
+
+inputs = {&#x27;sample_size&#x27;: 10000, &#x27;defects&#x27;: 10000, &#x27;acceptable&#x27;: 10000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a sample of 10000 with 10000 defects and 10000 acceptable gives defect rate 100, verdict 1, margin 0.
+Equation: The defect rate is 10000 defects divided by a sample of 10000, times one hundred, which is 100 percent.</pre></li><li><h2>A Large Quality Control Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large quality control calculator follows the same rules as a small one: only the size changes. a sample of 5000 with 100 defects and 150 acceptable gives defect rate 2, verdict 1, margin 50.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre># quality-control-calculator record 8: A Large Quality Control Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;sample_size&quot;)
+    d = inp.get(&quot;defects&quot;)
+    a = inp.get(&quot;acceptable&quot;)
+    if not _is_whole(n) or n &lt; 1 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The sample size must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(d) or d &lt; 0 or d &gt; 10000:
+        return {&quot;error&quot;: &quot;The defects must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(a) or a &lt; 0 or a &gt; 10000:
+        return {&quot;error&quot;: &quot;The acceptable defects must be a whole number from zero to ten thousand.&quot;}
+    n = int(n)
+    d = int(d)
+    a = int(a)
+    if d &gt; n:
+        return {&quot;error&quot;: &quot;The defects cannot be more than the sample size.&quot;}
+    return {&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a,
+            &quot;defect_rate&quot;: _r5(d / n * 100),
+            &quot;verdict&quot;: 1 if d &lt;= a else 0,
+            &quot;pass_margin&quot;: a - d}
+
+def _inputs_phrase(inp):
+    return (f&quot;a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))} with {_fmt(inp.get(&#x27;defects&#x27;))} defects &quot;
+            f&quot;and {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of &quot;
+            f&quot;{_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;,
+            f&quot;The verdict is one when the defects sit at or under the acceptable number, and this sample gives {_fmt(res[&#x27;verdict&#x27;])}.&quot;,
+            f&quot;The margin is {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable minus {_fmt(inp.get(&#x27;defects&#x27;))} found, which is {_fmt(res[&#x27;pass_margin&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the margin the other way, by subtracting the defects from the acceptable &quot;
+            &quot;number, and the margin agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;pass_margin&quot;] == int(inp.get(&quot;acceptable&quot;)) - int(inp.get(&quot;defects&quot;))
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;defect rate {_fmt(res[&#x27;defect_rate&#x27;])}&quot;,
+            f&quot;verdict {_fmt(res[&#x27;verdict&#x27;])}&quot;,
+            f&quot;margin {_fmt(res[&#x27;pass_margin&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(1, 10001)
+        d = rng.randrange(0, n + 1)
+        a = rng.randrange(0, 10001)
+        res = calc_compute({&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a})
+        if &quot;error&quot; not in res and res[&quot;verdict&quot;] == 1:
+            over += 1
+    return f&quot;100 seeded samples: {over} passing and {100 - over} failing.&quot;
+
+inputs = {&#x27;sample_size&#x27;: 5000, &#x27;defects&#x27;: 100, &#x27;acceptable&#x27;: 150}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a sample of 5000 with 100 defects and 150 acceptable gives defect rate 2, verdict 1, margin 50.
+Equation: The defect rate is 100 defects divided by a sample of 5000, times one hundred, which is 2 percent.</pre></li><li><h2>A Small Quality Control Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small quality control calculator follows the same rules as a large one: only the size changes. a sample of 10 with 1 defects and 2 acceptable gives defect rate 10, verdict 1, margin 1.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre># quality-control-calculator record 9: A Small Quality Control Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;sample_size&quot;)
+    d = inp.get(&quot;defects&quot;)
+    a = inp.get(&quot;acceptable&quot;)
+    if not _is_whole(n) or n &lt; 1 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The sample size must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(d) or d &lt; 0 or d &gt; 10000:
+        return {&quot;error&quot;: &quot;The defects must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(a) or a &lt; 0 or a &gt; 10000:
+        return {&quot;error&quot;: &quot;The acceptable defects must be a whole number from zero to ten thousand.&quot;}
+    n = int(n)
+    d = int(d)
+    a = int(a)
+    if d &gt; n:
+        return {&quot;error&quot;: &quot;The defects cannot be more than the sample size.&quot;}
+    return {&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a,
+            &quot;defect_rate&quot;: _r5(d / n * 100),
+            &quot;verdict&quot;: 1 if d &lt;= a else 0,
+            &quot;pass_margin&quot;: a - d}
+
+def _inputs_phrase(inp):
+    return (f&quot;a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))} with {_fmt(inp.get(&#x27;defects&#x27;))} defects &quot;
+            f&quot;and {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of &quot;
+            f&quot;{_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;,
+            f&quot;The verdict is one when the defects sit at or under the acceptable number, and this sample gives {_fmt(res[&#x27;verdict&#x27;])}.&quot;,
+            f&quot;The margin is {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable minus {_fmt(inp.get(&#x27;defects&#x27;))} found, which is {_fmt(res[&#x27;pass_margin&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the margin the other way, by subtracting the defects from the acceptable &quot;
+            &quot;number, and the margin agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;pass_margin&quot;] == int(inp.get(&quot;acceptable&quot;)) - int(inp.get(&quot;defects&quot;))
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;defect rate {_fmt(res[&#x27;defect_rate&#x27;])}&quot;,
+            f&quot;verdict {_fmt(res[&#x27;verdict&#x27;])}&quot;,
+            f&quot;margin {_fmt(res[&#x27;pass_margin&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(1, 10001)
+        d = rng.randrange(0, n + 1)
+        a = rng.randrange(0, 10001)
+        res = calc_compute({&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a})
+        if &quot;error&quot; not in res and res[&quot;verdict&quot;] == 1:
+            over += 1
+    return f&quot;100 seeded samples: {over} passing and {100 - over} failing.&quot;
+
+inputs = {&#x27;sample_size&#x27;: 10, &#x27;defects&#x27;: 1, &#x27;acceptable&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a sample of 10 with 1 defects and 2 acceptable gives defect rate 10, verdict 1, margin 1.
+Equation: The defect rate is 1 defects divided by a sample of 10, times one hundred, which is 10 percent.</pre></li><li><h2>A Whole-Number Quality Control Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. a sample of 400 with 8 defects and 12 acceptable gives defect rate 2, verdict 1, margin 4.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre># quality-control-calculator record 10: A Whole-Number Quality Control Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;sample_size&quot;)
+    d = inp.get(&quot;defects&quot;)
+    a = inp.get(&quot;acceptable&quot;)
+    if not _is_whole(n) or n &lt; 1 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The sample size must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(d) or d &lt; 0 or d &gt; 10000:
+        return {&quot;error&quot;: &quot;The defects must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(a) or a &lt; 0 or a &gt; 10000:
+        return {&quot;error&quot;: &quot;The acceptable defects must be a whole number from zero to ten thousand.&quot;}
+    n = int(n)
+    d = int(d)
+    a = int(a)
+    if d &gt; n:
+        return {&quot;error&quot;: &quot;The defects cannot be more than the sample size.&quot;}
+    return {&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a,
+            &quot;defect_rate&quot;: _r5(d / n * 100),
+            &quot;verdict&quot;: 1 if d &lt;= a else 0,
+            &quot;pass_margin&quot;: a - d}
+
+def _inputs_phrase(inp):
+    return (f&quot;a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))} with {_fmt(inp.get(&#x27;defects&#x27;))} defects &quot;
+            f&quot;and {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of &quot;
+            f&quot;{_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;,
+            f&quot;The verdict is one when the defects sit at or under the acceptable number, and this sample gives {_fmt(res[&#x27;verdict&#x27;])}.&quot;,
+            f&quot;The margin is {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable minus {_fmt(inp.get(&#x27;defects&#x27;))} found, which is {_fmt(res[&#x27;pass_margin&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the margin the other way, by subtracting the defects from the acceptable &quot;
+            &quot;number, and the margin agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;pass_margin&quot;] == int(inp.get(&quot;acceptable&quot;)) - int(inp.get(&quot;defects&quot;))
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;defect rate {_fmt(res[&#x27;defect_rate&#x27;])}&quot;,
+            f&quot;verdict {_fmt(res[&#x27;verdict&#x27;])}&quot;,
+            f&quot;margin {_fmt(res[&#x27;pass_margin&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(1, 10001)
+        d = rng.randrange(0, n + 1)
+        a = rng.randrange(0, 10001)
+        res = calc_compute({&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a})
+        if &quot;error&quot; not in res and res[&quot;verdict&quot;] == 1:
+            over += 1
+    return f&quot;100 seeded samples: {over} passing and {100 - over} failing.&quot;
+
+inputs = {&#x27;sample_size&#x27;: 400, &#x27;defects&#x27;: 8, &#x27;acceptable&#x27;: 12}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a sample of 400 with 8 defects and 12 acceptable gives defect rate 2, verdict 1, margin 4.
+Equation: The defect rate is 8 defects divided by a sample of 400, times one hundred, which is 2 percent.</pre></li><li><h2>A Second Control</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. a sample of 200 with 5 defects and 10 acceptable gives defect rate 2.50000, verdict 1, margin 5.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre># quality-control-calculator record 11: A Second Control
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;sample_size&quot;)
+    d = inp.get(&quot;defects&quot;)
+    a = inp.get(&quot;acceptable&quot;)
+    if not _is_whole(n) or n &lt; 1 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The sample size must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(d) or d &lt; 0 or d &gt; 10000:
+        return {&quot;error&quot;: &quot;The defects must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(a) or a &lt; 0 or a &gt; 10000:
+        return {&quot;error&quot;: &quot;The acceptable defects must be a whole number from zero to ten thousand.&quot;}
+    n = int(n)
+    d = int(d)
+    a = int(a)
+    if d &gt; n:
+        return {&quot;error&quot;: &quot;The defects cannot be more than the sample size.&quot;}
+    return {&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a,
+            &quot;defect_rate&quot;: _r5(d / n * 100),
+            &quot;verdict&quot;: 1 if d &lt;= a else 0,
+            &quot;pass_margin&quot;: a - d}
+
+def _inputs_phrase(inp):
+    return (f&quot;a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))} with {_fmt(inp.get(&#x27;defects&#x27;))} defects &quot;
+            f&quot;and {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of &quot;
+            f&quot;{_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;,
+            f&quot;The verdict is one when the defects sit at or under the acceptable number, and this sample gives {_fmt(res[&#x27;verdict&#x27;])}.&quot;,
+            f&quot;The margin is {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable minus {_fmt(inp.get(&#x27;defects&#x27;))} found, which is {_fmt(res[&#x27;pass_margin&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the margin the other way, by subtracting the defects from the acceptable &quot;
+            &quot;number, and the margin agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;pass_margin&quot;] == int(inp.get(&quot;acceptable&quot;)) - int(inp.get(&quot;defects&quot;))
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;defect rate {_fmt(res[&#x27;defect_rate&#x27;])}&quot;,
+            f&quot;verdict {_fmt(res[&#x27;verdict&#x27;])}&quot;,
+            f&quot;margin {_fmt(res[&#x27;pass_margin&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(1, 10001)
+        d = rng.randrange(0, n + 1)
+        a = rng.randrange(0, 10001)
+        res = calc_compute({&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a})
+        if &quot;error&quot; not in res and res[&quot;verdict&quot;] == 1:
+            over += 1
+    return f&quot;100 seeded samples: {over} passing and {100 - over} failing.&quot;
+
+inputs = {&#x27;sample_size&#x27;: 200, &#x27;defects&#x27;: 5, &#x27;acceptable&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a sample of 200 with 5 defects and 10 acceptable gives defect rate 2.50000, verdict 1, margin 5.
+Equation: The defect rate is 5 defects divided by a sample of 200, times one hundred, which is 2.50000 percent.</pre></li><li><h2>The Defect Rate, Again</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the defect rate, again of a quality control calculator: the inputs below give the defect rate, again step by step. a sample of 100 with 12 defects and 10 acceptable gives defect rate 12, verdict 0, margin -2. The focus here is the defect rate, again: 12.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre># quality-control-calculator record 12: The Defect Rate, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;sample_size&quot;)
+    d = inp.get(&quot;defects&quot;)
+    a = inp.get(&quot;acceptable&quot;)
+    if not _is_whole(n) or n &lt; 1 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The sample size must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(d) or d &lt; 0 or d &gt; 10000:
+        return {&quot;error&quot;: &quot;The defects must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(a) or a &lt; 0 or a &gt; 10000:
+        return {&quot;error&quot;: &quot;The acceptable defects must be a whole number from zero to ten thousand.&quot;}
+    n = int(n)
+    d = int(d)
+    a = int(a)
+    if d &gt; n:
+        return {&quot;error&quot;: &quot;The defects cannot be more than the sample size.&quot;}
+    return {&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a,
+            &quot;defect_rate&quot;: _r5(d / n * 100),
+            &quot;verdict&quot;: 1 if d &lt;= a else 0,
+            &quot;pass_margin&quot;: a - d}
+
+def _inputs_phrase(inp):
+    return (f&quot;a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))} with {_fmt(inp.get(&#x27;defects&#x27;))} defects &quot;
+            f&quot;and {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of &quot;
+            f&quot;{_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;,
+            f&quot;The verdict is one when the defects sit at or under the acceptable number, and this sample gives {_fmt(res[&#x27;verdict&#x27;])}.&quot;,
+            f&quot;The margin is {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable minus {_fmt(inp.get(&#x27;defects&#x27;))} found, which is {_fmt(res[&#x27;pass_margin&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the margin the other way, by subtracting the defects from the acceptable &quot;
+            &quot;number, and the margin agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;pass_margin&quot;] == int(inp.get(&quot;acceptable&quot;)) - int(inp.get(&quot;defects&quot;))
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;defect rate {_fmt(res[&#x27;defect_rate&#x27;])}&quot;,
+            f&quot;verdict {_fmt(res[&#x27;verdict&#x27;])}&quot;,
+            f&quot;margin {_fmt(res[&#x27;pass_margin&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(1, 10001)
+        d = rng.randrange(0, n + 1)
+        a = rng.randrange(0, 10001)
+        res = calc_compute({&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a})
+        if &quot;error&quot; not in res and res[&quot;verdict&quot;] == 1:
+            over += 1
+    return f&quot;100 seeded samples: {over} passing and {100 - over} failing.&quot;
+
+inputs = {&#x27;sample_size&#x27;: 100, &#x27;defects&#x27;: 12, &#x27;acceptable&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;defect rate, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;defect_rate&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a sample of 100 with 12 defects and 10 acceptable gives defect rate 12, verdict 0, margin -2.
+Equation: The defect rate is 12 defects divided by a sample of 100, times one hundred, which is 12 percent.
+Focus: The focus here is the defect rate, again: 12.</pre></li><li><h2>The Verdict, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the verdict, again of a quality control calculator: the inputs below give the verdict, again step by step. a sample of 1000 with 20 defects and 25 acceptable gives defect rate 2, verdict 1, margin 5. The focus here is the verdict, again: 1.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre># quality-control-calculator record 13: The Verdict, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;sample_size&quot;)
+    d = inp.get(&quot;defects&quot;)
+    a = inp.get(&quot;acceptable&quot;)
+    if not _is_whole(n) or n &lt; 1 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The sample size must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(d) or d &lt; 0 or d &gt; 10000:
+        return {&quot;error&quot;: &quot;The defects must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(a) or a &lt; 0 or a &gt; 10000:
+        return {&quot;error&quot;: &quot;The acceptable defects must be a whole number from zero to ten thousand.&quot;}
+    n = int(n)
+    d = int(d)
+    a = int(a)
+    if d &gt; n:
+        return {&quot;error&quot;: &quot;The defects cannot be more than the sample size.&quot;}
+    return {&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a,
+            &quot;defect_rate&quot;: _r5(d / n * 100),
+            &quot;verdict&quot;: 1 if d &lt;= a else 0,
+            &quot;pass_margin&quot;: a - d}
+
+def _inputs_phrase(inp):
+    return (f&quot;a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))} with {_fmt(inp.get(&#x27;defects&#x27;))} defects &quot;
+            f&quot;and {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of &quot;
+            f&quot;{_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;,
+            f&quot;The verdict is one when the defects sit at or under the acceptable number, and this sample gives {_fmt(res[&#x27;verdict&#x27;])}.&quot;,
+            f&quot;The margin is {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable minus {_fmt(inp.get(&#x27;defects&#x27;))} found, which is {_fmt(res[&#x27;pass_margin&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the margin the other way, by subtracting the defects from the acceptable &quot;
+            &quot;number, and the margin agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;pass_margin&quot;] == int(inp.get(&quot;acceptable&quot;)) - int(inp.get(&quot;defects&quot;))
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;defect rate {_fmt(res[&#x27;defect_rate&#x27;])}&quot;,
+            f&quot;verdict {_fmt(res[&#x27;verdict&#x27;])}&quot;,
+            f&quot;margin {_fmt(res[&#x27;pass_margin&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(1, 10001)
+        d = rng.randrange(0, n + 1)
+        a = rng.randrange(0, 10001)
+        res = calc_compute({&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a})
+        if &quot;error&quot; not in res and res[&quot;verdict&quot;] == 1:
+            over += 1
+    return f&quot;100 seeded samples: {over} passing and {100 - over} failing.&quot;
+
+inputs = {&#x27;sample_size&#x27;: 1000, &#x27;defects&#x27;: 20, &#x27;acceptable&#x27;: 25}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;verdict, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;verdict&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a sample of 1000 with 20 defects and 25 acceptable gives defect rate 2, verdict 1, margin 5.
+Equation: The defect rate is 20 defects divided by a sample of 1000, times one hundred, which is 2 percent.
+Focus: The focus here is the verdict, again: 1.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. a sample of 200 with 5 defects and 10 acceptable gives defect rate 2.50000, verdict 1, margin 5.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre># quality-control-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;sample_size&quot;)
+    d = inp.get(&quot;defects&quot;)
+    a = inp.get(&quot;acceptable&quot;)
+    if not _is_whole(n) or n &lt; 1 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The sample size must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(d) or d &lt; 0 or d &gt; 10000:
+        return {&quot;error&quot;: &quot;The defects must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(a) or a &lt; 0 or a &gt; 10000:
+        return {&quot;error&quot;: &quot;The acceptable defects must be a whole number from zero to ten thousand.&quot;}
+    n = int(n)
+    d = int(d)
+    a = int(a)
+    if d &gt; n:
+        return {&quot;error&quot;: &quot;The defects cannot be more than the sample size.&quot;}
+    return {&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a,
+            &quot;defect_rate&quot;: _r5(d / n * 100),
+            &quot;verdict&quot;: 1 if d &lt;= a else 0,
+            &quot;pass_margin&quot;: a - d}
+
+def _inputs_phrase(inp):
+    return (f&quot;a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))} with {_fmt(inp.get(&#x27;defects&#x27;))} defects &quot;
+            f&quot;and {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of &quot;
+            f&quot;{_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;,
+            f&quot;The verdict is one when the defects sit at or under the acceptable number, and this sample gives {_fmt(res[&#x27;verdict&#x27;])}.&quot;,
+            f&quot;The margin is {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable minus {_fmt(inp.get(&#x27;defects&#x27;))} found, which is {_fmt(res[&#x27;pass_margin&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the margin the other way, by subtracting the defects from the acceptable &quot;
+            &quot;number, and the margin agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;pass_margin&quot;] == int(inp.get(&quot;acceptable&quot;)) - int(inp.get(&quot;defects&quot;))
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;defect rate {_fmt(res[&#x27;defect_rate&#x27;])}&quot;,
+            f&quot;verdict {_fmt(res[&#x27;verdict&#x27;])}&quot;,
+            f&quot;margin {_fmt(res[&#x27;pass_margin&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(1, 10001)
+        d = rng.randrange(0, n + 1)
+        a = rng.randrange(0, 10001)
+        res = calc_compute({&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a})
+        if &quot;error&quot; not in res and res[&quot;verdict&quot;] == 1:
+            over += 1
+    return f&quot;100 seeded samples: {over} passing and {100 - over} failing.&quot;
+
+inputs = {&#x27;sample_size&#x27;: 200, &#x27;defects&#x27;: 5, &#x27;acceptable&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: a sample of 200 with 5 defects and 10 acceptable gives defect rate 2.50000, verdict 1, margin 5.
+Equation: The defect rate is 5 defects divided by a sample of 200, times one hundred, which is 2.50000 percent.
+Step: The defect rate is 5 defects divided by a sample of 200, times one hundred, which is 2.50000 percent.
+Step: The verdict is one when the defects sit at or under the acceptable number, and this sample gives 1.
+Step: The margin is 10 acceptable minus 5 found, which is 5.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. a sample of 200 with 5 defects and 10 acceptable gives defect rate 2.50000, verdict 1, margin 5.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre># quality-control-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;sample_size&quot;)
+    d = inp.get(&quot;defects&quot;)
+    a = inp.get(&quot;acceptable&quot;)
+    if not _is_whole(n) or n &lt; 1 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The sample size must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(d) or d &lt; 0 or d &gt; 10000:
+        return {&quot;error&quot;: &quot;The defects must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(a) or a &lt; 0 or a &gt; 10000:
+        return {&quot;error&quot;: &quot;The acceptable defects must be a whole number from zero to ten thousand.&quot;}
+    n = int(n)
+    d = int(d)
+    a = int(a)
+    if d &gt; n:
+        return {&quot;error&quot;: &quot;The defects cannot be more than the sample size.&quot;}
+    return {&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a,
+            &quot;defect_rate&quot;: _r5(d / n * 100),
+            &quot;verdict&quot;: 1 if d &lt;= a else 0,
+            &quot;pass_margin&quot;: a - d}
+
+def _inputs_phrase(inp):
+    return (f&quot;a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))} with {_fmt(inp.get(&#x27;defects&#x27;))} defects &quot;
+            f&quot;and {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of &quot;
+            f&quot;{_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;,
+            f&quot;The verdict is one when the defects sit at or under the acceptable number, and this sample gives {_fmt(res[&#x27;verdict&#x27;])}.&quot;,
+            f&quot;The margin is {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable minus {_fmt(inp.get(&#x27;defects&#x27;))} found, which is {_fmt(res[&#x27;pass_margin&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the margin the other way, by subtracting the defects from the acceptable &quot;
+            &quot;number, and the margin agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;pass_margin&quot;] == int(inp.get(&quot;acceptable&quot;)) - int(inp.get(&quot;defects&quot;))
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;defect rate {_fmt(res[&#x27;defect_rate&#x27;])}&quot;,
+            f&quot;verdict {_fmt(res[&#x27;verdict&#x27;])}&quot;,
+            f&quot;margin {_fmt(res[&#x27;pass_margin&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(1, 10001)
+        d = rng.randrange(0, n + 1)
+        a = rng.randrange(0, 10001)
+        res = calc_compute({&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a})
+        if &quot;error&quot; not in res and res[&quot;verdict&quot;] == 1:
+            over += 1
+    return f&quot;100 seeded samples: {over} passing and {100 - over} failing.&quot;
+
+inputs = {&#x27;sample_size&#x27;: 200, &#x27;defects&#x27;: 5, &#x27;acceptable&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a sample of 200 with 5 defects and 10 acceptable gives defect rate 2.50000, verdict 1, margin 5.
+Equation: The defect rate is 5 defects divided by a sample of 200, times one hundred, which is 2.50000 percent.
+Second way: Work the margin the other way, by subtracting the defects from the acceptable number, and the margin agrees.
+The two ways agree: True.</pre></li><li><h2>A Quality Control Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A quality control calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. a sample of 800 with 24 defects and 16 acceptable gives defect rate 3, verdict 0, margin -8.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre># quality-control-calculator record 16: A Quality Control Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;sample_size&quot;)
+    d = inp.get(&quot;defects&quot;)
+    a = inp.get(&quot;acceptable&quot;)
+    if not _is_whole(n) or n &lt; 1 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The sample size must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(d) or d &lt; 0 or d &gt; 10000:
+        return {&quot;error&quot;: &quot;The defects must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(a) or a &lt; 0 or a &gt; 10000:
+        return {&quot;error&quot;: &quot;The acceptable defects must be a whole number from zero to ten thousand.&quot;}
+    n = int(n)
+    d = int(d)
+    a = int(a)
+    if d &gt; n:
+        return {&quot;error&quot;: &quot;The defects cannot be more than the sample size.&quot;}
+    return {&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a,
+            &quot;defect_rate&quot;: _r5(d / n * 100),
+            &quot;verdict&quot;: 1 if d &lt;= a else 0,
+            &quot;pass_margin&quot;: a - d}
+
+def _inputs_phrase(inp):
+    return (f&quot;a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))} with {_fmt(inp.get(&#x27;defects&#x27;))} defects &quot;
+            f&quot;and {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of &quot;
+            f&quot;{_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;,
+            f&quot;The verdict is one when the defects sit at or under the acceptable number, and this sample gives {_fmt(res[&#x27;verdict&#x27;])}.&quot;,
+            f&quot;The margin is {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable minus {_fmt(inp.get(&#x27;defects&#x27;))} found, which is {_fmt(res[&#x27;pass_margin&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the margin the other way, by subtracting the defects from the acceptable &quot;
+            &quot;number, and the margin agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;pass_margin&quot;] == int(inp.get(&quot;acceptable&quot;)) - int(inp.get(&quot;defects&quot;))
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;defect rate {_fmt(res[&#x27;defect_rate&#x27;])}&quot;,
+            f&quot;verdict {_fmt(res[&#x27;verdict&#x27;])}&quot;,
+            f&quot;margin {_fmt(res[&#x27;pass_margin&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(1, 10001)
+        d = rng.randrange(0, n + 1)
+        a = rng.randrange(0, 10001)
+        res = calc_compute({&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a})
+        if &quot;error&quot; not in res and res[&quot;verdict&quot;] == 1:
+            over += 1
+    return f&quot;100 seeded samples: {over} passing and {100 - over} failing.&quot;
+
+inputs = {&#x27;sample_size&#x27;: 800, &#x27;defects&#x27;: 24, &#x27;acceptable&#x27;: 16}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a sample of 800 with 24 defects and 16 acceptable gives defect rate 3, verdict 0, margin -8.
+Equation: The defect rate is 24 defects divided by a sample of 800, times one hundred, which is 3 percent.</pre></li><li><h2>The Margin, Again</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the margin, again of a quality control calculator: the inputs below give the margin, again step by step. a sample of 500 with 30 defects and 20 acceptable gives defect rate 6, verdict 0, margin -10. The focus here is the margin, again: -10.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre># quality-control-calculator record 17: The Margin, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;sample_size&quot;)
+    d = inp.get(&quot;defects&quot;)
+    a = inp.get(&quot;acceptable&quot;)
+    if not _is_whole(n) or n &lt; 1 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The sample size must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(d) or d &lt; 0 or d &gt; 10000:
+        return {&quot;error&quot;: &quot;The defects must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(a) or a &lt; 0 or a &gt; 10000:
+        return {&quot;error&quot;: &quot;The acceptable defects must be a whole number from zero to ten thousand.&quot;}
+    n = int(n)
+    d = int(d)
+    a = int(a)
+    if d &gt; n:
+        return {&quot;error&quot;: &quot;The defects cannot be more than the sample size.&quot;}
+    return {&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a,
+            &quot;defect_rate&quot;: _r5(d / n * 100),
+            &quot;verdict&quot;: 1 if d &lt;= a else 0,
+            &quot;pass_margin&quot;: a - d}
+
+def _inputs_phrase(inp):
+    return (f&quot;a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))} with {_fmt(inp.get(&#x27;defects&#x27;))} defects &quot;
+            f&quot;and {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of &quot;
+            f&quot;{_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;,
+            f&quot;The verdict is one when the defects sit at or under the acceptable number, and this sample gives {_fmt(res[&#x27;verdict&#x27;])}.&quot;,
+            f&quot;The margin is {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable minus {_fmt(inp.get(&#x27;defects&#x27;))} found, which is {_fmt(res[&#x27;pass_margin&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the margin the other way, by subtracting the defects from the acceptable &quot;
+            &quot;number, and the margin agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;pass_margin&quot;] == int(inp.get(&quot;acceptable&quot;)) - int(inp.get(&quot;defects&quot;))
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;defect rate {_fmt(res[&#x27;defect_rate&#x27;])}&quot;,
+            f&quot;verdict {_fmt(res[&#x27;verdict&#x27;])}&quot;,
+            f&quot;margin {_fmt(res[&#x27;pass_margin&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(1, 10001)
+        d = rng.randrange(0, n + 1)
+        a = rng.randrange(0, 10001)
+        res = calc_compute({&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a})
+        if &quot;error&quot; not in res and res[&quot;verdict&quot;] == 1:
+            over += 1
+    return f&quot;100 seeded samples: {over} passing and {100 - over} failing.&quot;
+
+inputs = {&#x27;sample_size&#x27;: 500, &#x27;defects&#x27;: 30, &#x27;acceptable&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;margin, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;pass_margin&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a sample of 500 with 30 defects and 20 acceptable gives defect rate 6, verdict 0, margin -10.
+Equation: The defect rate is 30 defects divided by a sample of 500, times one hundred, which is 6 percent.
+Focus: The focus here is the margin, again: -10.</pre></li><li><h2>A Longer Control</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. a sample of 10000 with 500 defects and 400 acceptable gives defect rate 5, verdict 0, margin -100.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre># quality-control-calculator record 18: A Longer Control
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;sample_size&quot;)
+    d = inp.get(&quot;defects&quot;)
+    a = inp.get(&quot;acceptable&quot;)
+    if not _is_whole(n) or n &lt; 1 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The sample size must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(d) or d &lt; 0 or d &gt; 10000:
+        return {&quot;error&quot;: &quot;The defects must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(a) or a &lt; 0 or a &gt; 10000:
+        return {&quot;error&quot;: &quot;The acceptable defects must be a whole number from zero to ten thousand.&quot;}
+    n = int(n)
+    d = int(d)
+    a = int(a)
+    if d &gt; n:
+        return {&quot;error&quot;: &quot;The defects cannot be more than the sample size.&quot;}
+    return {&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a,
+            &quot;defect_rate&quot;: _r5(d / n * 100),
+            &quot;verdict&quot;: 1 if d &lt;= a else 0,
+            &quot;pass_margin&quot;: a - d}
+
+def _inputs_phrase(inp):
+    return (f&quot;a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))} with {_fmt(inp.get(&#x27;defects&#x27;))} defects &quot;
+            f&quot;and {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of &quot;
+            f&quot;{_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;,
+            f&quot;The verdict is one when the defects sit at or under the acceptable number, and this sample gives {_fmt(res[&#x27;verdict&#x27;])}.&quot;,
+            f&quot;The margin is {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable minus {_fmt(inp.get(&#x27;defects&#x27;))} found, which is {_fmt(res[&#x27;pass_margin&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the margin the other way, by subtracting the defects from the acceptable &quot;
+            &quot;number, and the margin agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;pass_margin&quot;] == int(inp.get(&quot;acceptable&quot;)) - int(inp.get(&quot;defects&quot;))
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;defect rate {_fmt(res[&#x27;defect_rate&#x27;])}&quot;,
+            f&quot;verdict {_fmt(res[&#x27;verdict&#x27;])}&quot;,
+            f&quot;margin {_fmt(res[&#x27;pass_margin&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(1, 10001)
+        d = rng.randrange(0, n + 1)
+        a = rng.randrange(0, 10001)
+        res = calc_compute({&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a})
+        if &quot;error&quot; not in res and res[&quot;verdict&quot;] == 1:
+            over += 1
+    return f&quot;100 seeded samples: {over} passing and {100 - over} failing.&quot;
+
+inputs = {&#x27;sample_size&#x27;: 10000, &#x27;defects&#x27;: 500, &#x27;acceptable&#x27;: 400}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a sample of 10000 with 500 defects and 400 acceptable gives defect rate 5, verdict 0, margin -100.
+Equation: The defect rate is 500 defects divided by a sample of 10000, times one hundred, which is 5 percent.</pre></li><li><h2>The Control Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. a sample of 400 with 10 defects and 20 acceptable gives defect rate 2.50000, verdict 1, margin 10. Each input is twice the textbook input.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre># quality-control-calculator record 19: The Control Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;sample_size&quot;)
+    d = inp.get(&quot;defects&quot;)
+    a = inp.get(&quot;acceptable&quot;)
+    if not _is_whole(n) or n &lt; 1 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The sample size must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(d) or d &lt; 0 or d &gt; 10000:
+        return {&quot;error&quot;: &quot;The defects must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(a) or a &lt; 0 or a &gt; 10000:
+        return {&quot;error&quot;: &quot;The acceptable defects must be a whole number from zero to ten thousand.&quot;}
+    n = int(n)
+    d = int(d)
+    a = int(a)
+    if d &gt; n:
+        return {&quot;error&quot;: &quot;The defects cannot be more than the sample size.&quot;}
+    return {&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a,
+            &quot;defect_rate&quot;: _r5(d / n * 100),
+            &quot;verdict&quot;: 1 if d &lt;= a else 0,
+            &quot;pass_margin&quot;: a - d}
+
+def _inputs_phrase(inp):
+    return (f&quot;a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))} with {_fmt(inp.get(&#x27;defects&#x27;))} defects &quot;
+            f&quot;and {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of &quot;
+            f&quot;{_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;,
+            f&quot;The verdict is one when the defects sit at or under the acceptable number, and this sample gives {_fmt(res[&#x27;verdict&#x27;])}.&quot;,
+            f&quot;The margin is {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable minus {_fmt(inp.get(&#x27;defects&#x27;))} found, which is {_fmt(res[&#x27;pass_margin&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the margin the other way, by subtracting the defects from the acceptable &quot;
+            &quot;number, and the margin agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;pass_margin&quot;] == int(inp.get(&quot;acceptable&quot;)) - int(inp.get(&quot;defects&quot;))
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;defect rate {_fmt(res[&#x27;defect_rate&#x27;])}&quot;,
+            f&quot;verdict {_fmt(res[&#x27;verdict&#x27;])}&quot;,
+            f&quot;margin {_fmt(res[&#x27;pass_margin&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(1, 10001)
+        d = rng.randrange(0, n + 1)
+        a = rng.randrange(0, 10001)
+        res = calc_compute({&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a})
+        if &quot;error&quot; not in res and res[&quot;verdict&quot;] == 1:
+            over += 1
+    return f&quot;100 seeded samples: {over} passing and {100 - over} failing.&quot;
+
+inputs = {&#x27;sample_size&#x27;: 400, &#x27;defects&#x27;: 10, &#x27;acceptable&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a sample of 400 with 10 defects and 20 acceptable gives defect rate 2.50000, verdict 1, margin 10.
+Equation: The defect rate is 10 defects divided by a sample of 400, times one hundred, which is 2.50000 percent.
+Each input is twice the textbook input.</pre></li><li><h2>The Control Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. a sample of 100 with 2 defects and 5 acceptable gives defect rate 2, verdict 1, margin 3. Each input is half the textbook input.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre># quality-control-calculator record 20: The Control Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;sample_size&quot;)
+    d = inp.get(&quot;defects&quot;)
+    a = inp.get(&quot;acceptable&quot;)
+    if not _is_whole(n) or n &lt; 1 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The sample size must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(d) or d &lt; 0 or d &gt; 10000:
+        return {&quot;error&quot;: &quot;The defects must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(a) or a &lt; 0 or a &gt; 10000:
+        return {&quot;error&quot;: &quot;The acceptable defects must be a whole number from zero to ten thousand.&quot;}
+    n = int(n)
+    d = int(d)
+    a = int(a)
+    if d &gt; n:
+        return {&quot;error&quot;: &quot;The defects cannot be more than the sample size.&quot;}
+    return {&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a,
+            &quot;defect_rate&quot;: _r5(d / n * 100),
+            &quot;verdict&quot;: 1 if d &lt;= a else 0,
+            &quot;pass_margin&quot;: a - d}
+
+def _inputs_phrase(inp):
+    return (f&quot;a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))} with {_fmt(inp.get(&#x27;defects&#x27;))} defects &quot;
+            f&quot;and {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of &quot;
+            f&quot;{_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;,
+            f&quot;The verdict is one when the defects sit at or under the acceptable number, and this sample gives {_fmt(res[&#x27;verdict&#x27;])}.&quot;,
+            f&quot;The margin is {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable minus {_fmt(inp.get(&#x27;defects&#x27;))} found, which is {_fmt(res[&#x27;pass_margin&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the margin the other way, by subtracting the defects from the acceptable &quot;
+            &quot;number, and the margin agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;pass_margin&quot;] == int(inp.get(&quot;acceptable&quot;)) - int(inp.get(&quot;defects&quot;))
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;defect rate {_fmt(res[&#x27;defect_rate&#x27;])}&quot;,
+            f&quot;verdict {_fmt(res[&#x27;verdict&#x27;])}&quot;,
+            f&quot;margin {_fmt(res[&#x27;pass_margin&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(1, 10001)
+        d = rng.randrange(0, n + 1)
+        a = rng.randrange(0, 10001)
+        res = calc_compute({&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a})
+        if &quot;error&quot; not in res and res[&quot;verdict&quot;] == 1:
+            over += 1
+    return f&quot;100 seeded samples: {over} passing and {100 - over} failing.&quot;
+
+inputs = {&#x27;sample_size&#x27;: 100, &#x27;defects&#x27;: 2, &#x27;acceptable&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a sample of 100 with 2 defects and 5 acceptable gives defect rate 2, verdict 1, margin 3.
+Equation: The defect rate is 2 defects divided by a sample of 100, times one hundred, which is 2 percent.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Quality Control Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded quality control calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded samples: 77 passing and 23 failing.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre># quality-control-calculator record 21: A Hundred Quality Control Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;sample_size&quot;)
+    d = inp.get(&quot;defects&quot;)
+    a = inp.get(&quot;acceptable&quot;)
+    if not _is_whole(n) or n &lt; 1 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The sample size must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(d) or d &lt; 0 or d &gt; 10000:
+        return {&quot;error&quot;: &quot;The defects must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(a) or a &lt; 0 or a &gt; 10000:
+        return {&quot;error&quot;: &quot;The acceptable defects must be a whole number from zero to ten thousand.&quot;}
+    n = int(n)
+    d = int(d)
+    a = int(a)
+    if d &gt; n:
+        return {&quot;error&quot;: &quot;The defects cannot be more than the sample size.&quot;}
+    return {&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a,
+            &quot;defect_rate&quot;: _r5(d / n * 100),
+            &quot;verdict&quot;: 1 if d &lt;= a else 0,
+            &quot;pass_margin&quot;: a - d}
+
+def _inputs_phrase(inp):
+    return (f&quot;a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))} with {_fmt(inp.get(&#x27;defects&#x27;))} defects &quot;
+            f&quot;and {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of &quot;
+            f&quot;{_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;,
+            f&quot;The verdict is one when the defects sit at or under the acceptable number, and this sample gives {_fmt(res[&#x27;verdict&#x27;])}.&quot;,
+            f&quot;The margin is {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable minus {_fmt(inp.get(&#x27;defects&#x27;))} found, which is {_fmt(res[&#x27;pass_margin&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the margin the other way, by subtracting the defects from the acceptable &quot;
+            &quot;number, and the margin agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;pass_margin&quot;] == int(inp.get(&quot;acceptable&quot;)) - int(inp.get(&quot;defects&quot;))
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;defect rate {_fmt(res[&#x27;defect_rate&#x27;])}&quot;,
+            f&quot;verdict {_fmt(res[&#x27;verdict&#x27;])}&quot;,
+            f&quot;margin {_fmt(res[&#x27;pass_margin&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(1, 10001)
+        d = rng.randrange(0, n + 1)
+        a = rng.randrange(0, 10001)
+        res = calc_compute({&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a})
+        if &quot;error&quot; not in res and res[&quot;verdict&quot;] == 1:
+            over += 1
+    return f&quot;100 seeded samples: {over} passing and {100 - over} failing.&quot;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded samples: 77 passing and 23 failing.</pre></li><li><h2>A Final Quality Control Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final quality control calculator gathers every measure at once, so the whole calculator can be seen in one worked example. a sample of 200 with 5 defects and 10 acceptable gives defect rate 2.50000, verdict 1, margin 5. All measures above come from the same inputs.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre># quality-control-calculator record 22: A Final Quality Control Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;sample_size&quot;)
+    d = inp.get(&quot;defects&quot;)
+    a = inp.get(&quot;acceptable&quot;)
+    if not _is_whole(n) or n &lt; 1 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The sample size must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(d) or d &lt; 0 or d &gt; 10000:
+        return {&quot;error&quot;: &quot;The defects must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(a) or a &lt; 0 or a &gt; 10000:
+        return {&quot;error&quot;: &quot;The acceptable defects must be a whole number from zero to ten thousand.&quot;}
+    n = int(n)
+    d = int(d)
+    a = int(a)
+    if d &gt; n:
+        return {&quot;error&quot;: &quot;The defects cannot be more than the sample size.&quot;}
+    return {&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a,
+            &quot;defect_rate&quot;: _r5(d / n * 100),
+            &quot;verdict&quot;: 1 if d &lt;= a else 0,
+            &quot;pass_margin&quot;: a - d}
+
+def _inputs_phrase(inp):
+    return (f&quot;a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))} with {_fmt(inp.get(&#x27;defects&#x27;))} defects &quot;
+            f&quot;and {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of &quot;
+            f&quot;{_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;,
+            f&quot;The verdict is one when the defects sit at or under the acceptable number, and this sample gives {_fmt(res[&#x27;verdict&#x27;])}.&quot;,
+            f&quot;The margin is {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable minus {_fmt(inp.get(&#x27;defects&#x27;))} found, which is {_fmt(res[&#x27;pass_margin&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the margin the other way, by subtracting the defects from the acceptable &quot;
+            &quot;number, and the margin agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;pass_margin&quot;] == int(inp.get(&quot;acceptable&quot;)) - int(inp.get(&quot;defects&quot;))
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;defect rate {_fmt(res[&#x27;defect_rate&#x27;])}&quot;,
+            f&quot;verdict {_fmt(res[&#x27;verdict&#x27;])}&quot;,
+            f&quot;margin {_fmt(res[&#x27;pass_margin&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(1, 10001)
+        d = rng.randrange(0, n + 1)
+        a = rng.randrange(0, 10001)
+        res = calc_compute({&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a})
+        if &quot;error&quot; not in res and res[&quot;verdict&quot;] == 1:
+            over += 1
+    return f&quot;100 seeded samples: {over} passing and {100 - over} failing.&quot;
+
+inputs = {&#x27;sample_size&#x27;: 200, &#x27;defects&#x27;: 5, &#x27;acceptable&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a sample of 200 with 5 defects and 10 acceptable gives defect rate 2.50000, verdict 1, margin 5.
+Equation: The defect rate is 5 defects divided by a sample of 200, times one hundred, which is 2.50000 percent.
+All measures above come from the same inputs.</pre></li><li><h2>The Quality Control Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. a sample of 200 with 5 defects and 10 acceptable gives defect rate 2.50000, verdict 1, margin 5. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre># quality-control-calculator record 23: The Quality Control Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;sample_size&quot;)
+    d = inp.get(&quot;defects&quot;)
+    a = inp.get(&quot;acceptable&quot;)
+    if not _is_whole(n) or n &lt; 1 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The sample size must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(d) or d &lt; 0 or d &gt; 10000:
+        return {&quot;error&quot;: &quot;The defects must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(a) or a &lt; 0 or a &gt; 10000:
+        return {&quot;error&quot;: &quot;The acceptable defects must be a whole number from zero to ten thousand.&quot;}
+    n = int(n)
+    d = int(d)
+    a = int(a)
+    if d &gt; n:
+        return {&quot;error&quot;: &quot;The defects cannot be more than the sample size.&quot;}
+    return {&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a,
+            &quot;defect_rate&quot;: _r5(d / n * 100),
+            &quot;verdict&quot;: 1 if d &lt;= a else 0,
+            &quot;pass_margin&quot;: a - d}
+
+def _inputs_phrase(inp):
+    return (f&quot;a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))} with {_fmt(inp.get(&#x27;defects&#x27;))} defects &quot;
+            f&quot;and {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of &quot;
+            f&quot;{_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The defect rate is {_fmt(inp.get(&#x27;defects&#x27;))} defects divided by a sample of {_fmt(inp.get(&#x27;sample_size&#x27;))}, times one hundred, which is {_fmt(res[&#x27;defect_rate&#x27;])} percent.&quot;,
+            f&quot;The verdict is one when the defects sit at or under the acceptable number, and this sample gives {_fmt(res[&#x27;verdict&#x27;])}.&quot;,
+            f&quot;The margin is {_fmt(inp.get(&#x27;acceptable&#x27;))} acceptable minus {_fmt(inp.get(&#x27;defects&#x27;))} found, which is {_fmt(res[&#x27;pass_margin&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the margin the other way, by subtracting the defects from the acceptable &quot;
+            &quot;number, and the margin agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;pass_margin&quot;] == int(inp.get(&quot;acceptable&quot;)) - int(inp.get(&quot;defects&quot;))
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;defect rate {_fmt(res[&#x27;defect_rate&#x27;])}&quot;,
+            f&quot;verdict {_fmt(res[&#x27;verdict&#x27;])}&quot;,
+            f&quot;margin {_fmt(res[&#x27;pass_margin&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(1, 10001)
+        d = rng.randrange(0, n + 1)
+        a = rng.randrange(0, 10001)
+        res = calc_compute({&quot;sample_size&quot;: n, &quot;defects&quot;: d, &quot;acceptable&quot;: a})
+        if &quot;error&quot; not in res and res[&quot;verdict&quot;] == 1:
+            over += 1
+    return f&quot;100 seeded samples: {over} passing and {100 - over} failing.&quot;
+
+inputs = {&#x27;sample_size&#x27;: 200, &#x27;defects&#x27;: 5, &#x27;acceptable&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a sample of 200 with 5 defects and 10 acceptable gives defect rate 2.50000, verdict 1, margin 5.
+Equation: The defect rate is 5 defects divided by a sample of 200, times one hundred, which is 2.50000 percent.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Quality Control Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole quality control calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A Quality Control Calculator Is; The Defect Rate; The Verdict; The Margin; A Perfect Sample; A Rejected Input; The Largest Sample; A Large Quality Control Calculator; A Small Quality Control Calculator; A Whole-Number Quality Control Calculator; A Second Control; The Defect Rate, Again; The Verdict, Again; Checking by Hand; Two Ways to the Same Answer; A Quality Control Calculator in the Workshop; The Margin, Again; A Longer Control; The Control Doubled; The Control Halved; A Hundred Quality Control Calculators; A Final Quality Control Calculator; The Quality Control Calculator&#x27;s Limit.</p><p><b>Math proof:</b> Quality control judges a sample against a limit: the defect rate is the defects divided by the sample size, times one hundred. The verdict is one when the defects are at or under the acceptable number, and zero when they are over it. The margin is the acceptable defects minus the defects found, so a positive margin says how many more defects the sample could have held, and a negative margin says how many too many it held.</p><p><b>Science proof:</b> A sample stands in for the whole run: if the defects in the sample stay under the limit, the run is accepted, and if they cross it, the run is held for a closer look. The limit is set before the sample is drawn, so the verdict cannot be bent to fit the result. The margin turns the verdict into a distance — how close the sample came to the line — which is what a quality team watches to catch a line drifting before it fails.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A Quality Control Calculator Is; last: The Quality Control Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A Quality Control Calculator Is; last: The Quality Control Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

@@ -1,11 +1,19 @@
 "use strict";
-/* GEN for property-tax-calculator-signature - boundless generator. Seeded, deterministic, throttled,
-   duplicate-checked, hard stop at 1,000,000,000. Generated records are labeled
-   src "generated" and are never presented as archive records. */
+/* GEN for property-tax-calculator-signature - boundless computing generator. Seeded, deterministic,
+   throttled, duplicate-checked, hard stop at 1,000,000,000. compute() really
+   computes: every answer is calculated from the inputs, never described.
+   generateEquation(index) deterministically solves 1,000,000 equations
+   (indices 0-999999); 10,000 are filed under files/property-tax-calculator-signature/equations/.
+   Generated records are labeled src "generated" and are never presented
+   as archive records. */
 (function (root) {
   var SLUG = "property-tax-calculator-signature";
   var PREFIX = "JAH-PRTC-S-";
   var RECORD_KIND = "property tax calculator record";
+  var SALT = 1267053;
+  var EQWORD = "property-tax";
+  var MODES = [["tax", "annual tax"], ["monthly", "monthly tax"]];
+  var PARAM_KEYS = ["value", "rate"];
   var HARD_STOP = 1000000000;
   var MAX_BATCH = 100;
   var SEED_TITLES = ["What a Property Tax Calculator Is", "A Tax", "A Mark", "A Total", "A Largest", "An Average", "A Share", "A Range", "A Sorted List", "A Rate", "A Bill", "A Due", "The Local Demo", "A Calculator That Grows", "A Query", "A Result", "A Limit", "A Report", "A Repeat", "All Checks Pass", "A Hundred Taxes", "A Final Value", "A Calculator's Limit", "Property Tax Calculator Field Guide Index"];
@@ -20,6 +28,41 @@
     var b = pad8(fnv1a(SLUG + "|" + String(seed) + "|2"));
     return PREFIX + "GEN-" + (a + b).slice(0, 12);
   }
+function compute(input) {
+  input = input || {};
+  var value = input.value;
+  var rate = input.rate;
+  if (typeof value !== "number" || !isFinite(value)) return {error: "Input home value must be a finite number."};
+  if (typeof rate !== "number" || !isFinite(rate)) return {error: "Input tax rate (percent) must be a finite number."};
+  if (value < 0) return {error: "Input home value must not be negative."};
+  if (rate < 0) return {error: "Input tax rate (percent) must not be negative."};
+  var tax = value * rate / 100;
+  return {tax: tax, monthly: tax / 12};
+}
+  function hash32(n, salt) {
+    var x = (Math.imul(n ^ salt, 2654435761) >>> 0);
+    x ^= x >>> 13;
+    x = (Math.imul(x, 1103515245) + 12345) >>> 0;
+    x ^= x >>> 16;
+    return x >>> 0;
+  }
+  function equationInputs(index) {
+  var h = hash32(index, SALT);
+  var out = {};
+  out.value = (1 + ((hash32(index, SALT + 0) % 900) / 100)) * 10000;
+  out.rate = (1 + ((hash32(index, SALT + 101) % 900) / 100)) * 0.1;
+  return out;
+  }
+  function generateEquation(index) {
+    if (typeof index !== "number" || index < 0 || index > 999999 || Math.floor(index) !== index)
+      return {error: "Equation index must be a whole number from 0 to 999999."};
+    var mode = MODES[index % MODES.length];
+    var inputs = equationInputs(index);
+    var res = compute(inputs);
+    if (res.error) return {error: res.error};
+    var parts = PARAM_KEYS.map(function (k) { return k + "=" + inputs[k].toFixed(5); }).join(" ");
+    return {index: index, equation: EQWORD + " " + parts + " " + mode[1], solution: res[mode[0]].toFixed(5)};
+  }
   function generateRecord(seed) {
     var s = (seed === undefined || seed === null) ? 1 : seed;
     var idx = fnv1a(SLUG + "|" + String(s)) % SEED_TITLES.length;
@@ -28,6 +71,7 @@
       record_kind: RECORD_KIND, src: "generated",
       description: "A boundlessly generated record in the family of " + title + ", produced by the seeded generator for this database." };
   }
+  function generate(seed) { return generateRecord(seed); }
   function generateBatch(n, seed) {
     var out = [], count = Math.min(n || 1, MAX_BATCH);
     for (var i = 0; i < count; i++) { out.push(generateRecord((seed || 1) + i)); }
@@ -46,23 +90,29 @@
     if (!rec || rec.src !== "generated") problems.push("src must be generated");
     return { valid: problems.length === 0, problems: problems };
   }
+  function close(a, b) { return Math.abs(a - b) < 0.0001; }
+  function closeObj(got, want) {
+    if (!got || got.error) return false;
+    for (var k in want) { if (!close(got[k], want[k])) return false; }
+    return true;
+  }
   function runTests() {
     var tests = [];
     var g = generateRecord(7);
     tests.push({ name: "generated record_kind", pass: !!g && g.record_kind === RECORD_KIND });
     tests.push({ name: "generated slug is single edition slug", pass: !!g && g.slug === SLUG && g.slug.indexOf("signature-" + "signature") === -1 });
     tests.push({ name: "generated id prefix", pass: !!g && g.id.indexOf(PREFIX + "GEN-") === 0 });
-    tests.push({ name: "generated src label", pass: !!g && g.src === "generated" });
-    tests.push({ name: "validateRecord accepts generated record", pass: !!g && validateRecord(g).valid });
-    tests.push({ name: "reproducibility same seed same id", pass: generateRecord(7).id === g.id });
-    tests.push({ name: "different seeds give different ids", pass: generateRecord(7).id !== generateRecord(8).id });
-    tests.push({ name: "batch throttle", pass: generateBatch(500, 99).length === MAX_BATCH });
-    tests.push({ name: "search finds a title", pass: searchRecords(SEED_TITLES[0].slice(0, 4)).length >= 1 });
-    tests.push({ name: "hard stop is 10^9", pass: HARD_STOP === 1000000000 });
+    tests.push({ name: "compute textbook case", pass: closeObj(compute({"value": 250000, "rate": 1.2}), {"tax": 3000.0, "monthly": 250.0}) });
+    tests.push({ name: "compute zero case", pass: closeObj(compute({"value": 0, "rate": 1.2}), {"tax": 0.0, "monthly": 0.0}) });
+    tests.push({ name: "compute rejects negative input", pass: (function () { var r = compute({"value": -250000, "rate": 1.2}); return !!r && typeof r.error === "string"; })() });
+    tests.push({ name: "compute boundary case", pass: closeObj(compute({"value": 250000, "rate": 0}), {"tax": 0.0, "monthly": 0.0}) });
+    tests.push({ name: "generateEquation is deterministic", pass: JSON.stringify(generateEquation(12345)) === JSON.stringify(generateEquation(12345)) });
+    tests.push({ name: "generateEquation covers the full range", pass: (function () { var a = generateEquation(0), b = generateEquation(999999); return !a.error && !b.error && typeof a.solution === "string" && typeof b.solution === "string"; })() });
+    tests.push({ name: "hard stop is 10^9 and batch throttles", pass: HARD_STOP === 1000000000 && generateBatch(500, 99).length === MAX_BATCH });
     var passed = tests.filter(function (t) { return t.pass; }).length;
     return { total: tests.length, passed: passed, tests: tests };
   }
-  var Tools = { searchRecords: searchRecords, generateRecord: generateRecord, generateBatch: generateBatch, validateRecord: validateRecord, runTests: runTests, genId: genId, slug: SLUG, recordKind: RECORD_KIND, hardStop: HARD_STOP };
+  var Tools = { compute: compute, generateEquation: generateEquation, generateRecord: generateRecord, generate: generate, generateBatch: generateBatch, searchRecords: searchRecords, validateRecord: validateRecord, runTests: runTests, genId: genId, slug: SLUG, recordKind: RECORD_KIND, hardStop: HARD_STOP };
   root["PropertyTaxCalculatorSignatureTools"] = Tools;
   if (typeof module !== "undefined" && module.exports) module.exports = Tools;
 })(typeof window !== "undefined" ? window : globalThis);

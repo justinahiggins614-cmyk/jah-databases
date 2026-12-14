@@ -1,5 +1,15 @@
 """Demo program for the Promotional Pricing Calculator Database (promotional-pricing-calculator).
 Run: python3 demo-promotional-pricing-calculator.py
+The calculator computes from the numbers given.
 """
-names = ['alpha', 'beta', 'gamma']
-print(f"The calculator reads {len(names)} prices")
+# promotional-pricing-calculator record 25: What A Promotional Pricing Calculator Is — Worked
+import math
+def fmt(v):
+    return f"{v:.5f}" if isinstance(v, float) else str(v)
+print("Constants: sale price = price x (1 - discount percent / 100); savings = price - sale price.")
+price = 100
+discount_pct = 20
+sale_price = price * (1 - discount_pct / 100)
+savings = price - sale_price
+print(f"Worked example: price {price} and discount percent {discount_pct} — sale price {fmt(sale_price)}, savings {fmt(savings)}.")
+print(f"Equation: sale price = {price} x (1 - {discount_pct} / 100) = {fmt(sale_price)}.")

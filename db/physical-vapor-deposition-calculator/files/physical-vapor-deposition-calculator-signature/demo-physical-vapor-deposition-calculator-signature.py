@@ -1,0 +1,131 @@
+"""Demo program for the Physical Vapor Deposition Calculator Database (physical-vapor-deposition-calculator-signature).
+Run: python3 demo-physical-vapor-deposition-calculator-signature.py
+The calculator computes from the numbers given.
+"""
+# physical-vapor-deposition-calculator-signature record 1: What A Physical Vapor Deposition Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f"{v:.5f}"
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return "none"
+    if isinstance(v, list):
+        return ", ".join(_fmt(x) for x in v) if v else "none"
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker's rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError("Cannot round a value that is not finite.")
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f >= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return " ".join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k < 0 or k > n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r >= abs(den):
+        q += 1
+    return q if (num >= 0) == (den >= 0) else -q
+
+def calc_compute(inp):
+    th = inp.get("thickness_nm")
+    time = inp.get("time_min")
+    bot = inp.get("bottom_nm")
+    top = inp.get("top_nm")
+    if not _is_num(th) or th < 1 or th > 100000:
+        return {"error": "The thickness must be a number from one to one hundred thousand."}
+    if not _is_num(time) or time < 0.1 or time > 10000:
+        return {"error": "The time must be a number from one tenth to ten thousand."}
+    if not _is_num(bot) or bot < 0 or bot > 100000 or bot > top:
+        return {"error": "The bottom must be a number from zero to the top."}
+    if not _is_num(top) or top < 0.1 or top > 100000:
+        return {"error": "The top must be a number from one tenth to one hundred thousand."}
+    rate = _r5(th / time)
+    ph = _r5(rate * 60)
+    step = _r5(bot / top * 100)
+    return {"thickness_nm": th, "time_min": time, "bottom_nm": bot, "top_nm": top,
+            "deposition_rate": rate, "rate_per_hour": ph, "step_coverage_pct": step}
+def _inputs_phrase(inp):
+    return f"a coat {_fmt(inp.get('thickness_nm'))} thick over {_fmt(inp.get('time_min'))} minutes, bottom {_fmt(inp.get('bottom_nm'))} and top {_fmt(inp.get('top_nm'))}" 
+def worked_line(inp, res):
+    if "error" in res:
+        return reject_line(inp, res)
+    return f"{_inputs_phrase(inp)} gives {', '.join(segments(res))}."
+def record_equation(inp, res):
+    return f"The deposition rate is the thickness over the time, which is {_fmt(res['deposition_rate'])}." 
+def reject_line(inp, res):
+    return f"{_inputs_phrase(inp)} is rejected: {res['error']}"
+def step_lines(inp, res):
+    return [f"The deposition rate is the thickness {_fmt(inp.get('thickness_nm'))} over the time {_fmt(inp.get('time_min'))}, which is {_fmt(res['deposition_rate'])}." , f"The rate per hour is the deposition rate {_fmt(res['deposition_rate'])} times sixty, which is {_fmt(res['rate_per_hour'])}." , f"The step coverage is the bottom {_fmt(inp.get('bottom_nm'))} over the top {_fmt(inp.get('top_nm'))}, times one hundred, which is {_fmt(res['step_coverage_pct'])}." ]
+def alt_line(inp, res):
+    return f"Check the deposition rate the other way: the rate per hour over sixty is {_fmt(_r5(res['rate_per_hour'] / 60))}, which is the deposition rate." 
+def alt_agrees(inp, res):
+    return abs(res["deposition_rate"] - _r5(res["rate_per_hour"] / 60)) <= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f"deposition rate {_fmt(res['deposition_rate'])}", f"rate per hour {_fmt(res['rate_per_hour'])}", f"step coverage {_fmt(res['step_coverage_pct'])}"]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        th = rng.randrange(100, 10000001) / 100
+        time = rng.randrange(10, 1000001) / 100
+        bot = rng.randrange(0, 10000001) / 100
+        top = rng.randrange(int(bot * 100), 10000001) / 100
+        if top <= 0:
+            top = 0.1
+        step = _r5(bot / top * 100)
+        if step > 70:
+            over += 1
+    return f'100 seeded samples: {over} over seventy percent step coverage and {100 - over} at or under seventy.'
+
+inputs = {'thickness_nm': 200, 'time_min': 20, 'bottom_nm': 150, 'top_nm': 200}
+result = calc_compute(inputs)
+print("Worked example: " + worked_line(inputs, result))
+print("Equation: " + record_equation(inputs, result))
+
