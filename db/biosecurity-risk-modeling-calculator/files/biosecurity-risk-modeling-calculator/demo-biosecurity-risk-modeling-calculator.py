@@ -1,0 +1,121 @@
+"""Demo program for the Biosecurity Risk Modeling Calculator Database (biosecurity-risk-modeling-calculator).
+Run: python3 demo-biosecurity-risk-modeling-calculator.py
+The calculator computes from the numbers given.
+"""
+# biosecurity-risk-modeling-calculator record 1: What A Biosecurity Risk Modeling Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f"{v:.5f}"
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return "none"
+    if isinstance(v, list):
+        return ", ".join(_fmt(x) for x in v) if v else "none"
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker's rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError("Cannot round a value that is not finite.")
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return " ".join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k < 0 or k > n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r >= abs(den):
+        q += 1
+    return q if (num >= 0) == (den >= 0) else -q
+
+def calc_compute(inp):
+    L = inp.get("likelihood")
+    I = inp.get("impact")
+    E = inp.get("exposure")
+    if not _is_whole(L) or L < 1 or L > 5:
+        return {"error": "The likelihood must be a whole number from one to five."}
+    if not _is_whole(I) or I < 1 or I > 5:
+        return {"error": "The impact must be a whole number from one to five."}
+    if not _is_whole(E) or E < 1 or E > 5:
+        return {"error": "The exposure must be a whole number from one to five."}
+    score = _r5(L * I * E)
+    pct = _r5(score / 125 * 100)
+    norm = _r5(score / 125)
+    prio = _r5(score / (score + 10))
+    return {"likelihood": int(L), "impact": int(I), "exposure": int(E),
+            "risk_score": score, "risk_percent": pct,
+            "normalized": norm, "priority": prio}
+def _inputs_phrase(inp):
+    return f"a scenario with a likelihood of {_fmt(inp.get('likelihood'))}, an impact of {_fmt(inp.get('impact'))}, and an exposure of {_fmt(inp.get('exposure'))}" 
+def worked_line(inp, res):
+    if "error" in res:
+        return reject_line(inp, res)
+    return f"{_inputs_phrase(inp)} gives {', '.join(segments(res))}."
+def record_equation(inp, res):
+    return f"The risk score is {_fmt(inp.get('likelihood'))} times {_fmt(inp.get('impact'))} times {_fmt(inp.get('exposure'))}, which is {_fmt(res['risk_score'])}." 
+def reject_line(inp, res):
+    return f"{_inputs_phrase(inp)} is rejected: {res['error']}"
+def step_lines(inp, res):
+    return [f"The risk score is {_fmt(inp.get('likelihood'))} times {_fmt(inp.get('impact'))} times {_fmt(inp.get('exposure'))}, which is {_fmt(res['risk_score'])}." , f"The percent is {_fmt(res['risk_score'])} over one hundred twenty-five times one hundred, which is {_fmt(res['risk_percent'])}." , f"The priority is {_fmt(res['risk_score'])} over {_fmt(res['risk_score'])} plus ten, which is {_fmt(res['priority'])}." ]
+def alt_line(inp, res):
+    return f"Check the normalized score the other way: the risk score over one hundred twenty-five is {_fmt(_r5(res['risk_score'] / 125))}, which is the normalized score." 
+def alt_agrees(inp, res):
+    return abs(res["normalized"] - res["risk_score"] / 125) <= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f"risk score {_fmt(res['risk_score'])}", f"risk percent {_fmt(res['risk_percent'])}", f"normalized score {_fmt(res['normalized'])}", f"priority {_fmt(res['priority'])}"]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        L = rng.randrange(1, 6)
+        I = rng.randrange(1, 6)
+        E = rng.randrange(1, 6)
+        if L * I * E > 25:
+            over += 1
+    return f'100 seeded scenarios: {over} with a risk score over twenty-five and {100 - over} at or under it.'
+
+inputs = {'likelihood': 2, 'impact': 2, 'exposure': 2}
+result = calc_compute(inputs)
+print("Worked example: " + worked_line(inputs, result))
+print("Equation: " + record_equation(inputs, result))
+

@@ -1,0 +1,2888 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Assignment Problem Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The Assignment Problem Calculator Database (Public)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. An assignment Problem Calculator takes the workers, the tasks, and the cost, and returns the assignments, the total cost, the idle workers, and the idle tasks. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/assignment-problem-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What An Assignment Problem Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One assignment Problem Calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. an assignment problem of 10 workers, 8 tasks, and cost 25 gives assignments 8, total cost 200, idle workers 2, idle tasks 0.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre># assignment-problem-calculator record 1: What An Assignment Problem Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    workers = inp.get(&#x27;workers&#x27;)
+    if not _is_whole(workers) or workers &lt; 1 or workers &gt; 100:
+        return {&quot;error&quot;: &#x27;The workers must be a whole number from one to one hundred.&#x27;}
+    tasks = inp.get(&#x27;tasks&#x27;)
+    if not _is_whole(tasks) or tasks &lt; 1 or tasks &gt; 100:
+        return {&quot;error&quot;: &#x27;The tasks must be a whole number from one to one hundred.&#x27;}
+    cost = inp.get(&#x27;cost&#x27;)
+    if not _is_num(cost) or cost &lt; 0.1 or cost &gt; 1000:
+        return {&quot;error&quot;: &#x27;The cost must be a number from one tenth to one thousand.&#x27;}
+    assign = min(workers, tasks)
+    total = _r5(assign * cost)
+    idle_w = max(0, workers - tasks)
+    idle_t = max(0, tasks - workers)
+    return {&quot;workers&quot;: int(workers), &quot;tasks&quot;: int(tasks),
+            &quot;cost&quot;: cost, &quot;assignments&quot;: assign,
+            &quot;total_cost&quot;: total, &quot;idle_workers&quot;: idle_w,
+            &quot;idle_tasks&quot;: idle_t}
+def _inputs_phrase(inp):
+    return f&quot;an assignment problem of {_fmt(inp.get(&#x27;workers&#x27;))} workers, {_fmt(inp.get(&#x27;tasks&#x27;))} tasks, and cost {_fmt(inp.get(&#x27;cost&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; , f&quot;The total cost is {_fmt(inp.get(&#x27;assignments&#x27;))} times {_fmt(inp.get(&#x27;cost&#x27;))}, which is {_fmt(res[&#x27;total_cost&#x27;])}.&quot; , f&quot;The idle workers are {_fmt(inp.get(&#x27;workers&#x27;))} minus {_fmt(inp.get(&#x27;tasks&#x27;))}, floored at zero, which is {_fmt(res[&#x27;idle_workers&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the assignments plus the idle workers is {_fmt(_r5(res[&#x27;assignments&#x27;] + res[&#x27;idle_workers&#x27;]))}, which is the workers.&quot; 
+def alt_agrees(inp, res):
+    return abs((res[&quot;assignments&quot;] + res[&quot;idle_workers&quot;]) - res[&quot;workers&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;assignments {_fmt(res[&#x27;assignments&#x27;])}&quot;, f&quot;total cost {_fmt(res[&#x27;total_cost&#x27;])}&quot;, f&quot;idle workers {_fmt(res[&#x27;idle_workers&#x27;])}&quot;, f&quot;idle tasks {_fmt(res[&#x27;idle_tasks&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        workers = rng.randrange(1, 101)
+        tasks = rng.randrange(1, 101)
+        cost = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(workers=workers, tasks=tasks, cost=cost))
+        if r.get(&#x27;assignments&#x27;, 0) &gt; 8:
+            over += 1
+    return f&#x27;100 seeded assignment Problem Calculators: {over} with a assignments over {_fmt(8)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;workers&#x27;: 10, &#x27;tasks&#x27;: 8, &#x27;cost&#x27;: 25}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: an assignment problem of 10 workers, 8 tasks, and cost 25 gives assignments 8, total cost 200, idle workers 2, idle tasks 0.
+Equation: The assignments are the smaller of 10 and 8, which is 8.</pre></li><li><h2>The Assignments</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the assignments of an assignment Problem Calculator: the inputs below give the assignments step by step. an assignment problem of 20 workers, 16 tasks, and cost 50 gives assignments 16, total cost 800, idle workers 4, idle tasks 0. The focus here is the assignments: 16.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre># assignment-problem-calculator record 2: The Assignments
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    workers = inp.get(&#x27;workers&#x27;)
+    if not _is_whole(workers) or workers &lt; 1 or workers &gt; 100:
+        return {&quot;error&quot;: &#x27;The workers must be a whole number from one to one hundred.&#x27;}
+    tasks = inp.get(&#x27;tasks&#x27;)
+    if not _is_whole(tasks) or tasks &lt; 1 or tasks &gt; 100:
+        return {&quot;error&quot;: &#x27;The tasks must be a whole number from one to one hundred.&#x27;}
+    cost = inp.get(&#x27;cost&#x27;)
+    if not _is_num(cost) or cost &lt; 0.1 or cost &gt; 1000:
+        return {&quot;error&quot;: &#x27;The cost must be a number from one tenth to one thousand.&#x27;}
+    assign = min(workers, tasks)
+    total = _r5(assign * cost)
+    idle_w = max(0, workers - tasks)
+    idle_t = max(0, tasks - workers)
+    return {&quot;workers&quot;: int(workers), &quot;tasks&quot;: int(tasks),
+            &quot;cost&quot;: cost, &quot;assignments&quot;: assign,
+            &quot;total_cost&quot;: total, &quot;idle_workers&quot;: idle_w,
+            &quot;idle_tasks&quot;: idle_t}
+def _inputs_phrase(inp):
+    return f&quot;an assignment problem of {_fmt(inp.get(&#x27;workers&#x27;))} workers, {_fmt(inp.get(&#x27;tasks&#x27;))} tasks, and cost {_fmt(inp.get(&#x27;cost&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; , f&quot;The total cost is {_fmt(inp.get(&#x27;assignments&#x27;))} times {_fmt(inp.get(&#x27;cost&#x27;))}, which is {_fmt(res[&#x27;total_cost&#x27;])}.&quot; , f&quot;The idle workers are {_fmt(inp.get(&#x27;workers&#x27;))} minus {_fmt(inp.get(&#x27;tasks&#x27;))}, floored at zero, which is {_fmt(res[&#x27;idle_workers&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the assignments plus the idle workers is {_fmt(_r5(res[&#x27;assignments&#x27;] + res[&#x27;idle_workers&#x27;]))}, which is the workers.&quot; 
+def alt_agrees(inp, res):
+    return abs((res[&quot;assignments&quot;] + res[&quot;idle_workers&quot;]) - res[&quot;workers&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;assignments {_fmt(res[&#x27;assignments&#x27;])}&quot;, f&quot;total cost {_fmt(res[&#x27;total_cost&#x27;])}&quot;, f&quot;idle workers {_fmt(res[&#x27;idle_workers&#x27;])}&quot;, f&quot;idle tasks {_fmt(res[&#x27;idle_tasks&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        workers = rng.randrange(1, 101)
+        tasks = rng.randrange(1, 101)
+        cost = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(workers=workers, tasks=tasks, cost=cost))
+        if r.get(&#x27;assignments&#x27;, 0) &gt; 8:
+            over += 1
+    return f&#x27;100 seeded assignment Problem Calculators: {over} with a assignments over {_fmt(8)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;workers&#x27;: 20, &#x27;tasks&#x27;: 16, &#x27;cost&#x27;: 50.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;assignments&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;assignments&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: an assignment problem of 20 workers, 16 tasks, and cost 50 gives assignments 16, total cost 800, idle workers 4, idle tasks 0.
+Equation: The assignments are the smaller of 20 and 16, which is 16.
+Focus: The focus here is the assignments: 16.</pre></li><li><h2>The Total Cost</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the total cost of an assignment Problem Calculator: the inputs below give the total cost step by step. an assignment problem of 15 workers, 12 tasks, and cost 37.50000 gives assignments 12, total cost 450, idle workers 3, idle tasks 0. The focus here is the total cost: 450.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre># assignment-problem-calculator record 3: The Total Cost
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    workers = inp.get(&#x27;workers&#x27;)
+    if not _is_whole(workers) or workers &lt; 1 or workers &gt; 100:
+        return {&quot;error&quot;: &#x27;The workers must be a whole number from one to one hundred.&#x27;}
+    tasks = inp.get(&#x27;tasks&#x27;)
+    if not _is_whole(tasks) or tasks &lt; 1 or tasks &gt; 100:
+        return {&quot;error&quot;: &#x27;The tasks must be a whole number from one to one hundred.&#x27;}
+    cost = inp.get(&#x27;cost&#x27;)
+    if not _is_num(cost) or cost &lt; 0.1 or cost &gt; 1000:
+        return {&quot;error&quot;: &#x27;The cost must be a number from one tenth to one thousand.&#x27;}
+    assign = min(workers, tasks)
+    total = _r5(assign * cost)
+    idle_w = max(0, workers - tasks)
+    idle_t = max(0, tasks - workers)
+    return {&quot;workers&quot;: int(workers), &quot;tasks&quot;: int(tasks),
+            &quot;cost&quot;: cost, &quot;assignments&quot;: assign,
+            &quot;total_cost&quot;: total, &quot;idle_workers&quot;: idle_w,
+            &quot;idle_tasks&quot;: idle_t}
+def _inputs_phrase(inp):
+    return f&quot;an assignment problem of {_fmt(inp.get(&#x27;workers&#x27;))} workers, {_fmt(inp.get(&#x27;tasks&#x27;))} tasks, and cost {_fmt(inp.get(&#x27;cost&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; , f&quot;The total cost is {_fmt(inp.get(&#x27;assignments&#x27;))} times {_fmt(inp.get(&#x27;cost&#x27;))}, which is {_fmt(res[&#x27;total_cost&#x27;])}.&quot; , f&quot;The idle workers are {_fmt(inp.get(&#x27;workers&#x27;))} minus {_fmt(inp.get(&#x27;tasks&#x27;))}, floored at zero, which is {_fmt(res[&#x27;idle_workers&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the assignments plus the idle workers is {_fmt(_r5(res[&#x27;assignments&#x27;] + res[&#x27;idle_workers&#x27;]))}, which is the workers.&quot; 
+def alt_agrees(inp, res):
+    return abs((res[&quot;assignments&quot;] + res[&quot;idle_workers&quot;]) - res[&quot;workers&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;assignments {_fmt(res[&#x27;assignments&#x27;])}&quot;, f&quot;total cost {_fmt(res[&#x27;total_cost&#x27;])}&quot;, f&quot;idle workers {_fmt(res[&#x27;idle_workers&#x27;])}&quot;, f&quot;idle tasks {_fmt(res[&#x27;idle_tasks&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        workers = rng.randrange(1, 101)
+        tasks = rng.randrange(1, 101)
+        cost = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(workers=workers, tasks=tasks, cost=cost))
+        if r.get(&#x27;assignments&#x27;, 0) &gt; 8:
+            over += 1
+    return f&#x27;100 seeded assignment Problem Calculators: {over} with a assignments over {_fmt(8)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;workers&#x27;: 15, &#x27;tasks&#x27;: 12, &#x27;cost&#x27;: 37.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;total cost&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;total_cost&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: an assignment problem of 15 workers, 12 tasks, and cost 37.50000 gives assignments 12, total cost 450, idle workers 3, idle tasks 0.
+Equation: The assignments are the smaller of 15 and 12, which is 12.
+Focus: The focus here is the total cost: 450.</pre></li><li><h2>The Idle Workers</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the idle workers of an assignment Problem Calculator: the inputs below give the idle workers step by step. an assignment problem of 40 workers, 32 tasks, and cost 100 gives assignments 32, total cost 3200, idle workers 8, idle tasks 0. The focus here is the idle workers: 8.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre># assignment-problem-calculator record 4: The Idle Workers
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    workers = inp.get(&#x27;workers&#x27;)
+    if not _is_whole(workers) or workers &lt; 1 or workers &gt; 100:
+        return {&quot;error&quot;: &#x27;The workers must be a whole number from one to one hundred.&#x27;}
+    tasks = inp.get(&#x27;tasks&#x27;)
+    if not _is_whole(tasks) or tasks &lt; 1 or tasks &gt; 100:
+        return {&quot;error&quot;: &#x27;The tasks must be a whole number from one to one hundred.&#x27;}
+    cost = inp.get(&#x27;cost&#x27;)
+    if not _is_num(cost) or cost &lt; 0.1 or cost &gt; 1000:
+        return {&quot;error&quot;: &#x27;The cost must be a number from one tenth to one thousand.&#x27;}
+    assign = min(workers, tasks)
+    total = _r5(assign * cost)
+    idle_w = max(0, workers - tasks)
+    idle_t = max(0, tasks - workers)
+    return {&quot;workers&quot;: int(workers), &quot;tasks&quot;: int(tasks),
+            &quot;cost&quot;: cost, &quot;assignments&quot;: assign,
+            &quot;total_cost&quot;: total, &quot;idle_workers&quot;: idle_w,
+            &quot;idle_tasks&quot;: idle_t}
+def _inputs_phrase(inp):
+    return f&quot;an assignment problem of {_fmt(inp.get(&#x27;workers&#x27;))} workers, {_fmt(inp.get(&#x27;tasks&#x27;))} tasks, and cost {_fmt(inp.get(&#x27;cost&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; , f&quot;The total cost is {_fmt(inp.get(&#x27;assignments&#x27;))} times {_fmt(inp.get(&#x27;cost&#x27;))}, which is {_fmt(res[&#x27;total_cost&#x27;])}.&quot; , f&quot;The idle workers are {_fmt(inp.get(&#x27;workers&#x27;))} minus {_fmt(inp.get(&#x27;tasks&#x27;))}, floored at zero, which is {_fmt(res[&#x27;idle_workers&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the assignments plus the idle workers is {_fmt(_r5(res[&#x27;assignments&#x27;] + res[&#x27;idle_workers&#x27;]))}, which is the workers.&quot; 
+def alt_agrees(inp, res):
+    return abs((res[&quot;assignments&quot;] + res[&quot;idle_workers&quot;]) - res[&quot;workers&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;assignments {_fmt(res[&#x27;assignments&#x27;])}&quot;, f&quot;total cost {_fmt(res[&#x27;total_cost&#x27;])}&quot;, f&quot;idle workers {_fmt(res[&#x27;idle_workers&#x27;])}&quot;, f&quot;idle tasks {_fmt(res[&#x27;idle_tasks&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        workers = rng.randrange(1, 101)
+        tasks = rng.randrange(1, 101)
+        cost = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(workers=workers, tasks=tasks, cost=cost))
+        if r.get(&#x27;assignments&#x27;, 0) &gt; 8:
+            over += 1
+    return f&#x27;100 seeded assignment Problem Calculators: {over} with a assignments over {_fmt(8)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;workers&#x27;: 40, &#x27;tasks&#x27;: 32, &#x27;cost&#x27;: 100.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;idle workers&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;idle_workers&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: an assignment problem of 40 workers, 32 tasks, and cost 100 gives assignments 32, total cost 3200, idle workers 8, idle tasks 0.
+Equation: The assignments are the smaller of 40 and 32, which is 32.
+Focus: The focus here is the idle workers: 8.</pre></li><li><h2>A Assignment Problem Calculator at Its Smallest</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. an assignment problem of 1 workers, 1 tasks, and cost 0.10000 gives assignments 1, total cost 0.10000, idle workers 0, idle tasks 0.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre># assignment-problem-calculator record 5: A Assignment Problem Calculator at Its Smallest
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    workers = inp.get(&#x27;workers&#x27;)
+    if not _is_whole(workers) or workers &lt; 1 or workers &gt; 100:
+        return {&quot;error&quot;: &#x27;The workers must be a whole number from one to one hundred.&#x27;}
+    tasks = inp.get(&#x27;tasks&#x27;)
+    if not _is_whole(tasks) or tasks &lt; 1 or tasks &gt; 100:
+        return {&quot;error&quot;: &#x27;The tasks must be a whole number from one to one hundred.&#x27;}
+    cost = inp.get(&#x27;cost&#x27;)
+    if not _is_num(cost) or cost &lt; 0.1 or cost &gt; 1000:
+        return {&quot;error&quot;: &#x27;The cost must be a number from one tenth to one thousand.&#x27;}
+    assign = min(workers, tasks)
+    total = _r5(assign * cost)
+    idle_w = max(0, workers - tasks)
+    idle_t = max(0, tasks - workers)
+    return {&quot;workers&quot;: int(workers), &quot;tasks&quot;: int(tasks),
+            &quot;cost&quot;: cost, &quot;assignments&quot;: assign,
+            &quot;total_cost&quot;: total, &quot;idle_workers&quot;: idle_w,
+            &quot;idle_tasks&quot;: idle_t}
+def _inputs_phrase(inp):
+    return f&quot;an assignment problem of {_fmt(inp.get(&#x27;workers&#x27;))} workers, {_fmt(inp.get(&#x27;tasks&#x27;))} tasks, and cost {_fmt(inp.get(&#x27;cost&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; , f&quot;The total cost is {_fmt(inp.get(&#x27;assignments&#x27;))} times {_fmt(inp.get(&#x27;cost&#x27;))}, which is {_fmt(res[&#x27;total_cost&#x27;])}.&quot; , f&quot;The idle workers are {_fmt(inp.get(&#x27;workers&#x27;))} minus {_fmt(inp.get(&#x27;tasks&#x27;))}, floored at zero, which is {_fmt(res[&#x27;idle_workers&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the assignments plus the idle workers is {_fmt(_r5(res[&#x27;assignments&#x27;] + res[&#x27;idle_workers&#x27;]))}, which is the workers.&quot; 
+def alt_agrees(inp, res):
+    return abs((res[&quot;assignments&quot;] + res[&quot;idle_workers&quot;]) - res[&quot;workers&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;assignments {_fmt(res[&#x27;assignments&#x27;])}&quot;, f&quot;total cost {_fmt(res[&#x27;total_cost&#x27;])}&quot;, f&quot;idle workers {_fmt(res[&#x27;idle_workers&#x27;])}&quot;, f&quot;idle tasks {_fmt(res[&#x27;idle_tasks&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        workers = rng.randrange(1, 101)
+        tasks = rng.randrange(1, 101)
+        cost = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(workers=workers, tasks=tasks, cost=cost))
+        if r.get(&#x27;assignments&#x27;, 0) &gt; 8:
+            over += 1
+    return f&#x27;100 seeded assignment Problem Calculators: {over} with a assignments over {_fmt(8)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;workers&#x27;: 1, &#x27;tasks&#x27;: 1, &#x27;cost&#x27;: 0.1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: an assignment problem of 1 workers, 1 tasks, and cost 0.10000 gives assignments 1, total cost 0.10000, idle workers 0, idle tasks 0.
+Equation: The assignments are the smaller of 1 and 1, which is 1.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. an assignment problem of 0 workers, 8 tasks, and cost 25 is rejected: The workers must be a whole number from one to one hundred.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre># assignment-problem-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    workers = inp.get(&#x27;workers&#x27;)
+    if not _is_whole(workers) or workers &lt; 1 or workers &gt; 100:
+        return {&quot;error&quot;: &#x27;The workers must be a whole number from one to one hundred.&#x27;}
+    tasks = inp.get(&#x27;tasks&#x27;)
+    if not _is_whole(tasks) or tasks &lt; 1 or tasks &gt; 100:
+        return {&quot;error&quot;: &#x27;The tasks must be a whole number from one to one hundred.&#x27;}
+    cost = inp.get(&#x27;cost&#x27;)
+    if not _is_num(cost) or cost &lt; 0.1 or cost &gt; 1000:
+        return {&quot;error&quot;: &#x27;The cost must be a number from one tenth to one thousand.&#x27;}
+    assign = min(workers, tasks)
+    total = _r5(assign * cost)
+    idle_w = max(0, workers - tasks)
+    idle_t = max(0, tasks - workers)
+    return {&quot;workers&quot;: int(workers), &quot;tasks&quot;: int(tasks),
+            &quot;cost&quot;: cost, &quot;assignments&quot;: assign,
+            &quot;total_cost&quot;: total, &quot;idle_workers&quot;: idle_w,
+            &quot;idle_tasks&quot;: idle_t}
+def _inputs_phrase(inp):
+    return f&quot;an assignment problem of {_fmt(inp.get(&#x27;workers&#x27;))} workers, {_fmt(inp.get(&#x27;tasks&#x27;))} tasks, and cost {_fmt(inp.get(&#x27;cost&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; , f&quot;The total cost is {_fmt(inp.get(&#x27;assignments&#x27;))} times {_fmt(inp.get(&#x27;cost&#x27;))}, which is {_fmt(res[&#x27;total_cost&#x27;])}.&quot; , f&quot;The idle workers are {_fmt(inp.get(&#x27;workers&#x27;))} minus {_fmt(inp.get(&#x27;tasks&#x27;))}, floored at zero, which is {_fmt(res[&#x27;idle_workers&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the assignments plus the idle workers is {_fmt(_r5(res[&#x27;assignments&#x27;] + res[&#x27;idle_workers&#x27;]))}, which is the workers.&quot; 
+def alt_agrees(inp, res):
+    return abs((res[&quot;assignments&quot;] + res[&quot;idle_workers&quot;]) - res[&quot;workers&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;assignments {_fmt(res[&#x27;assignments&#x27;])}&quot;, f&quot;total cost {_fmt(res[&#x27;total_cost&#x27;])}&quot;, f&quot;idle workers {_fmt(res[&#x27;idle_workers&#x27;])}&quot;, f&quot;idle tasks {_fmt(res[&#x27;idle_tasks&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        workers = rng.randrange(1, 101)
+        tasks = rng.randrange(1, 101)
+        cost = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(workers=workers, tasks=tasks, cost=cost))
+        if r.get(&#x27;assignments&#x27;, 0) &gt; 8:
+            over += 1
+    return f&#x27;100 seeded assignment Problem Calculators: {over} with a assignments over {_fmt(8)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;workers&#x27;: 0, &#x27;tasks&#x27;: 8, &#x27;cost&#x27;: 25}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: an assignment problem of 0 workers, 8 tasks, and cost 25 is rejected: The workers must be a whole number from one to one hundred.</pre></li><li><h2>The Largest Assignment Problem Calculator</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. an assignment problem of 100 workers, 100 tasks, and cost 1000 gives assignments 100, total cost 100000, idle workers 0, idle tasks 0.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre># assignment-problem-calculator record 7: The Largest Assignment Problem Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    workers = inp.get(&#x27;workers&#x27;)
+    if not _is_whole(workers) or workers &lt; 1 or workers &gt; 100:
+        return {&quot;error&quot;: &#x27;The workers must be a whole number from one to one hundred.&#x27;}
+    tasks = inp.get(&#x27;tasks&#x27;)
+    if not _is_whole(tasks) or tasks &lt; 1 or tasks &gt; 100:
+        return {&quot;error&quot;: &#x27;The tasks must be a whole number from one to one hundred.&#x27;}
+    cost = inp.get(&#x27;cost&#x27;)
+    if not _is_num(cost) or cost &lt; 0.1 or cost &gt; 1000:
+        return {&quot;error&quot;: &#x27;The cost must be a number from one tenth to one thousand.&#x27;}
+    assign = min(workers, tasks)
+    total = _r5(assign * cost)
+    idle_w = max(0, workers - tasks)
+    idle_t = max(0, tasks - workers)
+    return {&quot;workers&quot;: int(workers), &quot;tasks&quot;: int(tasks),
+            &quot;cost&quot;: cost, &quot;assignments&quot;: assign,
+            &quot;total_cost&quot;: total, &quot;idle_workers&quot;: idle_w,
+            &quot;idle_tasks&quot;: idle_t}
+def _inputs_phrase(inp):
+    return f&quot;an assignment problem of {_fmt(inp.get(&#x27;workers&#x27;))} workers, {_fmt(inp.get(&#x27;tasks&#x27;))} tasks, and cost {_fmt(inp.get(&#x27;cost&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; , f&quot;The total cost is {_fmt(inp.get(&#x27;assignments&#x27;))} times {_fmt(inp.get(&#x27;cost&#x27;))}, which is {_fmt(res[&#x27;total_cost&#x27;])}.&quot; , f&quot;The idle workers are {_fmt(inp.get(&#x27;workers&#x27;))} minus {_fmt(inp.get(&#x27;tasks&#x27;))}, floored at zero, which is {_fmt(res[&#x27;idle_workers&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the assignments plus the idle workers is {_fmt(_r5(res[&#x27;assignments&#x27;] + res[&#x27;idle_workers&#x27;]))}, which is the workers.&quot; 
+def alt_agrees(inp, res):
+    return abs((res[&quot;assignments&quot;] + res[&quot;idle_workers&quot;]) - res[&quot;workers&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;assignments {_fmt(res[&#x27;assignments&#x27;])}&quot;, f&quot;total cost {_fmt(res[&#x27;total_cost&#x27;])}&quot;, f&quot;idle workers {_fmt(res[&#x27;idle_workers&#x27;])}&quot;, f&quot;idle tasks {_fmt(res[&#x27;idle_tasks&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        workers = rng.randrange(1, 101)
+        tasks = rng.randrange(1, 101)
+        cost = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(workers=workers, tasks=tasks, cost=cost))
+        if r.get(&#x27;assignments&#x27;, 0) &gt; 8:
+            over += 1
+    return f&#x27;100 seeded assignment Problem Calculators: {over} with a assignments over {_fmt(8)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;workers&#x27;: 100, &#x27;tasks&#x27;: 100, &#x27;cost&#x27;: 1000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: an assignment problem of 100 workers, 100 tasks, and cost 1000 gives assignments 100, total cost 100000, idle workers 0, idle tasks 0.
+Equation: The assignments are the smaller of 100 and 100, which is 100.</pre></li><li><h2>A Large Assignment Problem Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large assignment Problem Calculator follows the same rules as a small one: only the size changes. an assignment problem of 50 workers, 50 tasks, and cost 500.05000 gives assignments 50, total cost 25002.50000, idle workers 0, idle tasks 0.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre># assignment-problem-calculator record 8: A Large Assignment Problem Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    workers = inp.get(&#x27;workers&#x27;)
+    if not _is_whole(workers) or workers &lt; 1 or workers &gt; 100:
+        return {&quot;error&quot;: &#x27;The workers must be a whole number from one to one hundred.&#x27;}
+    tasks = inp.get(&#x27;tasks&#x27;)
+    if not _is_whole(tasks) or tasks &lt; 1 or tasks &gt; 100:
+        return {&quot;error&quot;: &#x27;The tasks must be a whole number from one to one hundred.&#x27;}
+    cost = inp.get(&#x27;cost&#x27;)
+    if not _is_num(cost) or cost &lt; 0.1 or cost &gt; 1000:
+        return {&quot;error&quot;: &#x27;The cost must be a number from one tenth to one thousand.&#x27;}
+    assign = min(workers, tasks)
+    total = _r5(assign * cost)
+    idle_w = max(0, workers - tasks)
+    idle_t = max(0, tasks - workers)
+    return {&quot;workers&quot;: int(workers), &quot;tasks&quot;: int(tasks),
+            &quot;cost&quot;: cost, &quot;assignments&quot;: assign,
+            &quot;total_cost&quot;: total, &quot;idle_workers&quot;: idle_w,
+            &quot;idle_tasks&quot;: idle_t}
+def _inputs_phrase(inp):
+    return f&quot;an assignment problem of {_fmt(inp.get(&#x27;workers&#x27;))} workers, {_fmt(inp.get(&#x27;tasks&#x27;))} tasks, and cost {_fmt(inp.get(&#x27;cost&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; , f&quot;The total cost is {_fmt(inp.get(&#x27;assignments&#x27;))} times {_fmt(inp.get(&#x27;cost&#x27;))}, which is {_fmt(res[&#x27;total_cost&#x27;])}.&quot; , f&quot;The idle workers are {_fmt(inp.get(&#x27;workers&#x27;))} minus {_fmt(inp.get(&#x27;tasks&#x27;))}, floored at zero, which is {_fmt(res[&#x27;idle_workers&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the assignments plus the idle workers is {_fmt(_r5(res[&#x27;assignments&#x27;] + res[&#x27;idle_workers&#x27;]))}, which is the workers.&quot; 
+def alt_agrees(inp, res):
+    return abs((res[&quot;assignments&quot;] + res[&quot;idle_workers&quot;]) - res[&quot;workers&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;assignments {_fmt(res[&#x27;assignments&#x27;])}&quot;, f&quot;total cost {_fmt(res[&#x27;total_cost&#x27;])}&quot;, f&quot;idle workers {_fmt(res[&#x27;idle_workers&#x27;])}&quot;, f&quot;idle tasks {_fmt(res[&#x27;idle_tasks&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        workers = rng.randrange(1, 101)
+        tasks = rng.randrange(1, 101)
+        cost = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(workers=workers, tasks=tasks, cost=cost))
+        if r.get(&#x27;assignments&#x27;, 0) &gt; 8:
+            over += 1
+    return f&#x27;100 seeded assignment Problem Calculators: {over} with a assignments over {_fmt(8)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;workers&#x27;: 50, &#x27;tasks&#x27;: 50, &#x27;cost&#x27;: 500.05}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: an assignment problem of 50 workers, 50 tasks, and cost 500.05000 gives assignments 50, total cost 25002.50000, idle workers 0, idle tasks 0.
+Equation: The assignments are the smaller of 50 and 50, which is 50.</pre></li><li><h2>A Small Assignment Problem Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small assignment Problem Calculator follows the same rules as a large one: only the size changes. an assignment problem of 2 workers, 2 tasks, and cost 0.20000 gives assignments 2, total cost 0.40000, idle workers 0, idle tasks 0.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre># assignment-problem-calculator record 9: A Small Assignment Problem Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    workers = inp.get(&#x27;workers&#x27;)
+    if not _is_whole(workers) or workers &lt; 1 or workers &gt; 100:
+        return {&quot;error&quot;: &#x27;The workers must be a whole number from one to one hundred.&#x27;}
+    tasks = inp.get(&#x27;tasks&#x27;)
+    if not _is_whole(tasks) or tasks &lt; 1 or tasks &gt; 100:
+        return {&quot;error&quot;: &#x27;The tasks must be a whole number from one to one hundred.&#x27;}
+    cost = inp.get(&#x27;cost&#x27;)
+    if not _is_num(cost) or cost &lt; 0.1 or cost &gt; 1000:
+        return {&quot;error&quot;: &#x27;The cost must be a number from one tenth to one thousand.&#x27;}
+    assign = min(workers, tasks)
+    total = _r5(assign * cost)
+    idle_w = max(0, workers - tasks)
+    idle_t = max(0, tasks - workers)
+    return {&quot;workers&quot;: int(workers), &quot;tasks&quot;: int(tasks),
+            &quot;cost&quot;: cost, &quot;assignments&quot;: assign,
+            &quot;total_cost&quot;: total, &quot;idle_workers&quot;: idle_w,
+            &quot;idle_tasks&quot;: idle_t}
+def _inputs_phrase(inp):
+    return f&quot;an assignment problem of {_fmt(inp.get(&#x27;workers&#x27;))} workers, {_fmt(inp.get(&#x27;tasks&#x27;))} tasks, and cost {_fmt(inp.get(&#x27;cost&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; , f&quot;The total cost is {_fmt(inp.get(&#x27;assignments&#x27;))} times {_fmt(inp.get(&#x27;cost&#x27;))}, which is {_fmt(res[&#x27;total_cost&#x27;])}.&quot; , f&quot;The idle workers are {_fmt(inp.get(&#x27;workers&#x27;))} minus {_fmt(inp.get(&#x27;tasks&#x27;))}, floored at zero, which is {_fmt(res[&#x27;idle_workers&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the assignments plus the idle workers is {_fmt(_r5(res[&#x27;assignments&#x27;] + res[&#x27;idle_workers&#x27;]))}, which is the workers.&quot; 
+def alt_agrees(inp, res):
+    return abs((res[&quot;assignments&quot;] + res[&quot;idle_workers&quot;]) - res[&quot;workers&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;assignments {_fmt(res[&#x27;assignments&#x27;])}&quot;, f&quot;total cost {_fmt(res[&#x27;total_cost&#x27;])}&quot;, f&quot;idle workers {_fmt(res[&#x27;idle_workers&#x27;])}&quot;, f&quot;idle tasks {_fmt(res[&#x27;idle_tasks&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        workers = rng.randrange(1, 101)
+        tasks = rng.randrange(1, 101)
+        cost = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(workers=workers, tasks=tasks, cost=cost))
+        if r.get(&#x27;assignments&#x27;, 0) &gt; 8:
+            over += 1
+    return f&#x27;100 seeded assignment Problem Calculators: {over} with a assignments over {_fmt(8)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;workers&#x27;: 2, &#x27;tasks&#x27;: 2, &#x27;cost&#x27;: 0.2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: an assignment problem of 2 workers, 2 tasks, and cost 0.20000 gives assignments 2, total cost 0.40000, idle workers 0, idle tasks 0.
+Equation: The assignments are the smaller of 2 and 2, which is 2.</pre></li><li><h2>A Whole-Number Assignment Problem Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. an assignment problem of 12 workers, 10 tasks, and cost 25 gives assignments 10, total cost 250, idle workers 2, idle tasks 0.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre># assignment-problem-calculator record 10: A Whole-Number Assignment Problem Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    workers = inp.get(&#x27;workers&#x27;)
+    if not _is_whole(workers) or workers &lt; 1 or workers &gt; 100:
+        return {&quot;error&quot;: &#x27;The workers must be a whole number from one to one hundred.&#x27;}
+    tasks = inp.get(&#x27;tasks&#x27;)
+    if not _is_whole(tasks) or tasks &lt; 1 or tasks &gt; 100:
+        return {&quot;error&quot;: &#x27;The tasks must be a whole number from one to one hundred.&#x27;}
+    cost = inp.get(&#x27;cost&#x27;)
+    if not _is_num(cost) or cost &lt; 0.1 or cost &gt; 1000:
+        return {&quot;error&quot;: &#x27;The cost must be a number from one tenth to one thousand.&#x27;}
+    assign = min(workers, tasks)
+    total = _r5(assign * cost)
+    idle_w = max(0, workers - tasks)
+    idle_t = max(0, tasks - workers)
+    return {&quot;workers&quot;: int(workers), &quot;tasks&quot;: int(tasks),
+            &quot;cost&quot;: cost, &quot;assignments&quot;: assign,
+            &quot;total_cost&quot;: total, &quot;idle_workers&quot;: idle_w,
+            &quot;idle_tasks&quot;: idle_t}
+def _inputs_phrase(inp):
+    return f&quot;an assignment problem of {_fmt(inp.get(&#x27;workers&#x27;))} workers, {_fmt(inp.get(&#x27;tasks&#x27;))} tasks, and cost {_fmt(inp.get(&#x27;cost&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; , f&quot;The total cost is {_fmt(inp.get(&#x27;assignments&#x27;))} times {_fmt(inp.get(&#x27;cost&#x27;))}, which is {_fmt(res[&#x27;total_cost&#x27;])}.&quot; , f&quot;The idle workers are {_fmt(inp.get(&#x27;workers&#x27;))} minus {_fmt(inp.get(&#x27;tasks&#x27;))}, floored at zero, which is {_fmt(res[&#x27;idle_workers&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the assignments plus the idle workers is {_fmt(_r5(res[&#x27;assignments&#x27;] + res[&#x27;idle_workers&#x27;]))}, which is the workers.&quot; 
+def alt_agrees(inp, res):
+    return abs((res[&quot;assignments&quot;] + res[&quot;idle_workers&quot;]) - res[&quot;workers&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;assignments {_fmt(res[&#x27;assignments&#x27;])}&quot;, f&quot;total cost {_fmt(res[&#x27;total_cost&#x27;])}&quot;, f&quot;idle workers {_fmt(res[&#x27;idle_workers&#x27;])}&quot;, f&quot;idle tasks {_fmt(res[&#x27;idle_tasks&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        workers = rng.randrange(1, 101)
+        tasks = rng.randrange(1, 101)
+        cost = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(workers=workers, tasks=tasks, cost=cost))
+        if r.get(&#x27;assignments&#x27;, 0) &gt; 8:
+            over += 1
+    return f&#x27;100 seeded assignment Problem Calculators: {over} with a assignments over {_fmt(8)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;workers&#x27;: 12, &#x27;tasks&#x27;: 10, &#x27;cost&#x27;: 25.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: an assignment problem of 12 workers, 10 tasks, and cost 25 gives assignments 10, total cost 250, idle workers 2, idle tasks 0.
+Equation: The assignments are the smaller of 12 and 10, which is 10.</pre></li><li><h2>A Decimal Assignment Problem Calculator</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. an assignment problem of 14 workers, 12 tasks, and cost 25.50000 gives assignments 12, total cost 306, idle workers 2, idle tasks 0.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre># assignment-problem-calculator record 11: A Decimal Assignment Problem Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    workers = inp.get(&#x27;workers&#x27;)
+    if not _is_whole(workers) or workers &lt; 1 or workers &gt; 100:
+        return {&quot;error&quot;: &#x27;The workers must be a whole number from one to one hundred.&#x27;}
+    tasks = inp.get(&#x27;tasks&#x27;)
+    if not _is_whole(tasks) or tasks &lt; 1 or tasks &gt; 100:
+        return {&quot;error&quot;: &#x27;The tasks must be a whole number from one to one hundred.&#x27;}
+    cost = inp.get(&#x27;cost&#x27;)
+    if not _is_num(cost) or cost &lt; 0.1 or cost &gt; 1000:
+        return {&quot;error&quot;: &#x27;The cost must be a number from one tenth to one thousand.&#x27;}
+    assign = min(workers, tasks)
+    total = _r5(assign * cost)
+    idle_w = max(0, workers - tasks)
+    idle_t = max(0, tasks - workers)
+    return {&quot;workers&quot;: int(workers), &quot;tasks&quot;: int(tasks),
+            &quot;cost&quot;: cost, &quot;assignments&quot;: assign,
+            &quot;total_cost&quot;: total, &quot;idle_workers&quot;: idle_w,
+            &quot;idle_tasks&quot;: idle_t}
+def _inputs_phrase(inp):
+    return f&quot;an assignment problem of {_fmt(inp.get(&#x27;workers&#x27;))} workers, {_fmt(inp.get(&#x27;tasks&#x27;))} tasks, and cost {_fmt(inp.get(&#x27;cost&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; , f&quot;The total cost is {_fmt(inp.get(&#x27;assignments&#x27;))} times {_fmt(inp.get(&#x27;cost&#x27;))}, which is {_fmt(res[&#x27;total_cost&#x27;])}.&quot; , f&quot;The idle workers are {_fmt(inp.get(&#x27;workers&#x27;))} minus {_fmt(inp.get(&#x27;tasks&#x27;))}, floored at zero, which is {_fmt(res[&#x27;idle_workers&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the assignments plus the idle workers is {_fmt(_r5(res[&#x27;assignments&#x27;] + res[&#x27;idle_workers&#x27;]))}, which is the workers.&quot; 
+def alt_agrees(inp, res):
+    return abs((res[&quot;assignments&quot;] + res[&quot;idle_workers&quot;]) - res[&quot;workers&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;assignments {_fmt(res[&#x27;assignments&#x27;])}&quot;, f&quot;total cost {_fmt(res[&#x27;total_cost&#x27;])}&quot;, f&quot;idle workers {_fmt(res[&#x27;idle_workers&#x27;])}&quot;, f&quot;idle tasks {_fmt(res[&#x27;idle_tasks&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        workers = rng.randrange(1, 101)
+        tasks = rng.randrange(1, 101)
+        cost = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(workers=workers, tasks=tasks, cost=cost))
+        if r.get(&#x27;assignments&#x27;, 0) &gt; 8:
+            over += 1
+    return f&#x27;100 seeded assignment Problem Calculators: {over} with a assignments over {_fmt(8)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;workers&#x27;: 14, &#x27;tasks&#x27;: 12, &#x27;cost&#x27;: 25.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: an assignment problem of 14 workers, 12 tasks, and cost 25.50000 gives assignments 12, total cost 306, idle workers 2, idle tasks 0.
+Equation: The assignments are the smaller of 14 and 12, which is 12.</pre></li><li><h2>The Idle Tasks</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the idle tasks of an assignment Problem Calculator: the inputs below give the idle tasks step by step. an assignment problem of 20 workers, 16 tasks, and cost 50 gives assignments 16, total cost 800, idle workers 4, idle tasks 0. The focus here is the idle tasks: 0.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre># assignment-problem-calculator record 12: The Idle Tasks
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    workers = inp.get(&#x27;workers&#x27;)
+    if not _is_whole(workers) or workers &lt; 1 or workers &gt; 100:
+        return {&quot;error&quot;: &#x27;The workers must be a whole number from one to one hundred.&#x27;}
+    tasks = inp.get(&#x27;tasks&#x27;)
+    if not _is_whole(tasks) or tasks &lt; 1 or tasks &gt; 100:
+        return {&quot;error&quot;: &#x27;The tasks must be a whole number from one to one hundred.&#x27;}
+    cost = inp.get(&#x27;cost&#x27;)
+    if not _is_num(cost) or cost &lt; 0.1 or cost &gt; 1000:
+        return {&quot;error&quot;: &#x27;The cost must be a number from one tenth to one thousand.&#x27;}
+    assign = min(workers, tasks)
+    total = _r5(assign * cost)
+    idle_w = max(0, workers - tasks)
+    idle_t = max(0, tasks - workers)
+    return {&quot;workers&quot;: int(workers), &quot;tasks&quot;: int(tasks),
+            &quot;cost&quot;: cost, &quot;assignments&quot;: assign,
+            &quot;total_cost&quot;: total, &quot;idle_workers&quot;: idle_w,
+            &quot;idle_tasks&quot;: idle_t}
+def _inputs_phrase(inp):
+    return f&quot;an assignment problem of {_fmt(inp.get(&#x27;workers&#x27;))} workers, {_fmt(inp.get(&#x27;tasks&#x27;))} tasks, and cost {_fmt(inp.get(&#x27;cost&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; , f&quot;The total cost is {_fmt(inp.get(&#x27;assignments&#x27;))} times {_fmt(inp.get(&#x27;cost&#x27;))}, which is {_fmt(res[&#x27;total_cost&#x27;])}.&quot; , f&quot;The idle workers are {_fmt(inp.get(&#x27;workers&#x27;))} minus {_fmt(inp.get(&#x27;tasks&#x27;))}, floored at zero, which is {_fmt(res[&#x27;idle_workers&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the assignments plus the idle workers is {_fmt(_r5(res[&#x27;assignments&#x27;] + res[&#x27;idle_workers&#x27;]))}, which is the workers.&quot; 
+def alt_agrees(inp, res):
+    return abs((res[&quot;assignments&quot;] + res[&quot;idle_workers&quot;]) - res[&quot;workers&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;assignments {_fmt(res[&#x27;assignments&#x27;])}&quot;, f&quot;total cost {_fmt(res[&#x27;total_cost&#x27;])}&quot;, f&quot;idle workers {_fmt(res[&#x27;idle_workers&#x27;])}&quot;, f&quot;idle tasks {_fmt(res[&#x27;idle_tasks&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        workers = rng.randrange(1, 101)
+        tasks = rng.randrange(1, 101)
+        cost = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(workers=workers, tasks=tasks, cost=cost))
+        if r.get(&#x27;assignments&#x27;, 0) &gt; 8:
+            over += 1
+    return f&#x27;100 seeded assignment Problem Calculators: {over} with a assignments over {_fmt(8)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;workers&#x27;: 20, &#x27;tasks&#x27;: 16, &#x27;cost&#x27;: 50.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;idle tasks&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;idle_tasks&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: an assignment problem of 20 workers, 16 tasks, and cost 50 gives assignments 16, total cost 800, idle workers 4, idle tasks 0.
+Equation: The assignments are the smaller of 20 and 16, which is 16.
+Focus: The focus here is the idle tasks: 0.</pre></li><li><h2>The Assignments, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the assignments, again of an assignment Problem Calculator: the inputs below give the assignments, again step by step. an assignment problem of 15 workers, 12 tasks, and cost 37.50000 gives assignments 12, total cost 450, idle workers 3, idle tasks 0. The focus here is the assignments, again: 12.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre># assignment-problem-calculator record 13: The Assignments, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    workers = inp.get(&#x27;workers&#x27;)
+    if not _is_whole(workers) or workers &lt; 1 or workers &gt; 100:
+        return {&quot;error&quot;: &#x27;The workers must be a whole number from one to one hundred.&#x27;}
+    tasks = inp.get(&#x27;tasks&#x27;)
+    if not _is_whole(tasks) or tasks &lt; 1 or tasks &gt; 100:
+        return {&quot;error&quot;: &#x27;The tasks must be a whole number from one to one hundred.&#x27;}
+    cost = inp.get(&#x27;cost&#x27;)
+    if not _is_num(cost) or cost &lt; 0.1 or cost &gt; 1000:
+        return {&quot;error&quot;: &#x27;The cost must be a number from one tenth to one thousand.&#x27;}
+    assign = min(workers, tasks)
+    total = _r5(assign * cost)
+    idle_w = max(0, workers - tasks)
+    idle_t = max(0, tasks - workers)
+    return {&quot;workers&quot;: int(workers), &quot;tasks&quot;: int(tasks),
+            &quot;cost&quot;: cost, &quot;assignments&quot;: assign,
+            &quot;total_cost&quot;: total, &quot;idle_workers&quot;: idle_w,
+            &quot;idle_tasks&quot;: idle_t}
+def _inputs_phrase(inp):
+    return f&quot;an assignment problem of {_fmt(inp.get(&#x27;workers&#x27;))} workers, {_fmt(inp.get(&#x27;tasks&#x27;))} tasks, and cost {_fmt(inp.get(&#x27;cost&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; , f&quot;The total cost is {_fmt(inp.get(&#x27;assignments&#x27;))} times {_fmt(inp.get(&#x27;cost&#x27;))}, which is {_fmt(res[&#x27;total_cost&#x27;])}.&quot; , f&quot;The idle workers are {_fmt(inp.get(&#x27;workers&#x27;))} minus {_fmt(inp.get(&#x27;tasks&#x27;))}, floored at zero, which is {_fmt(res[&#x27;idle_workers&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the assignments plus the idle workers is {_fmt(_r5(res[&#x27;assignments&#x27;] + res[&#x27;idle_workers&#x27;]))}, which is the workers.&quot; 
+def alt_agrees(inp, res):
+    return abs((res[&quot;assignments&quot;] + res[&quot;idle_workers&quot;]) - res[&quot;workers&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;assignments {_fmt(res[&#x27;assignments&#x27;])}&quot;, f&quot;total cost {_fmt(res[&#x27;total_cost&#x27;])}&quot;, f&quot;idle workers {_fmt(res[&#x27;idle_workers&#x27;])}&quot;, f&quot;idle tasks {_fmt(res[&#x27;idle_tasks&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        workers = rng.randrange(1, 101)
+        tasks = rng.randrange(1, 101)
+        cost = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(workers=workers, tasks=tasks, cost=cost))
+        if r.get(&#x27;assignments&#x27;, 0) &gt; 8:
+            over += 1
+    return f&#x27;100 seeded assignment Problem Calculators: {over} with a assignments over {_fmt(8)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;workers&#x27;: 15, &#x27;tasks&#x27;: 12, &#x27;cost&#x27;: 37.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;assignments, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;assignments&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: an assignment problem of 15 workers, 12 tasks, and cost 37.50000 gives assignments 12, total cost 450, idle workers 3, idle tasks 0.
+Equation: The assignments are the smaller of 15 and 12, which is 12.
+Focus: The focus here is the assignments, again: 12.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. an assignment problem of 10 workers, 8 tasks, and cost 25 gives assignments 8, total cost 200, idle workers 2, idle tasks 0.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre># assignment-problem-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    workers = inp.get(&#x27;workers&#x27;)
+    if not _is_whole(workers) or workers &lt; 1 or workers &gt; 100:
+        return {&quot;error&quot;: &#x27;The workers must be a whole number from one to one hundred.&#x27;}
+    tasks = inp.get(&#x27;tasks&#x27;)
+    if not _is_whole(tasks) or tasks &lt; 1 or tasks &gt; 100:
+        return {&quot;error&quot;: &#x27;The tasks must be a whole number from one to one hundred.&#x27;}
+    cost = inp.get(&#x27;cost&#x27;)
+    if not _is_num(cost) or cost &lt; 0.1 or cost &gt; 1000:
+        return {&quot;error&quot;: &#x27;The cost must be a number from one tenth to one thousand.&#x27;}
+    assign = min(workers, tasks)
+    total = _r5(assign * cost)
+    idle_w = max(0, workers - tasks)
+    idle_t = max(0, tasks - workers)
+    return {&quot;workers&quot;: int(workers), &quot;tasks&quot;: int(tasks),
+            &quot;cost&quot;: cost, &quot;assignments&quot;: assign,
+            &quot;total_cost&quot;: total, &quot;idle_workers&quot;: idle_w,
+            &quot;idle_tasks&quot;: idle_t}
+def _inputs_phrase(inp):
+    return f&quot;an assignment problem of {_fmt(inp.get(&#x27;workers&#x27;))} workers, {_fmt(inp.get(&#x27;tasks&#x27;))} tasks, and cost {_fmt(inp.get(&#x27;cost&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; , f&quot;The total cost is {_fmt(inp.get(&#x27;assignments&#x27;))} times {_fmt(inp.get(&#x27;cost&#x27;))}, which is {_fmt(res[&#x27;total_cost&#x27;])}.&quot; , f&quot;The idle workers are {_fmt(inp.get(&#x27;workers&#x27;))} minus {_fmt(inp.get(&#x27;tasks&#x27;))}, floored at zero, which is {_fmt(res[&#x27;idle_workers&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the assignments plus the idle workers is {_fmt(_r5(res[&#x27;assignments&#x27;] + res[&#x27;idle_workers&#x27;]))}, which is the workers.&quot; 
+def alt_agrees(inp, res):
+    return abs((res[&quot;assignments&quot;] + res[&quot;idle_workers&quot;]) - res[&quot;workers&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;assignments {_fmt(res[&#x27;assignments&#x27;])}&quot;, f&quot;total cost {_fmt(res[&#x27;total_cost&#x27;])}&quot;, f&quot;idle workers {_fmt(res[&#x27;idle_workers&#x27;])}&quot;, f&quot;idle tasks {_fmt(res[&#x27;idle_tasks&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        workers = rng.randrange(1, 101)
+        tasks = rng.randrange(1, 101)
+        cost = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(workers=workers, tasks=tasks, cost=cost))
+        if r.get(&#x27;assignments&#x27;, 0) &gt; 8:
+            over += 1
+    return f&#x27;100 seeded assignment Problem Calculators: {over} with a assignments over {_fmt(8)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;workers&#x27;: 10, &#x27;tasks&#x27;: 8, &#x27;cost&#x27;: 25}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: an assignment problem of 10 workers, 8 tasks, and cost 25 gives assignments 8, total cost 200, idle workers 2, idle tasks 0.
+Equation: The assignments are the smaller of 10 and 8, which is 8.
+Step: The assignments are the smaller of 10 and 8, which is 8.
+Step: The total cost is none times 25, which is 200.
+Step: The idle workers are 10 minus 8, floored at zero, which is 2.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. an assignment problem of 10 workers, 8 tasks, and cost 25 gives assignments 8, total cost 200, idle workers 2, idle tasks 0.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre># assignment-problem-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    workers = inp.get(&#x27;workers&#x27;)
+    if not _is_whole(workers) or workers &lt; 1 or workers &gt; 100:
+        return {&quot;error&quot;: &#x27;The workers must be a whole number from one to one hundred.&#x27;}
+    tasks = inp.get(&#x27;tasks&#x27;)
+    if not _is_whole(tasks) or tasks &lt; 1 or tasks &gt; 100:
+        return {&quot;error&quot;: &#x27;The tasks must be a whole number from one to one hundred.&#x27;}
+    cost = inp.get(&#x27;cost&#x27;)
+    if not _is_num(cost) or cost &lt; 0.1 or cost &gt; 1000:
+        return {&quot;error&quot;: &#x27;The cost must be a number from one tenth to one thousand.&#x27;}
+    assign = min(workers, tasks)
+    total = _r5(assign * cost)
+    idle_w = max(0, workers - tasks)
+    idle_t = max(0, tasks - workers)
+    return {&quot;workers&quot;: int(workers), &quot;tasks&quot;: int(tasks),
+            &quot;cost&quot;: cost, &quot;assignments&quot;: assign,
+            &quot;total_cost&quot;: total, &quot;idle_workers&quot;: idle_w,
+            &quot;idle_tasks&quot;: idle_t}
+def _inputs_phrase(inp):
+    return f&quot;an assignment problem of {_fmt(inp.get(&#x27;workers&#x27;))} workers, {_fmt(inp.get(&#x27;tasks&#x27;))} tasks, and cost {_fmt(inp.get(&#x27;cost&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; , f&quot;The total cost is {_fmt(inp.get(&#x27;assignments&#x27;))} times {_fmt(inp.get(&#x27;cost&#x27;))}, which is {_fmt(res[&#x27;total_cost&#x27;])}.&quot; , f&quot;The idle workers are {_fmt(inp.get(&#x27;workers&#x27;))} minus {_fmt(inp.get(&#x27;tasks&#x27;))}, floored at zero, which is {_fmt(res[&#x27;idle_workers&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the assignments plus the idle workers is {_fmt(_r5(res[&#x27;assignments&#x27;] + res[&#x27;idle_workers&#x27;]))}, which is the workers.&quot; 
+def alt_agrees(inp, res):
+    return abs((res[&quot;assignments&quot;] + res[&quot;idle_workers&quot;]) - res[&quot;workers&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;assignments {_fmt(res[&#x27;assignments&#x27;])}&quot;, f&quot;total cost {_fmt(res[&#x27;total_cost&#x27;])}&quot;, f&quot;idle workers {_fmt(res[&#x27;idle_workers&#x27;])}&quot;, f&quot;idle tasks {_fmt(res[&#x27;idle_tasks&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        workers = rng.randrange(1, 101)
+        tasks = rng.randrange(1, 101)
+        cost = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(workers=workers, tasks=tasks, cost=cost))
+        if r.get(&#x27;assignments&#x27;, 0) &gt; 8:
+            over += 1
+    return f&#x27;100 seeded assignment Problem Calculators: {over} with a assignments over {_fmt(8)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;workers&#x27;: 10, &#x27;tasks&#x27;: 8, &#x27;cost&#x27;: 25}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: an assignment problem of 10 workers, 8 tasks, and cost 25 gives assignments 8, total cost 200, idle workers 2, idle tasks 0.
+Equation: The assignments are the smaller of 10 and 8, which is 8.
+Second way: Check the other way: the assignments plus the idle workers is 10, which is the workers.
+The two ways agree: True.</pre></li><li><h2>An Assignment Problem Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A assignment Problem Calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. an assignment problem of 30 workers, 24 tasks, and cost 75 gives assignments 24, total cost 1800, idle workers 6, idle tasks 0.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre># assignment-problem-calculator record 16: An Assignment Problem Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    workers = inp.get(&#x27;workers&#x27;)
+    if not _is_whole(workers) or workers &lt; 1 or workers &gt; 100:
+        return {&quot;error&quot;: &#x27;The workers must be a whole number from one to one hundred.&#x27;}
+    tasks = inp.get(&#x27;tasks&#x27;)
+    if not _is_whole(tasks) or tasks &lt; 1 or tasks &gt; 100:
+        return {&quot;error&quot;: &#x27;The tasks must be a whole number from one to one hundred.&#x27;}
+    cost = inp.get(&#x27;cost&#x27;)
+    if not _is_num(cost) or cost &lt; 0.1 or cost &gt; 1000:
+        return {&quot;error&quot;: &#x27;The cost must be a number from one tenth to one thousand.&#x27;}
+    assign = min(workers, tasks)
+    total = _r5(assign * cost)
+    idle_w = max(0, workers - tasks)
+    idle_t = max(0, tasks - workers)
+    return {&quot;workers&quot;: int(workers), &quot;tasks&quot;: int(tasks),
+            &quot;cost&quot;: cost, &quot;assignments&quot;: assign,
+            &quot;total_cost&quot;: total, &quot;idle_workers&quot;: idle_w,
+            &quot;idle_tasks&quot;: idle_t}
+def _inputs_phrase(inp):
+    return f&quot;an assignment problem of {_fmt(inp.get(&#x27;workers&#x27;))} workers, {_fmt(inp.get(&#x27;tasks&#x27;))} tasks, and cost {_fmt(inp.get(&#x27;cost&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; , f&quot;The total cost is {_fmt(inp.get(&#x27;assignments&#x27;))} times {_fmt(inp.get(&#x27;cost&#x27;))}, which is {_fmt(res[&#x27;total_cost&#x27;])}.&quot; , f&quot;The idle workers are {_fmt(inp.get(&#x27;workers&#x27;))} minus {_fmt(inp.get(&#x27;tasks&#x27;))}, floored at zero, which is {_fmt(res[&#x27;idle_workers&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the assignments plus the idle workers is {_fmt(_r5(res[&#x27;assignments&#x27;] + res[&#x27;idle_workers&#x27;]))}, which is the workers.&quot; 
+def alt_agrees(inp, res):
+    return abs((res[&quot;assignments&quot;] + res[&quot;idle_workers&quot;]) - res[&quot;workers&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;assignments {_fmt(res[&#x27;assignments&#x27;])}&quot;, f&quot;total cost {_fmt(res[&#x27;total_cost&#x27;])}&quot;, f&quot;idle workers {_fmt(res[&#x27;idle_workers&#x27;])}&quot;, f&quot;idle tasks {_fmt(res[&#x27;idle_tasks&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        workers = rng.randrange(1, 101)
+        tasks = rng.randrange(1, 101)
+        cost = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(workers=workers, tasks=tasks, cost=cost))
+        if r.get(&#x27;assignments&#x27;, 0) &gt; 8:
+            over += 1
+    return f&#x27;100 seeded assignment Problem Calculators: {over} with a assignments over {_fmt(8)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;workers&#x27;: 30, &#x27;tasks&#x27;: 24, &#x27;cost&#x27;: 75.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: an assignment problem of 30 workers, 24 tasks, and cost 75 gives assignments 24, total cost 1800, idle workers 6, idle tasks 0.
+Equation: The assignments are the smaller of 30 and 24, which is 24.</pre></li><li><h2>The Total Cost, Once More</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the total cost, once more of an assignment Problem Calculator: the inputs below give the total cost, once more step by step. an assignment problem of 40 workers, 32 tasks, and cost 100 gives assignments 32, total cost 3200, idle workers 8, idle tasks 0. The focus here is the total cost, once more: 3200.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre># assignment-problem-calculator record 17: The Total Cost, Once More
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    workers = inp.get(&#x27;workers&#x27;)
+    if not _is_whole(workers) or workers &lt; 1 or workers &gt; 100:
+        return {&quot;error&quot;: &#x27;The workers must be a whole number from one to one hundred.&#x27;}
+    tasks = inp.get(&#x27;tasks&#x27;)
+    if not _is_whole(tasks) or tasks &lt; 1 or tasks &gt; 100:
+        return {&quot;error&quot;: &#x27;The tasks must be a whole number from one to one hundred.&#x27;}
+    cost = inp.get(&#x27;cost&#x27;)
+    if not _is_num(cost) or cost &lt; 0.1 or cost &gt; 1000:
+        return {&quot;error&quot;: &#x27;The cost must be a number from one tenth to one thousand.&#x27;}
+    assign = min(workers, tasks)
+    total = _r5(assign * cost)
+    idle_w = max(0, workers - tasks)
+    idle_t = max(0, tasks - workers)
+    return {&quot;workers&quot;: int(workers), &quot;tasks&quot;: int(tasks),
+            &quot;cost&quot;: cost, &quot;assignments&quot;: assign,
+            &quot;total_cost&quot;: total, &quot;idle_workers&quot;: idle_w,
+            &quot;idle_tasks&quot;: idle_t}
+def _inputs_phrase(inp):
+    return f&quot;an assignment problem of {_fmt(inp.get(&#x27;workers&#x27;))} workers, {_fmt(inp.get(&#x27;tasks&#x27;))} tasks, and cost {_fmt(inp.get(&#x27;cost&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; , f&quot;The total cost is {_fmt(inp.get(&#x27;assignments&#x27;))} times {_fmt(inp.get(&#x27;cost&#x27;))}, which is {_fmt(res[&#x27;total_cost&#x27;])}.&quot; , f&quot;The idle workers are {_fmt(inp.get(&#x27;workers&#x27;))} minus {_fmt(inp.get(&#x27;tasks&#x27;))}, floored at zero, which is {_fmt(res[&#x27;idle_workers&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the assignments plus the idle workers is {_fmt(_r5(res[&#x27;assignments&#x27;] + res[&#x27;idle_workers&#x27;]))}, which is the workers.&quot; 
+def alt_agrees(inp, res):
+    return abs((res[&quot;assignments&quot;] + res[&quot;idle_workers&quot;]) - res[&quot;workers&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;assignments {_fmt(res[&#x27;assignments&#x27;])}&quot;, f&quot;total cost {_fmt(res[&#x27;total_cost&#x27;])}&quot;, f&quot;idle workers {_fmt(res[&#x27;idle_workers&#x27;])}&quot;, f&quot;idle tasks {_fmt(res[&#x27;idle_tasks&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        workers = rng.randrange(1, 101)
+        tasks = rng.randrange(1, 101)
+        cost = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(workers=workers, tasks=tasks, cost=cost))
+        if r.get(&#x27;assignments&#x27;, 0) &gt; 8:
+            over += 1
+    return f&#x27;100 seeded assignment Problem Calculators: {over} with a assignments over {_fmt(8)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;workers&#x27;: 40, &#x27;tasks&#x27;: 32, &#x27;cost&#x27;: 100.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;total cost, once more&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;total_cost&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: an assignment problem of 40 workers, 32 tasks, and cost 100 gives assignments 32, total cost 3200, idle workers 8, idle tasks 0.
+Equation: The assignments are the smaller of 40 and 32, which is 32.
+Focus: The focus here is the total cost, once more: 3200.</pre></li><li><h2>A Longer Assignment Problem Calculator</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. an assignment problem of 100 workers, 80 tasks, and cost 250 gives assignments 80, total cost 20000, idle workers 20, idle tasks 0.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre># assignment-problem-calculator record 18: A Longer Assignment Problem Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    workers = inp.get(&#x27;workers&#x27;)
+    if not _is_whole(workers) or workers &lt; 1 or workers &gt; 100:
+        return {&quot;error&quot;: &#x27;The workers must be a whole number from one to one hundred.&#x27;}
+    tasks = inp.get(&#x27;tasks&#x27;)
+    if not _is_whole(tasks) or tasks &lt; 1 or tasks &gt; 100:
+        return {&quot;error&quot;: &#x27;The tasks must be a whole number from one to one hundred.&#x27;}
+    cost = inp.get(&#x27;cost&#x27;)
+    if not _is_num(cost) or cost &lt; 0.1 or cost &gt; 1000:
+        return {&quot;error&quot;: &#x27;The cost must be a number from one tenth to one thousand.&#x27;}
+    assign = min(workers, tasks)
+    total = _r5(assign * cost)
+    idle_w = max(0, workers - tasks)
+    idle_t = max(0, tasks - workers)
+    return {&quot;workers&quot;: int(workers), &quot;tasks&quot;: int(tasks),
+            &quot;cost&quot;: cost, &quot;assignments&quot;: assign,
+            &quot;total_cost&quot;: total, &quot;idle_workers&quot;: idle_w,
+            &quot;idle_tasks&quot;: idle_t}
+def _inputs_phrase(inp):
+    return f&quot;an assignment problem of {_fmt(inp.get(&#x27;workers&#x27;))} workers, {_fmt(inp.get(&#x27;tasks&#x27;))} tasks, and cost {_fmt(inp.get(&#x27;cost&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; , f&quot;The total cost is {_fmt(inp.get(&#x27;assignments&#x27;))} times {_fmt(inp.get(&#x27;cost&#x27;))}, which is {_fmt(res[&#x27;total_cost&#x27;])}.&quot; , f&quot;The idle workers are {_fmt(inp.get(&#x27;workers&#x27;))} minus {_fmt(inp.get(&#x27;tasks&#x27;))}, floored at zero, which is {_fmt(res[&#x27;idle_workers&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the assignments plus the idle workers is {_fmt(_r5(res[&#x27;assignments&#x27;] + res[&#x27;idle_workers&#x27;]))}, which is the workers.&quot; 
+def alt_agrees(inp, res):
+    return abs((res[&quot;assignments&quot;] + res[&quot;idle_workers&quot;]) - res[&quot;workers&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;assignments {_fmt(res[&#x27;assignments&#x27;])}&quot;, f&quot;total cost {_fmt(res[&#x27;total_cost&#x27;])}&quot;, f&quot;idle workers {_fmt(res[&#x27;idle_workers&#x27;])}&quot;, f&quot;idle tasks {_fmt(res[&#x27;idle_tasks&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        workers = rng.randrange(1, 101)
+        tasks = rng.randrange(1, 101)
+        cost = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(workers=workers, tasks=tasks, cost=cost))
+        if r.get(&#x27;assignments&#x27;, 0) &gt; 8:
+            over += 1
+    return f&#x27;100 seeded assignment Problem Calculators: {over} with a assignments over {_fmt(8)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;workers&#x27;: 100, &#x27;tasks&#x27;: 80, &#x27;cost&#x27;: 250.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: an assignment problem of 100 workers, 80 tasks, and cost 250 gives assignments 80, total cost 20000, idle workers 20, idle tasks 0.
+Equation: The assignments are the smaller of 100 and 80, which is 80.</pre></li><li><h2>The Assignment Problem Calculator Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. an assignment problem of 20 workers, 16 tasks, and cost 50 gives assignments 16, total cost 800, idle workers 4, idle tasks 0. Each input is twice the textbook input.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre># assignment-problem-calculator record 19: The Assignment Problem Calculator Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    workers = inp.get(&#x27;workers&#x27;)
+    if not _is_whole(workers) or workers &lt; 1 or workers &gt; 100:
+        return {&quot;error&quot;: &#x27;The workers must be a whole number from one to one hundred.&#x27;}
+    tasks = inp.get(&#x27;tasks&#x27;)
+    if not _is_whole(tasks) or tasks &lt; 1 or tasks &gt; 100:
+        return {&quot;error&quot;: &#x27;The tasks must be a whole number from one to one hundred.&#x27;}
+    cost = inp.get(&#x27;cost&#x27;)
+    if not _is_num(cost) or cost &lt; 0.1 or cost &gt; 1000:
+        return {&quot;error&quot;: &#x27;The cost must be a number from one tenth to one thousand.&#x27;}
+    assign = min(workers, tasks)
+    total = _r5(assign * cost)
+    idle_w = max(0, workers - tasks)
+    idle_t = max(0, tasks - workers)
+    return {&quot;workers&quot;: int(workers), &quot;tasks&quot;: int(tasks),
+            &quot;cost&quot;: cost, &quot;assignments&quot;: assign,
+            &quot;total_cost&quot;: total, &quot;idle_workers&quot;: idle_w,
+            &quot;idle_tasks&quot;: idle_t}
+def _inputs_phrase(inp):
+    return f&quot;an assignment problem of {_fmt(inp.get(&#x27;workers&#x27;))} workers, {_fmt(inp.get(&#x27;tasks&#x27;))} tasks, and cost {_fmt(inp.get(&#x27;cost&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; , f&quot;The total cost is {_fmt(inp.get(&#x27;assignments&#x27;))} times {_fmt(inp.get(&#x27;cost&#x27;))}, which is {_fmt(res[&#x27;total_cost&#x27;])}.&quot; , f&quot;The idle workers are {_fmt(inp.get(&#x27;workers&#x27;))} minus {_fmt(inp.get(&#x27;tasks&#x27;))}, floored at zero, which is {_fmt(res[&#x27;idle_workers&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the assignments plus the idle workers is {_fmt(_r5(res[&#x27;assignments&#x27;] + res[&#x27;idle_workers&#x27;]))}, which is the workers.&quot; 
+def alt_agrees(inp, res):
+    return abs((res[&quot;assignments&quot;] + res[&quot;idle_workers&quot;]) - res[&quot;workers&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;assignments {_fmt(res[&#x27;assignments&#x27;])}&quot;, f&quot;total cost {_fmt(res[&#x27;total_cost&#x27;])}&quot;, f&quot;idle workers {_fmt(res[&#x27;idle_workers&#x27;])}&quot;, f&quot;idle tasks {_fmt(res[&#x27;idle_tasks&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        workers = rng.randrange(1, 101)
+        tasks = rng.randrange(1, 101)
+        cost = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(workers=workers, tasks=tasks, cost=cost))
+        if r.get(&#x27;assignments&#x27;, 0) &gt; 8:
+            over += 1
+    return f&#x27;100 seeded assignment Problem Calculators: {over} with a assignments over {_fmt(8)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;workers&#x27;: 20, &#x27;tasks&#x27;: 16, &#x27;cost&#x27;: 50.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: an assignment problem of 20 workers, 16 tasks, and cost 50 gives assignments 16, total cost 800, idle workers 4, idle tasks 0.
+Equation: The assignments are the smaller of 20 and 16, which is 16.
+Each input is twice the textbook input.</pre></li><li><h2>The Assignment Problem Calculator Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. an assignment problem of 5 workers, 4 tasks, and cost 12.50000 gives assignments 4, total cost 50, idle workers 1, idle tasks 0. Each input is half the textbook input.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre># assignment-problem-calculator record 20: The Assignment Problem Calculator Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    workers = inp.get(&#x27;workers&#x27;)
+    if not _is_whole(workers) or workers &lt; 1 or workers &gt; 100:
+        return {&quot;error&quot;: &#x27;The workers must be a whole number from one to one hundred.&#x27;}
+    tasks = inp.get(&#x27;tasks&#x27;)
+    if not _is_whole(tasks) or tasks &lt; 1 or tasks &gt; 100:
+        return {&quot;error&quot;: &#x27;The tasks must be a whole number from one to one hundred.&#x27;}
+    cost = inp.get(&#x27;cost&#x27;)
+    if not _is_num(cost) or cost &lt; 0.1 or cost &gt; 1000:
+        return {&quot;error&quot;: &#x27;The cost must be a number from one tenth to one thousand.&#x27;}
+    assign = min(workers, tasks)
+    total = _r5(assign * cost)
+    idle_w = max(0, workers - tasks)
+    idle_t = max(0, tasks - workers)
+    return {&quot;workers&quot;: int(workers), &quot;tasks&quot;: int(tasks),
+            &quot;cost&quot;: cost, &quot;assignments&quot;: assign,
+            &quot;total_cost&quot;: total, &quot;idle_workers&quot;: idle_w,
+            &quot;idle_tasks&quot;: idle_t}
+def _inputs_phrase(inp):
+    return f&quot;an assignment problem of {_fmt(inp.get(&#x27;workers&#x27;))} workers, {_fmt(inp.get(&#x27;tasks&#x27;))} tasks, and cost {_fmt(inp.get(&#x27;cost&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; , f&quot;The total cost is {_fmt(inp.get(&#x27;assignments&#x27;))} times {_fmt(inp.get(&#x27;cost&#x27;))}, which is {_fmt(res[&#x27;total_cost&#x27;])}.&quot; , f&quot;The idle workers are {_fmt(inp.get(&#x27;workers&#x27;))} minus {_fmt(inp.get(&#x27;tasks&#x27;))}, floored at zero, which is {_fmt(res[&#x27;idle_workers&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the assignments plus the idle workers is {_fmt(_r5(res[&#x27;assignments&#x27;] + res[&#x27;idle_workers&#x27;]))}, which is the workers.&quot; 
+def alt_agrees(inp, res):
+    return abs((res[&quot;assignments&quot;] + res[&quot;idle_workers&quot;]) - res[&quot;workers&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;assignments {_fmt(res[&#x27;assignments&#x27;])}&quot;, f&quot;total cost {_fmt(res[&#x27;total_cost&#x27;])}&quot;, f&quot;idle workers {_fmt(res[&#x27;idle_workers&#x27;])}&quot;, f&quot;idle tasks {_fmt(res[&#x27;idle_tasks&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        workers = rng.randrange(1, 101)
+        tasks = rng.randrange(1, 101)
+        cost = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(workers=workers, tasks=tasks, cost=cost))
+        if r.get(&#x27;assignments&#x27;, 0) &gt; 8:
+            over += 1
+    return f&#x27;100 seeded assignment Problem Calculators: {over} with a assignments over {_fmt(8)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;workers&#x27;: 5, &#x27;tasks&#x27;: 4, &#x27;cost&#x27;: 12.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: an assignment problem of 5 workers, 4 tasks, and cost 12.50000 gives assignments 4, total cost 50, idle workers 1, idle tasks 0.
+Equation: The assignments are the smaller of 5 and 4, which is 4.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Assignment Problem Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded assignment Problem Calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded assignment Problem Calculators: 87 with a assignments over 8 and 13 at or under it.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre># assignment-problem-calculator record 21: A Hundred Assignment Problem Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    workers = inp.get(&#x27;workers&#x27;)
+    if not _is_whole(workers) or workers &lt; 1 or workers &gt; 100:
+        return {&quot;error&quot;: &#x27;The workers must be a whole number from one to one hundred.&#x27;}
+    tasks = inp.get(&#x27;tasks&#x27;)
+    if not _is_whole(tasks) or tasks &lt; 1 or tasks &gt; 100:
+        return {&quot;error&quot;: &#x27;The tasks must be a whole number from one to one hundred.&#x27;}
+    cost = inp.get(&#x27;cost&#x27;)
+    if not _is_num(cost) or cost &lt; 0.1 or cost &gt; 1000:
+        return {&quot;error&quot;: &#x27;The cost must be a number from one tenth to one thousand.&#x27;}
+    assign = min(workers, tasks)
+    total = _r5(assign * cost)
+    idle_w = max(0, workers - tasks)
+    idle_t = max(0, tasks - workers)
+    return {&quot;workers&quot;: int(workers), &quot;tasks&quot;: int(tasks),
+            &quot;cost&quot;: cost, &quot;assignments&quot;: assign,
+            &quot;total_cost&quot;: total, &quot;idle_workers&quot;: idle_w,
+            &quot;idle_tasks&quot;: idle_t}
+def _inputs_phrase(inp):
+    return f&quot;an assignment problem of {_fmt(inp.get(&#x27;workers&#x27;))} workers, {_fmt(inp.get(&#x27;tasks&#x27;))} tasks, and cost {_fmt(inp.get(&#x27;cost&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; , f&quot;The total cost is {_fmt(inp.get(&#x27;assignments&#x27;))} times {_fmt(inp.get(&#x27;cost&#x27;))}, which is {_fmt(res[&#x27;total_cost&#x27;])}.&quot; , f&quot;The idle workers are {_fmt(inp.get(&#x27;workers&#x27;))} minus {_fmt(inp.get(&#x27;tasks&#x27;))}, floored at zero, which is {_fmt(res[&#x27;idle_workers&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the assignments plus the idle workers is {_fmt(_r5(res[&#x27;assignments&#x27;] + res[&#x27;idle_workers&#x27;]))}, which is the workers.&quot; 
+def alt_agrees(inp, res):
+    return abs((res[&quot;assignments&quot;] + res[&quot;idle_workers&quot;]) - res[&quot;workers&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;assignments {_fmt(res[&#x27;assignments&#x27;])}&quot;, f&quot;total cost {_fmt(res[&#x27;total_cost&#x27;])}&quot;, f&quot;idle workers {_fmt(res[&#x27;idle_workers&#x27;])}&quot;, f&quot;idle tasks {_fmt(res[&#x27;idle_tasks&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        workers = rng.randrange(1, 101)
+        tasks = rng.randrange(1, 101)
+        cost = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(workers=workers, tasks=tasks, cost=cost))
+        if r.get(&#x27;assignments&#x27;, 0) &gt; 8:
+            over += 1
+    return f&#x27;100 seeded assignment Problem Calculators: {over} with a assignments over {_fmt(8)} and {100 - over} at or under it.&#x27;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded assignment Problem Calculators: 87 with a assignments over 8 and 13 at or under it.</pre></li><li><h2>A Final Assignment Problem Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final assignment Problem Calculator gathers every measure at once, so the whole calculator can be seen in one worked example. an assignment problem of 10 workers, 8 tasks, and cost 25 gives assignments 8, total cost 200, idle workers 2, idle tasks 0. All measures above come from the same inputs.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre># assignment-problem-calculator record 22: A Final Assignment Problem Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    workers = inp.get(&#x27;workers&#x27;)
+    if not _is_whole(workers) or workers &lt; 1 or workers &gt; 100:
+        return {&quot;error&quot;: &#x27;The workers must be a whole number from one to one hundred.&#x27;}
+    tasks = inp.get(&#x27;tasks&#x27;)
+    if not _is_whole(tasks) or tasks &lt; 1 or tasks &gt; 100:
+        return {&quot;error&quot;: &#x27;The tasks must be a whole number from one to one hundred.&#x27;}
+    cost = inp.get(&#x27;cost&#x27;)
+    if not _is_num(cost) or cost &lt; 0.1 or cost &gt; 1000:
+        return {&quot;error&quot;: &#x27;The cost must be a number from one tenth to one thousand.&#x27;}
+    assign = min(workers, tasks)
+    total = _r5(assign * cost)
+    idle_w = max(0, workers - tasks)
+    idle_t = max(0, tasks - workers)
+    return {&quot;workers&quot;: int(workers), &quot;tasks&quot;: int(tasks),
+            &quot;cost&quot;: cost, &quot;assignments&quot;: assign,
+            &quot;total_cost&quot;: total, &quot;idle_workers&quot;: idle_w,
+            &quot;idle_tasks&quot;: idle_t}
+def _inputs_phrase(inp):
+    return f&quot;an assignment problem of {_fmt(inp.get(&#x27;workers&#x27;))} workers, {_fmt(inp.get(&#x27;tasks&#x27;))} tasks, and cost {_fmt(inp.get(&#x27;cost&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; , f&quot;The total cost is {_fmt(inp.get(&#x27;assignments&#x27;))} times {_fmt(inp.get(&#x27;cost&#x27;))}, which is {_fmt(res[&#x27;total_cost&#x27;])}.&quot; , f&quot;The idle workers are {_fmt(inp.get(&#x27;workers&#x27;))} minus {_fmt(inp.get(&#x27;tasks&#x27;))}, floored at zero, which is {_fmt(res[&#x27;idle_workers&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the assignments plus the idle workers is {_fmt(_r5(res[&#x27;assignments&#x27;] + res[&#x27;idle_workers&#x27;]))}, which is the workers.&quot; 
+def alt_agrees(inp, res):
+    return abs((res[&quot;assignments&quot;] + res[&quot;idle_workers&quot;]) - res[&quot;workers&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;assignments {_fmt(res[&#x27;assignments&#x27;])}&quot;, f&quot;total cost {_fmt(res[&#x27;total_cost&#x27;])}&quot;, f&quot;idle workers {_fmt(res[&#x27;idle_workers&#x27;])}&quot;, f&quot;idle tasks {_fmt(res[&#x27;idle_tasks&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        workers = rng.randrange(1, 101)
+        tasks = rng.randrange(1, 101)
+        cost = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(workers=workers, tasks=tasks, cost=cost))
+        if r.get(&#x27;assignments&#x27;, 0) &gt; 8:
+            over += 1
+    return f&#x27;100 seeded assignment Problem Calculators: {over} with a assignments over {_fmt(8)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;workers&#x27;: 10, &#x27;tasks&#x27;: 8, &#x27;cost&#x27;: 25}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: an assignment problem of 10 workers, 8 tasks, and cost 25 gives assignments 8, total cost 200, idle workers 2, idle tasks 0.
+Equation: The assignments are the smaller of 10 and 8, which is 8.
+All measures above come from the same inputs.</pre></li><li><h2>The Assignment Problem Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. an assignment problem of 10 workers, 8 tasks, and cost 25 gives assignments 8, total cost 200, idle workers 2, idle tasks 0. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre># assignment-problem-calculator record 23: The Assignment Problem Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    workers = inp.get(&#x27;workers&#x27;)
+    if not _is_whole(workers) or workers &lt; 1 or workers &gt; 100:
+        return {&quot;error&quot;: &#x27;The workers must be a whole number from one to one hundred.&#x27;}
+    tasks = inp.get(&#x27;tasks&#x27;)
+    if not _is_whole(tasks) or tasks &lt; 1 or tasks &gt; 100:
+        return {&quot;error&quot;: &#x27;The tasks must be a whole number from one to one hundred.&#x27;}
+    cost = inp.get(&#x27;cost&#x27;)
+    if not _is_num(cost) or cost &lt; 0.1 or cost &gt; 1000:
+        return {&quot;error&quot;: &#x27;The cost must be a number from one tenth to one thousand.&#x27;}
+    assign = min(workers, tasks)
+    total = _r5(assign * cost)
+    idle_w = max(0, workers - tasks)
+    idle_t = max(0, tasks - workers)
+    return {&quot;workers&quot;: int(workers), &quot;tasks&quot;: int(tasks),
+            &quot;cost&quot;: cost, &quot;assignments&quot;: assign,
+            &quot;total_cost&quot;: total, &quot;idle_workers&quot;: idle_w,
+            &quot;idle_tasks&quot;: idle_t}
+def _inputs_phrase(inp):
+    return f&quot;an assignment problem of {_fmt(inp.get(&#x27;workers&#x27;))} workers, {_fmt(inp.get(&#x27;tasks&#x27;))} tasks, and cost {_fmt(inp.get(&#x27;cost&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The assignments are the smaller of {_fmt(inp.get(&#x27;workers&#x27;))} and {_fmt(inp.get(&#x27;tasks&#x27;))}, which is {_fmt(res[&#x27;assignments&#x27;])}.&quot; , f&quot;The total cost is {_fmt(inp.get(&#x27;assignments&#x27;))} times {_fmt(inp.get(&#x27;cost&#x27;))}, which is {_fmt(res[&#x27;total_cost&#x27;])}.&quot; , f&quot;The idle workers are {_fmt(inp.get(&#x27;workers&#x27;))} minus {_fmt(inp.get(&#x27;tasks&#x27;))}, floored at zero, which is {_fmt(res[&#x27;idle_workers&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the assignments plus the idle workers is {_fmt(_r5(res[&#x27;assignments&#x27;] + res[&#x27;idle_workers&#x27;]))}, which is the workers.&quot; 
+def alt_agrees(inp, res):
+    return abs((res[&quot;assignments&quot;] + res[&quot;idle_workers&quot;]) - res[&quot;workers&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;assignments {_fmt(res[&#x27;assignments&#x27;])}&quot;, f&quot;total cost {_fmt(res[&#x27;total_cost&#x27;])}&quot;, f&quot;idle workers {_fmt(res[&#x27;idle_workers&#x27;])}&quot;, f&quot;idle tasks {_fmt(res[&#x27;idle_tasks&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        workers = rng.randrange(1, 101)
+        tasks = rng.randrange(1, 101)
+        cost = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(workers=workers, tasks=tasks, cost=cost))
+        if r.get(&#x27;assignments&#x27;, 0) &gt; 8:
+            over += 1
+    return f&#x27;100 seeded assignment Problem Calculators: {over} with a assignments over {_fmt(8)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;workers&#x27;: 10, &#x27;tasks&#x27;: 8, &#x27;cost&#x27;: 25}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: an assignment problem of 10 workers, 8 tasks, and cost 25 gives assignments 8, total cost 200, idle workers 2, idle tasks 0.
+Equation: The assignments are the smaller of 10 and 8, which is 8.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Assignment Problem Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole assignment Problem Calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What An Assignment Problem Calculator Is; The Assignments; The Total Cost; The Idle Workers; A Assignment Problem Calculator at Its Smallest; A Rejected Input; The Largest Assignment Problem Calculator; A Large Assignment Problem Calculator; A Small Assignment Problem Calculator; A Whole-Number Assignment Problem Calculator; A Decimal Assignment Problem Calculator; The Idle Tasks; The Assignments, Again; Checking by Hand; Two Ways to the Same Answer; An Assignment Problem Calculator in the Workshop; The Total Cost, Once More; A Longer Assignment Problem Calculator; The Assignment Problem Calculator Doubled; The Assignment Problem Calculator Halved; A Hundred Assignment Problem Calculators; A Final Assignment Problem Calculator; The Assignment Problem Calculator&#x27;s Limit.</p><p><b>Math proof:</b> The assignments are the smaller of the workers and the tasks. The total cost is the assignments times the unit cost. The idle workers are the workers minus the tasks, floored at zero. The idle tasks are the tasks minus the workers, floored at zero. The assignments plus the idle workers return the workers, which is how the answers are checked.</p><p><b>Science proof:</b> The assignment problem pairs workers to tasks at the least total cost: each worker does one task, each task gets one worker, and the Hungarian method finds the cheapest pairing without trying every combination.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What An Assignment Problem Calculator Is; last: The Assignment Problem Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What An Assignment Problem Calculator Is; last: The Assignment Problem Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

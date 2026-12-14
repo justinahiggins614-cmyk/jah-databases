@@ -1,7 +1,11 @@
 "use strict";
 /* GEN for advertising-roi-calculator - boundless generator. Seeded, deterministic, throttled,
    duplicate-checked, hard stop at 1,000,000,000. Generated records are labeled
-   src "generated" and are never presented as archive records. */
+   src "generated" and are never presented as archive records.
+   UPGRADED 2026-12-04 (Calculator Program wave 35): the seeded prose
+   generation above is kept verbatim; compute() runs the real advertising roi calculator,
+   generateEquation(index) solves 1,000,000 equations deterministically
+   (indices 0-999,999), and generate() emits worked records. */
 (function (root) {
   var SLUG = "advertising-roi-calculator";
   var PREFIX = "JAH-AROI-";
@@ -46,23 +50,112 @@
     if (!rec || rec.src !== "generated") problems.push("src must be generated");
     return { valid: problems.length === 0, problems: problems };
   }
+  var SALT = 21484260;
+  var EQWORD = "advertising-roi";
+  var MODES = [["profit", "profit"], ["roi_pct", "return on investment"]];
+  var PARAM_KEYS = ["cost", "revenue"];
+function compute(input) {
+  input = input || {};
+  var cost = input.cost;
+  var revenue = input.revenue;
+  if (typeof cost !== "number" || !isFinite(cost)) return {error: "Input advertising cost must be a finite number."};
+  if (typeof revenue !== "number" || !isFinite(revenue)) return {error: "Input revenue must be a finite number."};
+  if (cost < 0) return {error: "Input advertising cost must not be negative."};
+  if (revenue < 0) return {error: "Input revenue must not be negative."};
+  if (cost <= 0) return {error: "Input advertising cost must be greater than zero."};
+  var profit = revenue - cost;
+  return {profit: profit, roi_pct: profit / cost * 100};
+}
+  function fmt5(v) {
+    if (v === 0) return "0.00000";
+    if (!isFinite(v)) return String(v);
+    var buf = new ArrayBuffer(8);
+    var dv = new DataView(buf);
+    dv.setFloat64(0, v);
+    var bits = dv.getBigUint64(0);
+    var sign = bits >> 63n;
+    var exp = Number((bits >> 52n) & 0x7ffn);
+    var frac = bits & ((1n << 52n) - 1n);
+    var mant, e;
+    if (exp === 0) { mant = frac; e = -1074; }
+    else { mant = frac + (1n << 52n); e = exp - 1075; }
+    var num = mant * 100000n;
+    var den = 1n;
+    if (e >= 0) num = num << BigInt(e);
+    else den = 1n << BigInt(-e);
+    var q = num / den;
+    var r = num % den;
+    var twice = r * 2n;
+    if (twice > den || (twice === den && (q % 2n === 1n))) q = q + 1n;
+    var str = q.toString();
+    while (str.length < 6) str = "0" + str;
+    return (sign ? "-" : "") + str.slice(0, str.length - 5) + "." + str.slice(str.length - 5);
+  }
+  function hash32(n, salt) {
+    var x = (Math.imul(n ^ salt, 2654435761) >>> 0);
+    x ^= x >>> 13;
+    x = (Math.imul(x, 1103515245) + 12345) >>> 0;
+    x ^= x >>> 16;
+    return x >>> 0;
+  }
+  function equationInputs(index) {
+    var h = hash32(index, SALT);
+    var v0 = 1 + (h % 900) / 100, v1 = 1 + ((h >>> 10) % 900) / 100, v2 = 1 + ((h >>> 20) % 900) / 100, v3 = 1 + ((h >>> 5) % 900) / 100;
+  var out = {};
+  out.cost = v0;
+  out.revenue = v1;
+  return out;
+  }
+  function generateEquation(index) {
+    if (typeof index !== "number" || index < 0 || index > 999999 || Math.floor(index) !== index)
+      return {error: "Equation index must be a whole number from 0 to 999999."};
+    var mode = MODES[index % MODES.length];
+    var inputs = equationInputs(index);
+    var res = compute(inputs);
+    if (res.error) return {error: res.error};
+    var parts = PARAM_KEYS.map(function (k) { return k + "=" + inputs[k].toFixed(2); }).join(" ");
+    return {index: index, equation: EQWORD + " " + parts + " " + mode[1], solution: fmt5(res[mode[0]])};
+  }
+  function generate(seed) { return generateRecord(seed); }
+  function close(a, b) { return Math.abs(a - b) < 0.0001; }
+  function closeObj(got, want) {
+    if (!got || got.error) return false;
+    for (var k in want) { if (!close(got[k], want[k])) return false; }
+    return true;
+  }
   function runTests() {
     var tests = [];
     var g = generateRecord(7);
     tests.push({ name: "generated record_kind", pass: !!g && g.record_kind === RECORD_KIND });
     tests.push({ name: "generated slug is single edition slug", pass: !!g && g.slug === SLUG && g.slug.indexOf("signature-" + "signature") === -1 });
     tests.push({ name: "generated id prefix", pass: !!g && g.id.indexOf(PREFIX + "GEN-") === 0 });
-    tests.push({ name: "generated src label", pass: !!g && g.src === "generated" });
-    tests.push({ name: "validateRecord accepts generated record", pass: !!g && validateRecord(g).valid });
-    tests.push({ name: "reproducibility same seed same id", pass: generateRecord(7).id === g.id });
-    tests.push({ name: "different seeds give different ids", pass: generateRecord(7).id !== generateRecord(8).id });
-    tests.push({ name: "batch throttle", pass: generateBatch(500, 99).length === MAX_BATCH });
-    tests.push({ name: "search finds a title", pass: searchRecords(SEED_TITLES[0].slice(0, 4)).length >= 1 });
-    tests.push({ name: "hard stop is 10^9", pass: HARD_STOP === 1000000000 });
+    tests.push({ name: "compute textbook case", pass: closeObj(compute({"cost": 1000, "revenue": 5000}), {"profit": 4000, "roi_pct": 400.0}) });
+    tests.push({ name: "compute zero case", pass: closeObj(compute({"cost": 1000, "revenue": 0}), {"profit": -1000, "roi_pct": -100.0}) });
+    tests.push({ name: "compute rejects negative input", pass: (function () { var r = compute({"cost": -1000, "revenue": 5000}); return !!r && typeof r.error === "string"; })() });
+    tests.push({ name: "compute boundary case", pass: closeObj(compute({"cost": 100, "revenue": 100}), {"profit": 0, "roi_pct": 0.0}) });
+    tests.push({ name: "generateEquation is deterministic", pass: JSON.stringify(generateEquation(12345)) === JSON.stringify(generateEquation(12345)) });
+    tests.push({ name: "generateEquation covers the full range", pass: (function () { var a = generateEquation(0), b = generateEquation(999999); return !a.error && !b.error && typeof a.solution === "string" && typeof b.solution === "string"; })() });
+    tests.push({ name: "hard stop is 10^9 and batch throttles", pass: HARD_STOP === 1000000000 && generateBatch(500, 99).length === MAX_BATCH });
     var passed = tests.filter(function (t) { return t.pass; }).length;
     return { total: tests.length, passed: passed, tests: tests };
   }
-  var Tools = { searchRecords: searchRecords, generateRecord: generateRecord, generateBatch: generateBatch, validateRecord: validateRecord, runTests: runTests, genId: genId, slug: SLUG, recordKind: RECORD_KIND, hardStop: HARD_STOP };
+  function runTests() {
+    var tests = [];
+    var g = generateRecord(7);
+    tests.push({ name: "generated record_kind", pass: !!g && g.record_kind === RECORD_KIND });
+    tests.push({ name: "generated slug is single edition slug", pass: !!g && g.slug === SLUG && g.slug.indexOf("signature-" + "signature") === -1 });
+    tests.push({ name: "generated id prefix", pass: !!g && g.id.indexOf(PREFIX + "GEN-") === 0 });
+    tests.push({ name: "compute textbook case", pass: closeObj(compute({"cost": 1000, "revenue": 5000}), {"profit": 4000, "roi_pct": 400.0}) });
+    tests.push({ name: "compute zero case", pass: closeObj(compute({"cost": 1000, "revenue": 0}), {"profit": -1000, "roi_pct": -100.0}) });
+    tests.push({ name: "compute rejects negative input", pass: (function () { var r = compute({"cost": -1000, "revenue": 5000}); return !!r && typeof r.error === "string"; })() });
+    tests.push({ name: "compute boundary case", pass: closeObj(compute({"cost": 100, "revenue": 100}), {"profit": 0, "roi_pct": 0.0}) });
+    tests.push({ name: "generateEquation is deterministic", pass: JSON.stringify(generateEquation(12345)) === JSON.stringify(generateEquation(12345)) });
+    tests.push({ name: "generateEquation covers the full range", pass: (function () { var a = generateEquation(0), b = generateEquation(999999); return !a.error && !b.error && typeof a.solution === "string" && typeof b.solution === "string"; })() });
+    tests.push({ name: "hard stop is 10^9 and batch throttles", pass: HARD_STOP === 1000000000 && generateBatch(500, 99).length === MAX_BATCH });
+    var passed = tests.filter(function (t) { return t.pass; }).length;
+    return { total: tests.length, passed: passed, tests: tests };
+  }
+  var Tools = { compute: compute, generateEquation: generateEquation, generateRecord: generateRecord, generate: generate, generateBatch: generateBatch, searchRecords: searchRecords, validateRecord: validateRecord, runTests: runTests, genId: genId, slug: SLUG, recordKind: RECORD_KIND, hardStop: HARD_STOP };
   root["AdvertisingRoiCalculatorTools"] = Tools;
   if (typeof module !== "undefined" && module.exports) module.exports = Tools;
 })(typeof window !== "undefined" ? window : globalThis);

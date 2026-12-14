@@ -1,0 +1,3371 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Braking Distance Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The Braking Distance Calculator Database (Public)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. A braking distance calculator takes the speed, the friction, and the reaction time and returns the speed in feet per second, the reaction distance, the braking distance, the stopping distance, and the stopping time. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/braking-distance-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What A Braking Distance Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One braking distance calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. 60 miles per hour with friction 0.40000 and a reaction time of 1.50000 seconds gives speed 88 feet per second, reaction distance 132 feet, braking distance 300.62112 feet, stopping distance 432.62112 feet, stopping time 8.33230 seconds.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre># braking-distance-calculator record 1: What A Braking Distance Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    speed = inp.get(&quot;speed_mph&quot;)
+    mu = inp.get(&quot;friction&quot;)
+    t = inp.get(&quot;reaction_time&quot;)
+    if not _is_whole(speed) or speed &lt; 0 or speed &gt; 200:
+        return {&quot;error&quot;: &quot;The speed must be a whole number from zero to two hundred.&quot;}
+    if not _is_num(mu) or mu &lt; 0.05 or mu &gt; 2:
+        return {&quot;error&quot;: &quot;The friction must be a number from five hundredths to two.&quot;}
+    if not _is_num(t) or t &lt; 0 or t &gt; 5:
+        return {&quot;error&quot;: &quot;The reaction time must be a number from zero to five.&quot;}
+    speed = int(speed)
+    vr = _r5(speed * 22 / 15)
+    reaction = _r5(vr * t)
+    braking = _r5(vr * vr / (2 * mu * 32.2))
+    stopping = _r5(reaction + braking)
+    stopping_time = _r5(t + vr / (mu * 32.2))
+    return {&quot;speed_mph&quot;: speed, &quot;friction&quot;: _r5(mu), &quot;reaction_time&quot;: _r5(t),
+            &quot;speed_fps&quot;: vr, &quot;reaction_distance&quot;: reaction,
+            &quot;braking_distance&quot;: braking, &quot;stopping_distance&quot;: stopping,
+            &quot;stopping_time&quot;: stopping_time}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;speed_mph&#x27;))} miles per hour with friction &quot;
+            f&quot;{_fmt(inp.get(&#x27;friction&#x27;))} and a reaction time of &quot;
+            f&quot;{_fmt(inp.get(&#x27;reaction_time&#x27;))} seconds&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The stopping distance is the reaction distance plus the braking &quot;
+            f&quot;distance, which is {_fmt(res[&#x27;reaction_distance&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;braking_distance&#x27;])}, which is &quot;
+            f&quot;{_fmt(res[&#x27;stopping_distance&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    speed = int(inp.get(&quot;speed_mph&quot;))
+    return [f&quot;The speed in feet per second is {_fmt(speed)} times twenty-two over fifteen, which is {_fmt(res[&#x27;speed_fps&#x27;])}.&quot;,
+            f&quot;The reaction distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(inp.get(&#x27;reaction_time&#x27;))}, which is {_fmt(res[&#x27;reaction_distance&#x27;])}.&quot;,
+            f&quot;The braking distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(res[&#x27;speed_fps&#x27;])} over twice {_fmt(inp.get(&#x27;friction&#x27;))} times thirty-two point two, which is {_fmt(res[&#x27;braking_distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Add them back: the reaction distance plus the braking distance is &quot;
+            f&quot;{_fmt(res[&#x27;reaction_distance&#x27;] + res[&#x27;braking_distance&#x27;])}, the stopping distance.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;reaction_distance&quot;] + res[&quot;braking_distance&quot;]) == res[&quot;stopping_distance&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;speed {_fmt(res[&#x27;speed_fps&#x27;])} feet per second&quot;,
+            f&quot;reaction distance {_fmt(res[&#x27;reaction_distance&#x27;])} feet&quot;,
+            f&quot;braking distance {_fmt(res[&#x27;braking_distance&#x27;])} feet&quot;,
+            f&quot;stopping distance {_fmt(res[&#x27;stopping_distance&#x27;])} feet&quot;,
+            f&quot;stopping time {_fmt(res[&#x27;stopping_time&#x27;])} seconds&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        speed = rng.randrange(0, 121)
+        mu = rng.randrange(30, 91) / 100.0
+        t = rng.randrange(10, 21) / 10.0
+        vr = _r5(speed * 22 / 15)
+        stopping = _r5(_r5(vr * t) + _r5(vr * vr / (2 * mu * 32.2)))
+        if stopping &gt; 300:
+            over += 1
+    return f&quot;100 seeded braking distances: {over} with a stopping distance over three hundred feet and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;speed_mph&#x27;: 60, &#x27;friction&#x27;: 0.4, &#x27;reaction_time&#x27;: 1.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 60 miles per hour with friction 0.40000 and a reaction time of 1.50000 seconds gives speed 88 feet per second, reaction distance 132 feet, braking distance 300.62112 feet, stopping distance 432.62112 feet, stopping time 8.33230 seconds.
+Equation: The stopping distance is the reaction distance plus the braking distance, which is 132 plus 300.62112, which is 432.62112.</pre></li><li><h2>The Reaction Distance</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the reaction distance of a braking distance calculator: the inputs below give the reaction distance step by step. 80 miles per hour with friction 0.50000 and a reaction time of 1.20000 seconds gives speed 117.33333 feet per second, reaction distance 140.80000 feet, braking distance 427.55001 feet, stopping distance 568.35001 feet, stopping time 8.48778 seconds. The focus here is the reaction distance: 140.80000.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre># braking-distance-calculator record 2: The Reaction Distance
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    speed = inp.get(&quot;speed_mph&quot;)
+    mu = inp.get(&quot;friction&quot;)
+    t = inp.get(&quot;reaction_time&quot;)
+    if not _is_whole(speed) or speed &lt; 0 or speed &gt; 200:
+        return {&quot;error&quot;: &quot;The speed must be a whole number from zero to two hundred.&quot;}
+    if not _is_num(mu) or mu &lt; 0.05 or mu &gt; 2:
+        return {&quot;error&quot;: &quot;The friction must be a number from five hundredths to two.&quot;}
+    if not _is_num(t) or t &lt; 0 or t &gt; 5:
+        return {&quot;error&quot;: &quot;The reaction time must be a number from zero to five.&quot;}
+    speed = int(speed)
+    vr = _r5(speed * 22 / 15)
+    reaction = _r5(vr * t)
+    braking = _r5(vr * vr / (2 * mu * 32.2))
+    stopping = _r5(reaction + braking)
+    stopping_time = _r5(t + vr / (mu * 32.2))
+    return {&quot;speed_mph&quot;: speed, &quot;friction&quot;: _r5(mu), &quot;reaction_time&quot;: _r5(t),
+            &quot;speed_fps&quot;: vr, &quot;reaction_distance&quot;: reaction,
+            &quot;braking_distance&quot;: braking, &quot;stopping_distance&quot;: stopping,
+            &quot;stopping_time&quot;: stopping_time}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;speed_mph&#x27;))} miles per hour with friction &quot;
+            f&quot;{_fmt(inp.get(&#x27;friction&#x27;))} and a reaction time of &quot;
+            f&quot;{_fmt(inp.get(&#x27;reaction_time&#x27;))} seconds&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The stopping distance is the reaction distance plus the braking &quot;
+            f&quot;distance, which is {_fmt(res[&#x27;reaction_distance&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;braking_distance&#x27;])}, which is &quot;
+            f&quot;{_fmt(res[&#x27;stopping_distance&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    speed = int(inp.get(&quot;speed_mph&quot;))
+    return [f&quot;The speed in feet per second is {_fmt(speed)} times twenty-two over fifteen, which is {_fmt(res[&#x27;speed_fps&#x27;])}.&quot;,
+            f&quot;The reaction distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(inp.get(&#x27;reaction_time&#x27;))}, which is {_fmt(res[&#x27;reaction_distance&#x27;])}.&quot;,
+            f&quot;The braking distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(res[&#x27;speed_fps&#x27;])} over twice {_fmt(inp.get(&#x27;friction&#x27;))} times thirty-two point two, which is {_fmt(res[&#x27;braking_distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Add them back: the reaction distance plus the braking distance is &quot;
+            f&quot;{_fmt(res[&#x27;reaction_distance&#x27;] + res[&#x27;braking_distance&#x27;])}, the stopping distance.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;reaction_distance&quot;] + res[&quot;braking_distance&quot;]) == res[&quot;stopping_distance&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;speed {_fmt(res[&#x27;speed_fps&#x27;])} feet per second&quot;,
+            f&quot;reaction distance {_fmt(res[&#x27;reaction_distance&#x27;])} feet&quot;,
+            f&quot;braking distance {_fmt(res[&#x27;braking_distance&#x27;])} feet&quot;,
+            f&quot;stopping distance {_fmt(res[&#x27;stopping_distance&#x27;])} feet&quot;,
+            f&quot;stopping time {_fmt(res[&#x27;stopping_time&#x27;])} seconds&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        speed = rng.randrange(0, 121)
+        mu = rng.randrange(30, 91) / 100.0
+        t = rng.randrange(10, 21) / 10.0
+        vr = _r5(speed * 22 / 15)
+        stopping = _r5(_r5(vr * t) + _r5(vr * vr / (2 * mu * 32.2)))
+        if stopping &gt; 300:
+            over += 1
+    return f&quot;100 seeded braking distances: {over} with a stopping distance over three hundred feet and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;speed_mph&#x27;: 80, &#x27;friction&#x27;: 0.5, &#x27;reaction_time&#x27;: 1.2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;reaction distance&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;reaction_distance&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 80 miles per hour with friction 0.50000 and a reaction time of 1.20000 seconds gives speed 117.33333 feet per second, reaction distance 140.80000 feet, braking distance 427.55001 feet, stopping distance 568.35001 feet, stopping time 8.48778 seconds.
+Equation: The stopping distance is the reaction distance plus the braking distance, which is 140.80000 plus 427.55001, which is 568.35001.
+Focus: The focus here is the reaction distance: 140.80000.</pre></li><li><h2>The Braking Distance</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the braking distance of a braking distance calculator: the inputs below give the braking distance step by step. 40 miles per hour with friction 0.60000 and a reaction time of 2 seconds gives speed 58.66667 feet per second, reaction distance 117.33334 feet, braking distance 89.07293 feet, stopping distance 206.40627 feet, stopping time 5.03658 seconds. The focus here is the braking distance: 89.07293.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre># braking-distance-calculator record 3: The Braking Distance
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    speed = inp.get(&quot;speed_mph&quot;)
+    mu = inp.get(&quot;friction&quot;)
+    t = inp.get(&quot;reaction_time&quot;)
+    if not _is_whole(speed) or speed &lt; 0 or speed &gt; 200:
+        return {&quot;error&quot;: &quot;The speed must be a whole number from zero to two hundred.&quot;}
+    if not _is_num(mu) or mu &lt; 0.05 or mu &gt; 2:
+        return {&quot;error&quot;: &quot;The friction must be a number from five hundredths to two.&quot;}
+    if not _is_num(t) or t &lt; 0 or t &gt; 5:
+        return {&quot;error&quot;: &quot;The reaction time must be a number from zero to five.&quot;}
+    speed = int(speed)
+    vr = _r5(speed * 22 / 15)
+    reaction = _r5(vr * t)
+    braking = _r5(vr * vr / (2 * mu * 32.2))
+    stopping = _r5(reaction + braking)
+    stopping_time = _r5(t + vr / (mu * 32.2))
+    return {&quot;speed_mph&quot;: speed, &quot;friction&quot;: _r5(mu), &quot;reaction_time&quot;: _r5(t),
+            &quot;speed_fps&quot;: vr, &quot;reaction_distance&quot;: reaction,
+            &quot;braking_distance&quot;: braking, &quot;stopping_distance&quot;: stopping,
+            &quot;stopping_time&quot;: stopping_time}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;speed_mph&#x27;))} miles per hour with friction &quot;
+            f&quot;{_fmt(inp.get(&#x27;friction&#x27;))} and a reaction time of &quot;
+            f&quot;{_fmt(inp.get(&#x27;reaction_time&#x27;))} seconds&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The stopping distance is the reaction distance plus the braking &quot;
+            f&quot;distance, which is {_fmt(res[&#x27;reaction_distance&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;braking_distance&#x27;])}, which is &quot;
+            f&quot;{_fmt(res[&#x27;stopping_distance&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    speed = int(inp.get(&quot;speed_mph&quot;))
+    return [f&quot;The speed in feet per second is {_fmt(speed)} times twenty-two over fifteen, which is {_fmt(res[&#x27;speed_fps&#x27;])}.&quot;,
+            f&quot;The reaction distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(inp.get(&#x27;reaction_time&#x27;))}, which is {_fmt(res[&#x27;reaction_distance&#x27;])}.&quot;,
+            f&quot;The braking distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(res[&#x27;speed_fps&#x27;])} over twice {_fmt(inp.get(&#x27;friction&#x27;))} times thirty-two point two, which is {_fmt(res[&#x27;braking_distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Add them back: the reaction distance plus the braking distance is &quot;
+            f&quot;{_fmt(res[&#x27;reaction_distance&#x27;] + res[&#x27;braking_distance&#x27;])}, the stopping distance.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;reaction_distance&quot;] + res[&quot;braking_distance&quot;]) == res[&quot;stopping_distance&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;speed {_fmt(res[&#x27;speed_fps&#x27;])} feet per second&quot;,
+            f&quot;reaction distance {_fmt(res[&#x27;reaction_distance&#x27;])} feet&quot;,
+            f&quot;braking distance {_fmt(res[&#x27;braking_distance&#x27;])} feet&quot;,
+            f&quot;stopping distance {_fmt(res[&#x27;stopping_distance&#x27;])} feet&quot;,
+            f&quot;stopping time {_fmt(res[&#x27;stopping_time&#x27;])} seconds&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        speed = rng.randrange(0, 121)
+        mu = rng.randrange(30, 91) / 100.0
+        t = rng.randrange(10, 21) / 10.0
+        vr = _r5(speed * 22 / 15)
+        stopping = _r5(_r5(vr * t) + _r5(vr * vr / (2 * mu * 32.2)))
+        if stopping &gt; 300:
+            over += 1
+    return f&quot;100 seeded braking distances: {over} with a stopping distance over three hundred feet and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;speed_mph&#x27;: 40, &#x27;friction&#x27;: 0.6, &#x27;reaction_time&#x27;: 2.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;braking distance&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;braking_distance&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 40 miles per hour with friction 0.60000 and a reaction time of 2 seconds gives speed 58.66667 feet per second, reaction distance 117.33334 feet, braking distance 89.07293 feet, stopping distance 206.40627 feet, stopping time 5.03658 seconds.
+Equation: The stopping distance is the reaction distance plus the braking distance, which is 117.33334 plus 89.07293, which is 206.40627.
+Focus: The focus here is the braking distance: 89.07293.</pre></li><li><h2>The Stopping Distance</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the stopping distance of a braking distance calculator: the inputs below give the stopping distance step by step. 100 miles per hour with friction 0.30000 and a reaction time of 1 seconds gives speed 146.66667 feet per second, reaction distance 146.66667 feet, braking distance 1113.41160 feet, stopping distance 1260.07827 feet, stopping time 16.18289 seconds. The focus here is the stopping distance: 1260.07827.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre># braking-distance-calculator record 4: The Stopping Distance
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    speed = inp.get(&quot;speed_mph&quot;)
+    mu = inp.get(&quot;friction&quot;)
+    t = inp.get(&quot;reaction_time&quot;)
+    if not _is_whole(speed) or speed &lt; 0 or speed &gt; 200:
+        return {&quot;error&quot;: &quot;The speed must be a whole number from zero to two hundred.&quot;}
+    if not _is_num(mu) or mu &lt; 0.05 or mu &gt; 2:
+        return {&quot;error&quot;: &quot;The friction must be a number from five hundredths to two.&quot;}
+    if not _is_num(t) or t &lt; 0 or t &gt; 5:
+        return {&quot;error&quot;: &quot;The reaction time must be a number from zero to five.&quot;}
+    speed = int(speed)
+    vr = _r5(speed * 22 / 15)
+    reaction = _r5(vr * t)
+    braking = _r5(vr * vr / (2 * mu * 32.2))
+    stopping = _r5(reaction + braking)
+    stopping_time = _r5(t + vr / (mu * 32.2))
+    return {&quot;speed_mph&quot;: speed, &quot;friction&quot;: _r5(mu), &quot;reaction_time&quot;: _r5(t),
+            &quot;speed_fps&quot;: vr, &quot;reaction_distance&quot;: reaction,
+            &quot;braking_distance&quot;: braking, &quot;stopping_distance&quot;: stopping,
+            &quot;stopping_time&quot;: stopping_time}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;speed_mph&#x27;))} miles per hour with friction &quot;
+            f&quot;{_fmt(inp.get(&#x27;friction&#x27;))} and a reaction time of &quot;
+            f&quot;{_fmt(inp.get(&#x27;reaction_time&#x27;))} seconds&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The stopping distance is the reaction distance plus the braking &quot;
+            f&quot;distance, which is {_fmt(res[&#x27;reaction_distance&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;braking_distance&#x27;])}, which is &quot;
+            f&quot;{_fmt(res[&#x27;stopping_distance&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    speed = int(inp.get(&quot;speed_mph&quot;))
+    return [f&quot;The speed in feet per second is {_fmt(speed)} times twenty-two over fifteen, which is {_fmt(res[&#x27;speed_fps&#x27;])}.&quot;,
+            f&quot;The reaction distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(inp.get(&#x27;reaction_time&#x27;))}, which is {_fmt(res[&#x27;reaction_distance&#x27;])}.&quot;,
+            f&quot;The braking distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(res[&#x27;speed_fps&#x27;])} over twice {_fmt(inp.get(&#x27;friction&#x27;))} times thirty-two point two, which is {_fmt(res[&#x27;braking_distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Add them back: the reaction distance plus the braking distance is &quot;
+            f&quot;{_fmt(res[&#x27;reaction_distance&#x27;] + res[&#x27;braking_distance&#x27;])}, the stopping distance.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;reaction_distance&quot;] + res[&quot;braking_distance&quot;]) == res[&quot;stopping_distance&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;speed {_fmt(res[&#x27;speed_fps&#x27;])} feet per second&quot;,
+            f&quot;reaction distance {_fmt(res[&#x27;reaction_distance&#x27;])} feet&quot;,
+            f&quot;braking distance {_fmt(res[&#x27;braking_distance&#x27;])} feet&quot;,
+            f&quot;stopping distance {_fmt(res[&#x27;stopping_distance&#x27;])} feet&quot;,
+            f&quot;stopping time {_fmt(res[&#x27;stopping_time&#x27;])} seconds&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        speed = rng.randrange(0, 121)
+        mu = rng.randrange(30, 91) / 100.0
+        t = rng.randrange(10, 21) / 10.0
+        vr = _r5(speed * 22 / 15)
+        stopping = _r5(_r5(vr * t) + _r5(vr * vr / (2 * mu * 32.2)))
+        if stopping &gt; 300:
+            over += 1
+    return f&quot;100 seeded braking distances: {over} with a stopping distance over three hundred feet and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;speed_mph&#x27;: 100, &#x27;friction&#x27;: 0.3, &#x27;reaction_time&#x27;: 1.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;stopping distance&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;stopping_distance&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 100 miles per hour with friction 0.30000 and a reaction time of 1 seconds gives speed 146.66667 feet per second, reaction distance 146.66667 feet, braking distance 1113.41160 feet, stopping distance 1260.07827 feet, stopping time 16.18289 seconds.
+Equation: The stopping distance is the reaction distance plus the braking distance, which is 146.66667 plus 1113.41160, which is 1260.07827.
+Focus: The focus here is the stopping distance: 1260.07827.</pre></li><li><h2>A Speed Of Nothing</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. 0 miles per hour with friction 0.50000 and a reaction time of 1.50000 seconds gives speed 0 feet per second, reaction distance 0 feet, braking distance 0 feet, stopping distance 0 feet, stopping time 1.50000 seconds.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre># braking-distance-calculator record 5: A Speed Of Nothing
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    speed = inp.get(&quot;speed_mph&quot;)
+    mu = inp.get(&quot;friction&quot;)
+    t = inp.get(&quot;reaction_time&quot;)
+    if not _is_whole(speed) or speed &lt; 0 or speed &gt; 200:
+        return {&quot;error&quot;: &quot;The speed must be a whole number from zero to two hundred.&quot;}
+    if not _is_num(mu) or mu &lt; 0.05 or mu &gt; 2:
+        return {&quot;error&quot;: &quot;The friction must be a number from five hundredths to two.&quot;}
+    if not _is_num(t) or t &lt; 0 or t &gt; 5:
+        return {&quot;error&quot;: &quot;The reaction time must be a number from zero to five.&quot;}
+    speed = int(speed)
+    vr = _r5(speed * 22 / 15)
+    reaction = _r5(vr * t)
+    braking = _r5(vr * vr / (2 * mu * 32.2))
+    stopping = _r5(reaction + braking)
+    stopping_time = _r5(t + vr / (mu * 32.2))
+    return {&quot;speed_mph&quot;: speed, &quot;friction&quot;: _r5(mu), &quot;reaction_time&quot;: _r5(t),
+            &quot;speed_fps&quot;: vr, &quot;reaction_distance&quot;: reaction,
+            &quot;braking_distance&quot;: braking, &quot;stopping_distance&quot;: stopping,
+            &quot;stopping_time&quot;: stopping_time}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;speed_mph&#x27;))} miles per hour with friction &quot;
+            f&quot;{_fmt(inp.get(&#x27;friction&#x27;))} and a reaction time of &quot;
+            f&quot;{_fmt(inp.get(&#x27;reaction_time&#x27;))} seconds&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The stopping distance is the reaction distance plus the braking &quot;
+            f&quot;distance, which is {_fmt(res[&#x27;reaction_distance&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;braking_distance&#x27;])}, which is &quot;
+            f&quot;{_fmt(res[&#x27;stopping_distance&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    speed = int(inp.get(&quot;speed_mph&quot;))
+    return [f&quot;The speed in feet per second is {_fmt(speed)} times twenty-two over fifteen, which is {_fmt(res[&#x27;speed_fps&#x27;])}.&quot;,
+            f&quot;The reaction distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(inp.get(&#x27;reaction_time&#x27;))}, which is {_fmt(res[&#x27;reaction_distance&#x27;])}.&quot;,
+            f&quot;The braking distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(res[&#x27;speed_fps&#x27;])} over twice {_fmt(inp.get(&#x27;friction&#x27;))} times thirty-two point two, which is {_fmt(res[&#x27;braking_distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Add them back: the reaction distance plus the braking distance is &quot;
+            f&quot;{_fmt(res[&#x27;reaction_distance&#x27;] + res[&#x27;braking_distance&#x27;])}, the stopping distance.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;reaction_distance&quot;] + res[&quot;braking_distance&quot;]) == res[&quot;stopping_distance&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;speed {_fmt(res[&#x27;speed_fps&#x27;])} feet per second&quot;,
+            f&quot;reaction distance {_fmt(res[&#x27;reaction_distance&#x27;])} feet&quot;,
+            f&quot;braking distance {_fmt(res[&#x27;braking_distance&#x27;])} feet&quot;,
+            f&quot;stopping distance {_fmt(res[&#x27;stopping_distance&#x27;])} feet&quot;,
+            f&quot;stopping time {_fmt(res[&#x27;stopping_time&#x27;])} seconds&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        speed = rng.randrange(0, 121)
+        mu = rng.randrange(30, 91) / 100.0
+        t = rng.randrange(10, 21) / 10.0
+        vr = _r5(speed * 22 / 15)
+        stopping = _r5(_r5(vr * t) + _r5(vr * vr / (2 * mu * 32.2)))
+        if stopping &gt; 300:
+            over += 1
+    return f&quot;100 seeded braking distances: {over} with a stopping distance over three hundred feet and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;speed_mph&#x27;: 0, &#x27;friction&#x27;: 0.5, &#x27;reaction_time&#x27;: 1.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 0 miles per hour with friction 0.50000 and a reaction time of 1.50000 seconds gives speed 0 feet per second, reaction distance 0 feet, braking distance 0 feet, stopping distance 0 feet, stopping time 1.50000 seconds.
+Equation: The stopping distance is the reaction distance plus the braking distance, which is 0 plus 0, which is 0.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. 60 miles per hour with friction 0 and a reaction time of 1.50000 seconds is rejected: The friction must be a number from five hundredths to two.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre># braking-distance-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    speed = inp.get(&quot;speed_mph&quot;)
+    mu = inp.get(&quot;friction&quot;)
+    t = inp.get(&quot;reaction_time&quot;)
+    if not _is_whole(speed) or speed &lt; 0 or speed &gt; 200:
+        return {&quot;error&quot;: &quot;The speed must be a whole number from zero to two hundred.&quot;}
+    if not _is_num(mu) or mu &lt; 0.05 or mu &gt; 2:
+        return {&quot;error&quot;: &quot;The friction must be a number from five hundredths to two.&quot;}
+    if not _is_num(t) or t &lt; 0 or t &gt; 5:
+        return {&quot;error&quot;: &quot;The reaction time must be a number from zero to five.&quot;}
+    speed = int(speed)
+    vr = _r5(speed * 22 / 15)
+    reaction = _r5(vr * t)
+    braking = _r5(vr * vr / (2 * mu * 32.2))
+    stopping = _r5(reaction + braking)
+    stopping_time = _r5(t + vr / (mu * 32.2))
+    return {&quot;speed_mph&quot;: speed, &quot;friction&quot;: _r5(mu), &quot;reaction_time&quot;: _r5(t),
+            &quot;speed_fps&quot;: vr, &quot;reaction_distance&quot;: reaction,
+            &quot;braking_distance&quot;: braking, &quot;stopping_distance&quot;: stopping,
+            &quot;stopping_time&quot;: stopping_time}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;speed_mph&#x27;))} miles per hour with friction &quot;
+            f&quot;{_fmt(inp.get(&#x27;friction&#x27;))} and a reaction time of &quot;
+            f&quot;{_fmt(inp.get(&#x27;reaction_time&#x27;))} seconds&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The stopping distance is the reaction distance plus the braking &quot;
+            f&quot;distance, which is {_fmt(res[&#x27;reaction_distance&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;braking_distance&#x27;])}, which is &quot;
+            f&quot;{_fmt(res[&#x27;stopping_distance&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    speed = int(inp.get(&quot;speed_mph&quot;))
+    return [f&quot;The speed in feet per second is {_fmt(speed)} times twenty-two over fifteen, which is {_fmt(res[&#x27;speed_fps&#x27;])}.&quot;,
+            f&quot;The reaction distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(inp.get(&#x27;reaction_time&#x27;))}, which is {_fmt(res[&#x27;reaction_distance&#x27;])}.&quot;,
+            f&quot;The braking distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(res[&#x27;speed_fps&#x27;])} over twice {_fmt(inp.get(&#x27;friction&#x27;))} times thirty-two point two, which is {_fmt(res[&#x27;braking_distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Add them back: the reaction distance plus the braking distance is &quot;
+            f&quot;{_fmt(res[&#x27;reaction_distance&#x27;] + res[&#x27;braking_distance&#x27;])}, the stopping distance.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;reaction_distance&quot;] + res[&quot;braking_distance&quot;]) == res[&quot;stopping_distance&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;speed {_fmt(res[&#x27;speed_fps&#x27;])} feet per second&quot;,
+            f&quot;reaction distance {_fmt(res[&#x27;reaction_distance&#x27;])} feet&quot;,
+            f&quot;braking distance {_fmt(res[&#x27;braking_distance&#x27;])} feet&quot;,
+            f&quot;stopping distance {_fmt(res[&#x27;stopping_distance&#x27;])} feet&quot;,
+            f&quot;stopping time {_fmt(res[&#x27;stopping_time&#x27;])} seconds&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        speed = rng.randrange(0, 121)
+        mu = rng.randrange(30, 91) / 100.0
+        t = rng.randrange(10, 21) / 10.0
+        vr = _r5(speed * 22 / 15)
+        stopping = _r5(_r5(vr * t) + _r5(vr * vr / (2 * mu * 32.2)))
+        if stopping &gt; 300:
+            over += 1
+    return f&quot;100 seeded braking distances: {over} with a stopping distance over three hundred feet and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;speed_mph&#x27;: 60, &#x27;friction&#x27;: 0, &#x27;reaction_time&#x27;: 1.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 60 miles per hour with friction 0 and a reaction time of 1.50000 seconds is rejected: The friction must be a number from five hundredths to two.</pre></li><li><h2>The Fastest Braking</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. 200 miles per hour with friction 2 and a reaction time of 5 seconds gives speed 293.33333 feet per second, reaction distance 1466.66665 feet, braking distance 668.04691 feet, stopping distance 2134.71356 feet, stopping time 9.55487 seconds.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre># braking-distance-calculator record 7: The Fastest Braking
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    speed = inp.get(&quot;speed_mph&quot;)
+    mu = inp.get(&quot;friction&quot;)
+    t = inp.get(&quot;reaction_time&quot;)
+    if not _is_whole(speed) or speed &lt; 0 or speed &gt; 200:
+        return {&quot;error&quot;: &quot;The speed must be a whole number from zero to two hundred.&quot;}
+    if not _is_num(mu) or mu &lt; 0.05 or mu &gt; 2:
+        return {&quot;error&quot;: &quot;The friction must be a number from five hundredths to two.&quot;}
+    if not _is_num(t) or t &lt; 0 or t &gt; 5:
+        return {&quot;error&quot;: &quot;The reaction time must be a number from zero to five.&quot;}
+    speed = int(speed)
+    vr = _r5(speed * 22 / 15)
+    reaction = _r5(vr * t)
+    braking = _r5(vr * vr / (2 * mu * 32.2))
+    stopping = _r5(reaction + braking)
+    stopping_time = _r5(t + vr / (mu * 32.2))
+    return {&quot;speed_mph&quot;: speed, &quot;friction&quot;: _r5(mu), &quot;reaction_time&quot;: _r5(t),
+            &quot;speed_fps&quot;: vr, &quot;reaction_distance&quot;: reaction,
+            &quot;braking_distance&quot;: braking, &quot;stopping_distance&quot;: stopping,
+            &quot;stopping_time&quot;: stopping_time}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;speed_mph&#x27;))} miles per hour with friction &quot;
+            f&quot;{_fmt(inp.get(&#x27;friction&#x27;))} and a reaction time of &quot;
+            f&quot;{_fmt(inp.get(&#x27;reaction_time&#x27;))} seconds&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The stopping distance is the reaction distance plus the braking &quot;
+            f&quot;distance, which is {_fmt(res[&#x27;reaction_distance&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;braking_distance&#x27;])}, which is &quot;
+            f&quot;{_fmt(res[&#x27;stopping_distance&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    speed = int(inp.get(&quot;speed_mph&quot;))
+    return [f&quot;The speed in feet per second is {_fmt(speed)} times twenty-two over fifteen, which is {_fmt(res[&#x27;speed_fps&#x27;])}.&quot;,
+            f&quot;The reaction distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(inp.get(&#x27;reaction_time&#x27;))}, which is {_fmt(res[&#x27;reaction_distance&#x27;])}.&quot;,
+            f&quot;The braking distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(res[&#x27;speed_fps&#x27;])} over twice {_fmt(inp.get(&#x27;friction&#x27;))} times thirty-two point two, which is {_fmt(res[&#x27;braking_distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Add them back: the reaction distance plus the braking distance is &quot;
+            f&quot;{_fmt(res[&#x27;reaction_distance&#x27;] + res[&#x27;braking_distance&#x27;])}, the stopping distance.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;reaction_distance&quot;] + res[&quot;braking_distance&quot;]) == res[&quot;stopping_distance&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;speed {_fmt(res[&#x27;speed_fps&#x27;])} feet per second&quot;,
+            f&quot;reaction distance {_fmt(res[&#x27;reaction_distance&#x27;])} feet&quot;,
+            f&quot;braking distance {_fmt(res[&#x27;braking_distance&#x27;])} feet&quot;,
+            f&quot;stopping distance {_fmt(res[&#x27;stopping_distance&#x27;])} feet&quot;,
+            f&quot;stopping time {_fmt(res[&#x27;stopping_time&#x27;])} seconds&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        speed = rng.randrange(0, 121)
+        mu = rng.randrange(30, 91) / 100.0
+        t = rng.randrange(10, 21) / 10.0
+        vr = _r5(speed * 22 / 15)
+        stopping = _r5(_r5(vr * t) + _r5(vr * vr / (2 * mu * 32.2)))
+        if stopping &gt; 300:
+            over += 1
+    return f&quot;100 seeded braking distances: {over} with a stopping distance over three hundred feet and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;speed_mph&#x27;: 200, &#x27;friction&#x27;: 2, &#x27;reaction_time&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 200 miles per hour with friction 2 and a reaction time of 5 seconds gives speed 293.33333 feet per second, reaction distance 1466.66665 feet, braking distance 668.04691 feet, stopping distance 2134.71356 feet, stopping time 9.55487 seconds.
+Equation: The stopping distance is the reaction distance plus the braking distance, which is 1466.66665 plus 668.04691, which is 2134.71356.</pre></li><li><h2>A Large Braking Distance Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large braking distance calculator follows the same rules as a small one: only the size changes. 120 miles per hour with friction 0.70000 and a reaction time of 2.50000 seconds gives speed 176 feet per second, reaction distance 440 feet, braking distance 687.13398 feet, stopping distance 1127.13398 feet, stopping time 10.30834 seconds.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre># braking-distance-calculator record 8: A Large Braking Distance Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    speed = inp.get(&quot;speed_mph&quot;)
+    mu = inp.get(&quot;friction&quot;)
+    t = inp.get(&quot;reaction_time&quot;)
+    if not _is_whole(speed) or speed &lt; 0 or speed &gt; 200:
+        return {&quot;error&quot;: &quot;The speed must be a whole number from zero to two hundred.&quot;}
+    if not _is_num(mu) or mu &lt; 0.05 or mu &gt; 2:
+        return {&quot;error&quot;: &quot;The friction must be a number from five hundredths to two.&quot;}
+    if not _is_num(t) or t &lt; 0 or t &gt; 5:
+        return {&quot;error&quot;: &quot;The reaction time must be a number from zero to five.&quot;}
+    speed = int(speed)
+    vr = _r5(speed * 22 / 15)
+    reaction = _r5(vr * t)
+    braking = _r5(vr * vr / (2 * mu * 32.2))
+    stopping = _r5(reaction + braking)
+    stopping_time = _r5(t + vr / (mu * 32.2))
+    return {&quot;speed_mph&quot;: speed, &quot;friction&quot;: _r5(mu), &quot;reaction_time&quot;: _r5(t),
+            &quot;speed_fps&quot;: vr, &quot;reaction_distance&quot;: reaction,
+            &quot;braking_distance&quot;: braking, &quot;stopping_distance&quot;: stopping,
+            &quot;stopping_time&quot;: stopping_time}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;speed_mph&#x27;))} miles per hour with friction &quot;
+            f&quot;{_fmt(inp.get(&#x27;friction&#x27;))} and a reaction time of &quot;
+            f&quot;{_fmt(inp.get(&#x27;reaction_time&#x27;))} seconds&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The stopping distance is the reaction distance plus the braking &quot;
+            f&quot;distance, which is {_fmt(res[&#x27;reaction_distance&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;braking_distance&#x27;])}, which is &quot;
+            f&quot;{_fmt(res[&#x27;stopping_distance&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    speed = int(inp.get(&quot;speed_mph&quot;))
+    return [f&quot;The speed in feet per second is {_fmt(speed)} times twenty-two over fifteen, which is {_fmt(res[&#x27;speed_fps&#x27;])}.&quot;,
+            f&quot;The reaction distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(inp.get(&#x27;reaction_time&#x27;))}, which is {_fmt(res[&#x27;reaction_distance&#x27;])}.&quot;,
+            f&quot;The braking distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(res[&#x27;speed_fps&#x27;])} over twice {_fmt(inp.get(&#x27;friction&#x27;))} times thirty-two point two, which is {_fmt(res[&#x27;braking_distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Add them back: the reaction distance plus the braking distance is &quot;
+            f&quot;{_fmt(res[&#x27;reaction_distance&#x27;] + res[&#x27;braking_distance&#x27;])}, the stopping distance.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;reaction_distance&quot;] + res[&quot;braking_distance&quot;]) == res[&quot;stopping_distance&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;speed {_fmt(res[&#x27;speed_fps&#x27;])} feet per second&quot;,
+            f&quot;reaction distance {_fmt(res[&#x27;reaction_distance&#x27;])} feet&quot;,
+            f&quot;braking distance {_fmt(res[&#x27;braking_distance&#x27;])} feet&quot;,
+            f&quot;stopping distance {_fmt(res[&#x27;stopping_distance&#x27;])} feet&quot;,
+            f&quot;stopping time {_fmt(res[&#x27;stopping_time&#x27;])} seconds&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        speed = rng.randrange(0, 121)
+        mu = rng.randrange(30, 91) / 100.0
+        t = rng.randrange(10, 21) / 10.0
+        vr = _r5(speed * 22 / 15)
+        stopping = _r5(_r5(vr * t) + _r5(vr * vr / (2 * mu * 32.2)))
+        if stopping &gt; 300:
+            over += 1
+    return f&quot;100 seeded braking distances: {over} with a stopping distance over three hundred feet and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;speed_mph&#x27;: 120, &#x27;friction&#x27;: 0.7, &#x27;reaction_time&#x27;: 2.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 120 miles per hour with friction 0.70000 and a reaction time of 2.50000 seconds gives speed 176 feet per second, reaction distance 440 feet, braking distance 687.13398 feet, stopping distance 1127.13398 feet, stopping time 10.30834 seconds.
+Equation: The stopping distance is the reaction distance plus the braking distance, which is 440 plus 687.13398, which is 1127.13398.</pre></li><li><h2>A Small Braking Distance Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small braking distance calculator follows the same rules as a large one: only the size changes. 10 miles per hour with friction 0.80000 and a reaction time of 0.50000 seconds gives speed 14.66667 feet per second, reaction distance 7.33334 feet, braking distance 4.17530 feet, stopping distance 11.50864 feet, stopping time 1.06936 seconds.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre># braking-distance-calculator record 9: A Small Braking Distance Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    speed = inp.get(&quot;speed_mph&quot;)
+    mu = inp.get(&quot;friction&quot;)
+    t = inp.get(&quot;reaction_time&quot;)
+    if not _is_whole(speed) or speed &lt; 0 or speed &gt; 200:
+        return {&quot;error&quot;: &quot;The speed must be a whole number from zero to two hundred.&quot;}
+    if not _is_num(mu) or mu &lt; 0.05 or mu &gt; 2:
+        return {&quot;error&quot;: &quot;The friction must be a number from five hundredths to two.&quot;}
+    if not _is_num(t) or t &lt; 0 or t &gt; 5:
+        return {&quot;error&quot;: &quot;The reaction time must be a number from zero to five.&quot;}
+    speed = int(speed)
+    vr = _r5(speed * 22 / 15)
+    reaction = _r5(vr * t)
+    braking = _r5(vr * vr / (2 * mu * 32.2))
+    stopping = _r5(reaction + braking)
+    stopping_time = _r5(t + vr / (mu * 32.2))
+    return {&quot;speed_mph&quot;: speed, &quot;friction&quot;: _r5(mu), &quot;reaction_time&quot;: _r5(t),
+            &quot;speed_fps&quot;: vr, &quot;reaction_distance&quot;: reaction,
+            &quot;braking_distance&quot;: braking, &quot;stopping_distance&quot;: stopping,
+            &quot;stopping_time&quot;: stopping_time}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;speed_mph&#x27;))} miles per hour with friction &quot;
+            f&quot;{_fmt(inp.get(&#x27;friction&#x27;))} and a reaction time of &quot;
+            f&quot;{_fmt(inp.get(&#x27;reaction_time&#x27;))} seconds&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The stopping distance is the reaction distance plus the braking &quot;
+            f&quot;distance, which is {_fmt(res[&#x27;reaction_distance&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;braking_distance&#x27;])}, which is &quot;
+            f&quot;{_fmt(res[&#x27;stopping_distance&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    speed = int(inp.get(&quot;speed_mph&quot;))
+    return [f&quot;The speed in feet per second is {_fmt(speed)} times twenty-two over fifteen, which is {_fmt(res[&#x27;speed_fps&#x27;])}.&quot;,
+            f&quot;The reaction distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(inp.get(&#x27;reaction_time&#x27;))}, which is {_fmt(res[&#x27;reaction_distance&#x27;])}.&quot;,
+            f&quot;The braking distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(res[&#x27;speed_fps&#x27;])} over twice {_fmt(inp.get(&#x27;friction&#x27;))} times thirty-two point two, which is {_fmt(res[&#x27;braking_distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Add them back: the reaction distance plus the braking distance is &quot;
+            f&quot;{_fmt(res[&#x27;reaction_distance&#x27;] + res[&#x27;braking_distance&#x27;])}, the stopping distance.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;reaction_distance&quot;] + res[&quot;braking_distance&quot;]) == res[&quot;stopping_distance&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;speed {_fmt(res[&#x27;speed_fps&#x27;])} feet per second&quot;,
+            f&quot;reaction distance {_fmt(res[&#x27;reaction_distance&#x27;])} feet&quot;,
+            f&quot;braking distance {_fmt(res[&#x27;braking_distance&#x27;])} feet&quot;,
+            f&quot;stopping distance {_fmt(res[&#x27;stopping_distance&#x27;])} feet&quot;,
+            f&quot;stopping time {_fmt(res[&#x27;stopping_time&#x27;])} seconds&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        speed = rng.randrange(0, 121)
+        mu = rng.randrange(30, 91) / 100.0
+        t = rng.randrange(10, 21) / 10.0
+        vr = _r5(speed * 22 / 15)
+        stopping = _r5(_r5(vr * t) + _r5(vr * vr / (2 * mu * 32.2)))
+        if stopping &gt; 300:
+            over += 1
+    return f&quot;100 seeded braking distances: {over} with a stopping distance over three hundred feet and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;speed_mph&#x27;: 10, &#x27;friction&#x27;: 0.8, &#x27;reaction_time&#x27;: 0.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 10 miles per hour with friction 0.80000 and a reaction time of 0.50000 seconds gives speed 14.66667 feet per second, reaction distance 7.33334 feet, braking distance 4.17530 feet, stopping distance 11.50864 feet, stopping time 1.06936 seconds.
+Equation: The stopping distance is the reaction distance plus the braking distance, which is 7.33334 plus 4.17530, which is 11.50864.</pre></li><li><h2>A Whole-Number Braking Distance Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. 50 miles per hour with friction 1 and a reaction time of 2 seconds gives speed 73.33333 feet per second, reaction distance 146.66666 feet, braking distance 83.50586 feet, stopping distance 230.17252 feet, stopping time 4.27743 seconds.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre># braking-distance-calculator record 10: A Whole-Number Braking Distance Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    speed = inp.get(&quot;speed_mph&quot;)
+    mu = inp.get(&quot;friction&quot;)
+    t = inp.get(&quot;reaction_time&quot;)
+    if not _is_whole(speed) or speed &lt; 0 or speed &gt; 200:
+        return {&quot;error&quot;: &quot;The speed must be a whole number from zero to two hundred.&quot;}
+    if not _is_num(mu) or mu &lt; 0.05 or mu &gt; 2:
+        return {&quot;error&quot;: &quot;The friction must be a number from five hundredths to two.&quot;}
+    if not _is_num(t) or t &lt; 0 or t &gt; 5:
+        return {&quot;error&quot;: &quot;The reaction time must be a number from zero to five.&quot;}
+    speed = int(speed)
+    vr = _r5(speed * 22 / 15)
+    reaction = _r5(vr * t)
+    braking = _r5(vr * vr / (2 * mu * 32.2))
+    stopping = _r5(reaction + braking)
+    stopping_time = _r5(t + vr / (mu * 32.2))
+    return {&quot;speed_mph&quot;: speed, &quot;friction&quot;: _r5(mu), &quot;reaction_time&quot;: _r5(t),
+            &quot;speed_fps&quot;: vr, &quot;reaction_distance&quot;: reaction,
+            &quot;braking_distance&quot;: braking, &quot;stopping_distance&quot;: stopping,
+            &quot;stopping_time&quot;: stopping_time}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;speed_mph&#x27;))} miles per hour with friction &quot;
+            f&quot;{_fmt(inp.get(&#x27;friction&#x27;))} and a reaction time of &quot;
+            f&quot;{_fmt(inp.get(&#x27;reaction_time&#x27;))} seconds&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The stopping distance is the reaction distance plus the braking &quot;
+            f&quot;distance, which is {_fmt(res[&#x27;reaction_distance&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;braking_distance&#x27;])}, which is &quot;
+            f&quot;{_fmt(res[&#x27;stopping_distance&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    speed = int(inp.get(&quot;speed_mph&quot;))
+    return [f&quot;The speed in feet per second is {_fmt(speed)} times twenty-two over fifteen, which is {_fmt(res[&#x27;speed_fps&#x27;])}.&quot;,
+            f&quot;The reaction distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(inp.get(&#x27;reaction_time&#x27;))}, which is {_fmt(res[&#x27;reaction_distance&#x27;])}.&quot;,
+            f&quot;The braking distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(res[&#x27;speed_fps&#x27;])} over twice {_fmt(inp.get(&#x27;friction&#x27;))} times thirty-two point two, which is {_fmt(res[&#x27;braking_distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Add them back: the reaction distance plus the braking distance is &quot;
+            f&quot;{_fmt(res[&#x27;reaction_distance&#x27;] + res[&#x27;braking_distance&#x27;])}, the stopping distance.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;reaction_distance&quot;] + res[&quot;braking_distance&quot;]) == res[&quot;stopping_distance&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;speed {_fmt(res[&#x27;speed_fps&#x27;])} feet per second&quot;,
+            f&quot;reaction distance {_fmt(res[&#x27;reaction_distance&#x27;])} feet&quot;,
+            f&quot;braking distance {_fmt(res[&#x27;braking_distance&#x27;])} feet&quot;,
+            f&quot;stopping distance {_fmt(res[&#x27;stopping_distance&#x27;])} feet&quot;,
+            f&quot;stopping time {_fmt(res[&#x27;stopping_time&#x27;])} seconds&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        speed = rng.randrange(0, 121)
+        mu = rng.randrange(30, 91) / 100.0
+        t = rng.randrange(10, 21) / 10.0
+        vr = _r5(speed * 22 / 15)
+        stopping = _r5(_r5(vr * t) + _r5(vr * vr / (2 * mu * 32.2)))
+        if stopping &gt; 300:
+            over += 1
+    return f&quot;100 seeded braking distances: {over} with a stopping distance over three hundred feet and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;speed_mph&#x27;: 50, &#x27;friction&#x27;: 1, &#x27;reaction_time&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 50 miles per hour with friction 1 and a reaction time of 2 seconds gives speed 73.33333 feet per second, reaction distance 146.66666 feet, braking distance 83.50586 feet, stopping distance 230.17252 feet, stopping time 4.27743 seconds.
+Equation: The stopping distance is the reaction distance plus the braking distance, which is 146.66666 plus 83.50586, which is 230.17252.</pre></li><li><h2>A Second Braking Distance</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. 55 miles per hour with friction 0.65000 and a reaction time of 1.25000 seconds gives speed 80.66667 feet per second, reaction distance 100.83334 feet, braking distance 155.44939 feet, stopping distance 256.28273 feet, stopping time 5.10412 seconds.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre># braking-distance-calculator record 11: A Second Braking Distance
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    speed = inp.get(&quot;speed_mph&quot;)
+    mu = inp.get(&quot;friction&quot;)
+    t = inp.get(&quot;reaction_time&quot;)
+    if not _is_whole(speed) or speed &lt; 0 or speed &gt; 200:
+        return {&quot;error&quot;: &quot;The speed must be a whole number from zero to two hundred.&quot;}
+    if not _is_num(mu) or mu &lt; 0.05 or mu &gt; 2:
+        return {&quot;error&quot;: &quot;The friction must be a number from five hundredths to two.&quot;}
+    if not _is_num(t) or t &lt; 0 or t &gt; 5:
+        return {&quot;error&quot;: &quot;The reaction time must be a number from zero to five.&quot;}
+    speed = int(speed)
+    vr = _r5(speed * 22 / 15)
+    reaction = _r5(vr * t)
+    braking = _r5(vr * vr / (2 * mu * 32.2))
+    stopping = _r5(reaction + braking)
+    stopping_time = _r5(t + vr / (mu * 32.2))
+    return {&quot;speed_mph&quot;: speed, &quot;friction&quot;: _r5(mu), &quot;reaction_time&quot;: _r5(t),
+            &quot;speed_fps&quot;: vr, &quot;reaction_distance&quot;: reaction,
+            &quot;braking_distance&quot;: braking, &quot;stopping_distance&quot;: stopping,
+            &quot;stopping_time&quot;: stopping_time}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;speed_mph&#x27;))} miles per hour with friction &quot;
+            f&quot;{_fmt(inp.get(&#x27;friction&#x27;))} and a reaction time of &quot;
+            f&quot;{_fmt(inp.get(&#x27;reaction_time&#x27;))} seconds&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The stopping distance is the reaction distance plus the braking &quot;
+            f&quot;distance, which is {_fmt(res[&#x27;reaction_distance&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;braking_distance&#x27;])}, which is &quot;
+            f&quot;{_fmt(res[&#x27;stopping_distance&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    speed = int(inp.get(&quot;speed_mph&quot;))
+    return [f&quot;The speed in feet per second is {_fmt(speed)} times twenty-two over fifteen, which is {_fmt(res[&#x27;speed_fps&#x27;])}.&quot;,
+            f&quot;The reaction distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(inp.get(&#x27;reaction_time&#x27;))}, which is {_fmt(res[&#x27;reaction_distance&#x27;])}.&quot;,
+            f&quot;The braking distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(res[&#x27;speed_fps&#x27;])} over twice {_fmt(inp.get(&#x27;friction&#x27;))} times thirty-two point two, which is {_fmt(res[&#x27;braking_distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Add them back: the reaction distance plus the braking distance is &quot;
+            f&quot;{_fmt(res[&#x27;reaction_distance&#x27;] + res[&#x27;braking_distance&#x27;])}, the stopping distance.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;reaction_distance&quot;] + res[&quot;braking_distance&quot;]) == res[&quot;stopping_distance&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;speed {_fmt(res[&#x27;speed_fps&#x27;])} feet per second&quot;,
+            f&quot;reaction distance {_fmt(res[&#x27;reaction_distance&#x27;])} feet&quot;,
+            f&quot;braking distance {_fmt(res[&#x27;braking_distance&#x27;])} feet&quot;,
+            f&quot;stopping distance {_fmt(res[&#x27;stopping_distance&#x27;])} feet&quot;,
+            f&quot;stopping time {_fmt(res[&#x27;stopping_time&#x27;])} seconds&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        speed = rng.randrange(0, 121)
+        mu = rng.randrange(30, 91) / 100.0
+        t = rng.randrange(10, 21) / 10.0
+        vr = _r5(speed * 22 / 15)
+        stopping = _r5(_r5(vr * t) + _r5(vr * vr / (2 * mu * 32.2)))
+        if stopping &gt; 300:
+            over += 1
+    return f&quot;100 seeded braking distances: {over} with a stopping distance over three hundred feet and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;speed_mph&#x27;: 55, &#x27;friction&#x27;: 0.65, &#x27;reaction_time&#x27;: 1.25}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 55 miles per hour with friction 0.65000 and a reaction time of 1.25000 seconds gives speed 80.66667 feet per second, reaction distance 100.83334 feet, braking distance 155.44939 feet, stopping distance 256.28273 feet, stopping time 5.10412 seconds.
+Equation: The stopping distance is the reaction distance plus the braking distance, which is 100.83334 plus 155.44939, which is 256.28273.</pre></li><li><h2>The Stopping Time</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the stopping time of a braking distance calculator: the inputs below give the stopping time step by step. 80 miles per hour with friction 0.50000 and a reaction time of 1.20000 seconds gives speed 117.33333 feet per second, reaction distance 140.80000 feet, braking distance 427.55001 feet, stopping distance 568.35001 feet, stopping time 8.48778 seconds. The focus here is the stopping time: 8.48778.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre># braking-distance-calculator record 12: The Stopping Time
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    speed = inp.get(&quot;speed_mph&quot;)
+    mu = inp.get(&quot;friction&quot;)
+    t = inp.get(&quot;reaction_time&quot;)
+    if not _is_whole(speed) or speed &lt; 0 or speed &gt; 200:
+        return {&quot;error&quot;: &quot;The speed must be a whole number from zero to two hundred.&quot;}
+    if not _is_num(mu) or mu &lt; 0.05 or mu &gt; 2:
+        return {&quot;error&quot;: &quot;The friction must be a number from five hundredths to two.&quot;}
+    if not _is_num(t) or t &lt; 0 or t &gt; 5:
+        return {&quot;error&quot;: &quot;The reaction time must be a number from zero to five.&quot;}
+    speed = int(speed)
+    vr = _r5(speed * 22 / 15)
+    reaction = _r5(vr * t)
+    braking = _r5(vr * vr / (2 * mu * 32.2))
+    stopping = _r5(reaction + braking)
+    stopping_time = _r5(t + vr / (mu * 32.2))
+    return {&quot;speed_mph&quot;: speed, &quot;friction&quot;: _r5(mu), &quot;reaction_time&quot;: _r5(t),
+            &quot;speed_fps&quot;: vr, &quot;reaction_distance&quot;: reaction,
+            &quot;braking_distance&quot;: braking, &quot;stopping_distance&quot;: stopping,
+            &quot;stopping_time&quot;: stopping_time}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;speed_mph&#x27;))} miles per hour with friction &quot;
+            f&quot;{_fmt(inp.get(&#x27;friction&#x27;))} and a reaction time of &quot;
+            f&quot;{_fmt(inp.get(&#x27;reaction_time&#x27;))} seconds&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The stopping distance is the reaction distance plus the braking &quot;
+            f&quot;distance, which is {_fmt(res[&#x27;reaction_distance&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;braking_distance&#x27;])}, which is &quot;
+            f&quot;{_fmt(res[&#x27;stopping_distance&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    speed = int(inp.get(&quot;speed_mph&quot;))
+    return [f&quot;The speed in feet per second is {_fmt(speed)} times twenty-two over fifteen, which is {_fmt(res[&#x27;speed_fps&#x27;])}.&quot;,
+            f&quot;The reaction distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(inp.get(&#x27;reaction_time&#x27;))}, which is {_fmt(res[&#x27;reaction_distance&#x27;])}.&quot;,
+            f&quot;The braking distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(res[&#x27;speed_fps&#x27;])} over twice {_fmt(inp.get(&#x27;friction&#x27;))} times thirty-two point two, which is {_fmt(res[&#x27;braking_distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Add them back: the reaction distance plus the braking distance is &quot;
+            f&quot;{_fmt(res[&#x27;reaction_distance&#x27;] + res[&#x27;braking_distance&#x27;])}, the stopping distance.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;reaction_distance&quot;] + res[&quot;braking_distance&quot;]) == res[&quot;stopping_distance&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;speed {_fmt(res[&#x27;speed_fps&#x27;])} feet per second&quot;,
+            f&quot;reaction distance {_fmt(res[&#x27;reaction_distance&#x27;])} feet&quot;,
+            f&quot;braking distance {_fmt(res[&#x27;braking_distance&#x27;])} feet&quot;,
+            f&quot;stopping distance {_fmt(res[&#x27;stopping_distance&#x27;])} feet&quot;,
+            f&quot;stopping time {_fmt(res[&#x27;stopping_time&#x27;])} seconds&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        speed = rng.randrange(0, 121)
+        mu = rng.randrange(30, 91) / 100.0
+        t = rng.randrange(10, 21) / 10.0
+        vr = _r5(speed * 22 / 15)
+        stopping = _r5(_r5(vr * t) + _r5(vr * vr / (2 * mu * 32.2)))
+        if stopping &gt; 300:
+            over += 1
+    return f&quot;100 seeded braking distances: {over} with a stopping distance over three hundred feet and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;speed_mph&#x27;: 80, &#x27;friction&#x27;: 0.5, &#x27;reaction_time&#x27;: 1.2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;stopping time&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;stopping_time&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 80 miles per hour with friction 0.50000 and a reaction time of 1.20000 seconds gives speed 117.33333 feet per second, reaction distance 140.80000 feet, braking distance 427.55001 feet, stopping distance 568.35001 feet, stopping time 8.48778 seconds.
+Equation: The stopping distance is the reaction distance plus the braking distance, which is 140.80000 plus 427.55001, which is 568.35001.
+Focus: The focus here is the stopping time: 8.48778.</pre></li><li><h2>The Reaction Distance, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the reaction distance, again of a braking distance calculator: the inputs below give the reaction distance, again step by step. 40 miles per hour with friction 0.60000 and a reaction time of 2 seconds gives speed 58.66667 feet per second, reaction distance 117.33334 feet, braking distance 89.07293 feet, stopping distance 206.40627 feet, stopping time 5.03658 seconds. The focus here is the reaction distance, again: 117.33334.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre># braking-distance-calculator record 13: The Reaction Distance, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    speed = inp.get(&quot;speed_mph&quot;)
+    mu = inp.get(&quot;friction&quot;)
+    t = inp.get(&quot;reaction_time&quot;)
+    if not _is_whole(speed) or speed &lt; 0 or speed &gt; 200:
+        return {&quot;error&quot;: &quot;The speed must be a whole number from zero to two hundred.&quot;}
+    if not _is_num(mu) or mu &lt; 0.05 or mu &gt; 2:
+        return {&quot;error&quot;: &quot;The friction must be a number from five hundredths to two.&quot;}
+    if not _is_num(t) or t &lt; 0 or t &gt; 5:
+        return {&quot;error&quot;: &quot;The reaction time must be a number from zero to five.&quot;}
+    speed = int(speed)
+    vr = _r5(speed * 22 / 15)
+    reaction = _r5(vr * t)
+    braking = _r5(vr * vr / (2 * mu * 32.2))
+    stopping = _r5(reaction + braking)
+    stopping_time = _r5(t + vr / (mu * 32.2))
+    return {&quot;speed_mph&quot;: speed, &quot;friction&quot;: _r5(mu), &quot;reaction_time&quot;: _r5(t),
+            &quot;speed_fps&quot;: vr, &quot;reaction_distance&quot;: reaction,
+            &quot;braking_distance&quot;: braking, &quot;stopping_distance&quot;: stopping,
+            &quot;stopping_time&quot;: stopping_time}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;speed_mph&#x27;))} miles per hour with friction &quot;
+            f&quot;{_fmt(inp.get(&#x27;friction&#x27;))} and a reaction time of &quot;
+            f&quot;{_fmt(inp.get(&#x27;reaction_time&#x27;))} seconds&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The stopping distance is the reaction distance plus the braking &quot;
+            f&quot;distance, which is {_fmt(res[&#x27;reaction_distance&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;braking_distance&#x27;])}, which is &quot;
+            f&quot;{_fmt(res[&#x27;stopping_distance&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    speed = int(inp.get(&quot;speed_mph&quot;))
+    return [f&quot;The speed in feet per second is {_fmt(speed)} times twenty-two over fifteen, which is {_fmt(res[&#x27;speed_fps&#x27;])}.&quot;,
+            f&quot;The reaction distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(inp.get(&#x27;reaction_time&#x27;))}, which is {_fmt(res[&#x27;reaction_distance&#x27;])}.&quot;,
+            f&quot;The braking distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(res[&#x27;speed_fps&#x27;])} over twice {_fmt(inp.get(&#x27;friction&#x27;))} times thirty-two point two, which is {_fmt(res[&#x27;braking_distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Add them back: the reaction distance plus the braking distance is &quot;
+            f&quot;{_fmt(res[&#x27;reaction_distance&#x27;] + res[&#x27;braking_distance&#x27;])}, the stopping distance.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;reaction_distance&quot;] + res[&quot;braking_distance&quot;]) == res[&quot;stopping_distance&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;speed {_fmt(res[&#x27;speed_fps&#x27;])} feet per second&quot;,
+            f&quot;reaction distance {_fmt(res[&#x27;reaction_distance&#x27;])} feet&quot;,
+            f&quot;braking distance {_fmt(res[&#x27;braking_distance&#x27;])} feet&quot;,
+            f&quot;stopping distance {_fmt(res[&#x27;stopping_distance&#x27;])} feet&quot;,
+            f&quot;stopping time {_fmt(res[&#x27;stopping_time&#x27;])} seconds&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        speed = rng.randrange(0, 121)
+        mu = rng.randrange(30, 91) / 100.0
+        t = rng.randrange(10, 21) / 10.0
+        vr = _r5(speed * 22 / 15)
+        stopping = _r5(_r5(vr * t) + _r5(vr * vr / (2 * mu * 32.2)))
+        if stopping &gt; 300:
+            over += 1
+    return f&quot;100 seeded braking distances: {over} with a stopping distance over three hundred feet and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;speed_mph&#x27;: 40, &#x27;friction&#x27;: 0.6, &#x27;reaction_time&#x27;: 2.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;reaction distance, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;reaction_distance&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 40 miles per hour with friction 0.60000 and a reaction time of 2 seconds gives speed 58.66667 feet per second, reaction distance 117.33334 feet, braking distance 89.07293 feet, stopping distance 206.40627 feet, stopping time 5.03658 seconds.
+Equation: The stopping distance is the reaction distance plus the braking distance, which is 117.33334 plus 89.07293, which is 206.40627.
+Focus: The focus here is the reaction distance, again: 117.33334.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. 60 miles per hour with friction 0.40000 and a reaction time of 1.50000 seconds gives speed 88 feet per second, reaction distance 132 feet, braking distance 300.62112 feet, stopping distance 432.62112 feet, stopping time 8.33230 seconds.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre># braking-distance-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    speed = inp.get(&quot;speed_mph&quot;)
+    mu = inp.get(&quot;friction&quot;)
+    t = inp.get(&quot;reaction_time&quot;)
+    if not _is_whole(speed) or speed &lt; 0 or speed &gt; 200:
+        return {&quot;error&quot;: &quot;The speed must be a whole number from zero to two hundred.&quot;}
+    if not _is_num(mu) or mu &lt; 0.05 or mu &gt; 2:
+        return {&quot;error&quot;: &quot;The friction must be a number from five hundredths to two.&quot;}
+    if not _is_num(t) or t &lt; 0 or t &gt; 5:
+        return {&quot;error&quot;: &quot;The reaction time must be a number from zero to five.&quot;}
+    speed = int(speed)
+    vr = _r5(speed * 22 / 15)
+    reaction = _r5(vr * t)
+    braking = _r5(vr * vr / (2 * mu * 32.2))
+    stopping = _r5(reaction + braking)
+    stopping_time = _r5(t + vr / (mu * 32.2))
+    return {&quot;speed_mph&quot;: speed, &quot;friction&quot;: _r5(mu), &quot;reaction_time&quot;: _r5(t),
+            &quot;speed_fps&quot;: vr, &quot;reaction_distance&quot;: reaction,
+            &quot;braking_distance&quot;: braking, &quot;stopping_distance&quot;: stopping,
+            &quot;stopping_time&quot;: stopping_time}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;speed_mph&#x27;))} miles per hour with friction &quot;
+            f&quot;{_fmt(inp.get(&#x27;friction&#x27;))} and a reaction time of &quot;
+            f&quot;{_fmt(inp.get(&#x27;reaction_time&#x27;))} seconds&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The stopping distance is the reaction distance plus the braking &quot;
+            f&quot;distance, which is {_fmt(res[&#x27;reaction_distance&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;braking_distance&#x27;])}, which is &quot;
+            f&quot;{_fmt(res[&#x27;stopping_distance&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    speed = int(inp.get(&quot;speed_mph&quot;))
+    return [f&quot;The speed in feet per second is {_fmt(speed)} times twenty-two over fifteen, which is {_fmt(res[&#x27;speed_fps&#x27;])}.&quot;,
+            f&quot;The reaction distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(inp.get(&#x27;reaction_time&#x27;))}, which is {_fmt(res[&#x27;reaction_distance&#x27;])}.&quot;,
+            f&quot;The braking distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(res[&#x27;speed_fps&#x27;])} over twice {_fmt(inp.get(&#x27;friction&#x27;))} times thirty-two point two, which is {_fmt(res[&#x27;braking_distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Add them back: the reaction distance plus the braking distance is &quot;
+            f&quot;{_fmt(res[&#x27;reaction_distance&#x27;] + res[&#x27;braking_distance&#x27;])}, the stopping distance.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;reaction_distance&quot;] + res[&quot;braking_distance&quot;]) == res[&quot;stopping_distance&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;speed {_fmt(res[&#x27;speed_fps&#x27;])} feet per second&quot;,
+            f&quot;reaction distance {_fmt(res[&#x27;reaction_distance&#x27;])} feet&quot;,
+            f&quot;braking distance {_fmt(res[&#x27;braking_distance&#x27;])} feet&quot;,
+            f&quot;stopping distance {_fmt(res[&#x27;stopping_distance&#x27;])} feet&quot;,
+            f&quot;stopping time {_fmt(res[&#x27;stopping_time&#x27;])} seconds&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        speed = rng.randrange(0, 121)
+        mu = rng.randrange(30, 91) / 100.0
+        t = rng.randrange(10, 21) / 10.0
+        vr = _r5(speed * 22 / 15)
+        stopping = _r5(_r5(vr * t) + _r5(vr * vr / (2 * mu * 32.2)))
+        if stopping &gt; 300:
+            over += 1
+    return f&quot;100 seeded braking distances: {over} with a stopping distance over three hundred feet and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;speed_mph&#x27;: 60, &#x27;friction&#x27;: 0.4, &#x27;reaction_time&#x27;: 1.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: 60 miles per hour with friction 0.40000 and a reaction time of 1.50000 seconds gives speed 88 feet per second, reaction distance 132 feet, braking distance 300.62112 feet, stopping distance 432.62112 feet, stopping time 8.33230 seconds.
+Equation: The stopping distance is the reaction distance plus the braking distance, which is 132 plus 300.62112, which is 432.62112.
+Step: The speed in feet per second is 60 times twenty-two over fifteen, which is 88.
+Step: The reaction distance is 88 times 1.50000, which is 132.
+Step: The braking distance is 88 times 88 over twice 0.40000 times thirty-two point two, which is 300.62112.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. 60 miles per hour with friction 0.40000 and a reaction time of 1.50000 seconds gives speed 88 feet per second, reaction distance 132 feet, braking distance 300.62112 feet, stopping distance 432.62112 feet, stopping time 8.33230 seconds.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre># braking-distance-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    speed = inp.get(&quot;speed_mph&quot;)
+    mu = inp.get(&quot;friction&quot;)
+    t = inp.get(&quot;reaction_time&quot;)
+    if not _is_whole(speed) or speed &lt; 0 or speed &gt; 200:
+        return {&quot;error&quot;: &quot;The speed must be a whole number from zero to two hundred.&quot;}
+    if not _is_num(mu) or mu &lt; 0.05 or mu &gt; 2:
+        return {&quot;error&quot;: &quot;The friction must be a number from five hundredths to two.&quot;}
+    if not _is_num(t) or t &lt; 0 or t &gt; 5:
+        return {&quot;error&quot;: &quot;The reaction time must be a number from zero to five.&quot;}
+    speed = int(speed)
+    vr = _r5(speed * 22 / 15)
+    reaction = _r5(vr * t)
+    braking = _r5(vr * vr / (2 * mu * 32.2))
+    stopping = _r5(reaction + braking)
+    stopping_time = _r5(t + vr / (mu * 32.2))
+    return {&quot;speed_mph&quot;: speed, &quot;friction&quot;: _r5(mu), &quot;reaction_time&quot;: _r5(t),
+            &quot;speed_fps&quot;: vr, &quot;reaction_distance&quot;: reaction,
+            &quot;braking_distance&quot;: braking, &quot;stopping_distance&quot;: stopping,
+            &quot;stopping_time&quot;: stopping_time}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;speed_mph&#x27;))} miles per hour with friction &quot;
+            f&quot;{_fmt(inp.get(&#x27;friction&#x27;))} and a reaction time of &quot;
+            f&quot;{_fmt(inp.get(&#x27;reaction_time&#x27;))} seconds&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The stopping distance is the reaction distance plus the braking &quot;
+            f&quot;distance, which is {_fmt(res[&#x27;reaction_distance&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;braking_distance&#x27;])}, which is &quot;
+            f&quot;{_fmt(res[&#x27;stopping_distance&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    speed = int(inp.get(&quot;speed_mph&quot;))
+    return [f&quot;The speed in feet per second is {_fmt(speed)} times twenty-two over fifteen, which is {_fmt(res[&#x27;speed_fps&#x27;])}.&quot;,
+            f&quot;The reaction distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(inp.get(&#x27;reaction_time&#x27;))}, which is {_fmt(res[&#x27;reaction_distance&#x27;])}.&quot;,
+            f&quot;The braking distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(res[&#x27;speed_fps&#x27;])} over twice {_fmt(inp.get(&#x27;friction&#x27;))} times thirty-two point two, which is {_fmt(res[&#x27;braking_distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Add them back: the reaction distance plus the braking distance is &quot;
+            f&quot;{_fmt(res[&#x27;reaction_distance&#x27;] + res[&#x27;braking_distance&#x27;])}, the stopping distance.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;reaction_distance&quot;] + res[&quot;braking_distance&quot;]) == res[&quot;stopping_distance&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;speed {_fmt(res[&#x27;speed_fps&#x27;])} feet per second&quot;,
+            f&quot;reaction distance {_fmt(res[&#x27;reaction_distance&#x27;])} feet&quot;,
+            f&quot;braking distance {_fmt(res[&#x27;braking_distance&#x27;])} feet&quot;,
+            f&quot;stopping distance {_fmt(res[&#x27;stopping_distance&#x27;])} feet&quot;,
+            f&quot;stopping time {_fmt(res[&#x27;stopping_time&#x27;])} seconds&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        speed = rng.randrange(0, 121)
+        mu = rng.randrange(30, 91) / 100.0
+        t = rng.randrange(10, 21) / 10.0
+        vr = _r5(speed * 22 / 15)
+        stopping = _r5(_r5(vr * t) + _r5(vr * vr / (2 * mu * 32.2)))
+        if stopping &gt; 300:
+            over += 1
+    return f&quot;100 seeded braking distances: {over} with a stopping distance over three hundred feet and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;speed_mph&#x27;: 60, &#x27;friction&#x27;: 0.4, &#x27;reaction_time&#x27;: 1.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 60 miles per hour with friction 0.40000 and a reaction time of 1.50000 seconds gives speed 88 feet per second, reaction distance 132 feet, braking distance 300.62112 feet, stopping distance 432.62112 feet, stopping time 8.33230 seconds.
+Equation: The stopping distance is the reaction distance plus the braking distance, which is 132 plus 300.62112, which is 432.62112.
+Second way: Add them back: the reaction distance plus the braking distance is 432.62112, the stopping distance.
+The two ways agree: True.</pre></li><li><h2>A Braking Distance Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A braking distance calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. 70 miles per hour with friction 0.45000 and a reaction time of 1.75000 seconds gives speed 102.66667 feet per second, reaction distance 179.66667 feet, braking distance 363.71446 feet, stopping distance 543.38113 feet, stopping time 8.83535 seconds.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre># braking-distance-calculator record 16: A Braking Distance Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    speed = inp.get(&quot;speed_mph&quot;)
+    mu = inp.get(&quot;friction&quot;)
+    t = inp.get(&quot;reaction_time&quot;)
+    if not _is_whole(speed) or speed &lt; 0 or speed &gt; 200:
+        return {&quot;error&quot;: &quot;The speed must be a whole number from zero to two hundred.&quot;}
+    if not _is_num(mu) or mu &lt; 0.05 or mu &gt; 2:
+        return {&quot;error&quot;: &quot;The friction must be a number from five hundredths to two.&quot;}
+    if not _is_num(t) or t &lt; 0 or t &gt; 5:
+        return {&quot;error&quot;: &quot;The reaction time must be a number from zero to five.&quot;}
+    speed = int(speed)
+    vr = _r5(speed * 22 / 15)
+    reaction = _r5(vr * t)
+    braking = _r5(vr * vr / (2 * mu * 32.2))
+    stopping = _r5(reaction + braking)
+    stopping_time = _r5(t + vr / (mu * 32.2))
+    return {&quot;speed_mph&quot;: speed, &quot;friction&quot;: _r5(mu), &quot;reaction_time&quot;: _r5(t),
+            &quot;speed_fps&quot;: vr, &quot;reaction_distance&quot;: reaction,
+            &quot;braking_distance&quot;: braking, &quot;stopping_distance&quot;: stopping,
+            &quot;stopping_time&quot;: stopping_time}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;speed_mph&#x27;))} miles per hour with friction &quot;
+            f&quot;{_fmt(inp.get(&#x27;friction&#x27;))} and a reaction time of &quot;
+            f&quot;{_fmt(inp.get(&#x27;reaction_time&#x27;))} seconds&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The stopping distance is the reaction distance plus the braking &quot;
+            f&quot;distance, which is {_fmt(res[&#x27;reaction_distance&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;braking_distance&#x27;])}, which is &quot;
+            f&quot;{_fmt(res[&#x27;stopping_distance&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    speed = int(inp.get(&quot;speed_mph&quot;))
+    return [f&quot;The speed in feet per second is {_fmt(speed)} times twenty-two over fifteen, which is {_fmt(res[&#x27;speed_fps&#x27;])}.&quot;,
+            f&quot;The reaction distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(inp.get(&#x27;reaction_time&#x27;))}, which is {_fmt(res[&#x27;reaction_distance&#x27;])}.&quot;,
+            f&quot;The braking distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(res[&#x27;speed_fps&#x27;])} over twice {_fmt(inp.get(&#x27;friction&#x27;))} times thirty-two point two, which is {_fmt(res[&#x27;braking_distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Add them back: the reaction distance plus the braking distance is &quot;
+            f&quot;{_fmt(res[&#x27;reaction_distance&#x27;] + res[&#x27;braking_distance&#x27;])}, the stopping distance.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;reaction_distance&quot;] + res[&quot;braking_distance&quot;]) == res[&quot;stopping_distance&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;speed {_fmt(res[&#x27;speed_fps&#x27;])} feet per second&quot;,
+            f&quot;reaction distance {_fmt(res[&#x27;reaction_distance&#x27;])} feet&quot;,
+            f&quot;braking distance {_fmt(res[&#x27;braking_distance&#x27;])} feet&quot;,
+            f&quot;stopping distance {_fmt(res[&#x27;stopping_distance&#x27;])} feet&quot;,
+            f&quot;stopping time {_fmt(res[&#x27;stopping_time&#x27;])} seconds&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        speed = rng.randrange(0, 121)
+        mu = rng.randrange(30, 91) / 100.0
+        t = rng.randrange(10, 21) / 10.0
+        vr = _r5(speed * 22 / 15)
+        stopping = _r5(_r5(vr * t) + _r5(vr * vr / (2 * mu * 32.2)))
+        if stopping &gt; 300:
+            over += 1
+    return f&quot;100 seeded braking distances: {over} with a stopping distance over three hundred feet and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;speed_mph&#x27;: 70, &#x27;friction&#x27;: 0.45, &#x27;reaction_time&#x27;: 1.75}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 70 miles per hour with friction 0.45000 and a reaction time of 1.75000 seconds gives speed 102.66667 feet per second, reaction distance 179.66667 feet, braking distance 363.71446 feet, stopping distance 543.38113 feet, stopping time 8.83535 seconds.
+Equation: The stopping distance is the reaction distance plus the braking distance, which is 179.66667 plus 363.71446, which is 543.38113.</pre></li><li><h2>The Braking Distance, Once More</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the braking distance, once more of a braking distance calculator: the inputs below give the braking distance, once more step by step. 100 miles per hour with friction 0.30000 and a reaction time of 1 seconds gives speed 146.66667 feet per second, reaction distance 146.66667 feet, braking distance 1113.41160 feet, stopping distance 1260.07827 feet, stopping time 16.18289 seconds. The focus here is the braking distance, once more: 1113.41160.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre># braking-distance-calculator record 17: The Braking Distance, Once More
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    speed = inp.get(&quot;speed_mph&quot;)
+    mu = inp.get(&quot;friction&quot;)
+    t = inp.get(&quot;reaction_time&quot;)
+    if not _is_whole(speed) or speed &lt; 0 or speed &gt; 200:
+        return {&quot;error&quot;: &quot;The speed must be a whole number from zero to two hundred.&quot;}
+    if not _is_num(mu) or mu &lt; 0.05 or mu &gt; 2:
+        return {&quot;error&quot;: &quot;The friction must be a number from five hundredths to two.&quot;}
+    if not _is_num(t) or t &lt; 0 or t &gt; 5:
+        return {&quot;error&quot;: &quot;The reaction time must be a number from zero to five.&quot;}
+    speed = int(speed)
+    vr = _r5(speed * 22 / 15)
+    reaction = _r5(vr * t)
+    braking = _r5(vr * vr / (2 * mu * 32.2))
+    stopping = _r5(reaction + braking)
+    stopping_time = _r5(t + vr / (mu * 32.2))
+    return {&quot;speed_mph&quot;: speed, &quot;friction&quot;: _r5(mu), &quot;reaction_time&quot;: _r5(t),
+            &quot;speed_fps&quot;: vr, &quot;reaction_distance&quot;: reaction,
+            &quot;braking_distance&quot;: braking, &quot;stopping_distance&quot;: stopping,
+            &quot;stopping_time&quot;: stopping_time}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;speed_mph&#x27;))} miles per hour with friction &quot;
+            f&quot;{_fmt(inp.get(&#x27;friction&#x27;))} and a reaction time of &quot;
+            f&quot;{_fmt(inp.get(&#x27;reaction_time&#x27;))} seconds&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The stopping distance is the reaction distance plus the braking &quot;
+            f&quot;distance, which is {_fmt(res[&#x27;reaction_distance&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;braking_distance&#x27;])}, which is &quot;
+            f&quot;{_fmt(res[&#x27;stopping_distance&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    speed = int(inp.get(&quot;speed_mph&quot;))
+    return [f&quot;The speed in feet per second is {_fmt(speed)} times twenty-two over fifteen, which is {_fmt(res[&#x27;speed_fps&#x27;])}.&quot;,
+            f&quot;The reaction distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(inp.get(&#x27;reaction_time&#x27;))}, which is {_fmt(res[&#x27;reaction_distance&#x27;])}.&quot;,
+            f&quot;The braking distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(res[&#x27;speed_fps&#x27;])} over twice {_fmt(inp.get(&#x27;friction&#x27;))} times thirty-two point two, which is {_fmt(res[&#x27;braking_distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Add them back: the reaction distance plus the braking distance is &quot;
+            f&quot;{_fmt(res[&#x27;reaction_distance&#x27;] + res[&#x27;braking_distance&#x27;])}, the stopping distance.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;reaction_distance&quot;] + res[&quot;braking_distance&quot;]) == res[&quot;stopping_distance&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;speed {_fmt(res[&#x27;speed_fps&#x27;])} feet per second&quot;,
+            f&quot;reaction distance {_fmt(res[&#x27;reaction_distance&#x27;])} feet&quot;,
+            f&quot;braking distance {_fmt(res[&#x27;braking_distance&#x27;])} feet&quot;,
+            f&quot;stopping distance {_fmt(res[&#x27;stopping_distance&#x27;])} feet&quot;,
+            f&quot;stopping time {_fmt(res[&#x27;stopping_time&#x27;])} seconds&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        speed = rng.randrange(0, 121)
+        mu = rng.randrange(30, 91) / 100.0
+        t = rng.randrange(10, 21) / 10.0
+        vr = _r5(speed * 22 / 15)
+        stopping = _r5(_r5(vr * t) + _r5(vr * vr / (2 * mu * 32.2)))
+        if stopping &gt; 300:
+            over += 1
+    return f&quot;100 seeded braking distances: {over} with a stopping distance over three hundred feet and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;speed_mph&#x27;: 100, &#x27;friction&#x27;: 0.3, &#x27;reaction_time&#x27;: 1.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;braking distance, once more&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;braking_distance&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 100 miles per hour with friction 0.30000 and a reaction time of 1 seconds gives speed 146.66667 feet per second, reaction distance 146.66667 feet, braking distance 1113.41160 feet, stopping distance 1260.07827 feet, stopping time 16.18289 seconds.
+Equation: The stopping distance is the reaction distance plus the braking distance, which is 146.66667 plus 1113.41160, which is 1260.07827.
+Focus: The focus here is the braking distance, once more: 1113.41160.</pre></li><li><h2>A Longer Braking Distance</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. 150 miles per hour with friction 0.55000 and a reaction time of 3 seconds gives speed 220 feet per second, reaction distance 660 feet, braking distance 1366.45963 feet, stopping distance 2026.45963 feet, stopping time 15.42236 seconds.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre># braking-distance-calculator record 18: A Longer Braking Distance
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    speed = inp.get(&quot;speed_mph&quot;)
+    mu = inp.get(&quot;friction&quot;)
+    t = inp.get(&quot;reaction_time&quot;)
+    if not _is_whole(speed) or speed &lt; 0 or speed &gt; 200:
+        return {&quot;error&quot;: &quot;The speed must be a whole number from zero to two hundred.&quot;}
+    if not _is_num(mu) or mu &lt; 0.05 or mu &gt; 2:
+        return {&quot;error&quot;: &quot;The friction must be a number from five hundredths to two.&quot;}
+    if not _is_num(t) or t &lt; 0 or t &gt; 5:
+        return {&quot;error&quot;: &quot;The reaction time must be a number from zero to five.&quot;}
+    speed = int(speed)
+    vr = _r5(speed * 22 / 15)
+    reaction = _r5(vr * t)
+    braking = _r5(vr * vr / (2 * mu * 32.2))
+    stopping = _r5(reaction + braking)
+    stopping_time = _r5(t + vr / (mu * 32.2))
+    return {&quot;speed_mph&quot;: speed, &quot;friction&quot;: _r5(mu), &quot;reaction_time&quot;: _r5(t),
+            &quot;speed_fps&quot;: vr, &quot;reaction_distance&quot;: reaction,
+            &quot;braking_distance&quot;: braking, &quot;stopping_distance&quot;: stopping,
+            &quot;stopping_time&quot;: stopping_time}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;speed_mph&#x27;))} miles per hour with friction &quot;
+            f&quot;{_fmt(inp.get(&#x27;friction&#x27;))} and a reaction time of &quot;
+            f&quot;{_fmt(inp.get(&#x27;reaction_time&#x27;))} seconds&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The stopping distance is the reaction distance plus the braking &quot;
+            f&quot;distance, which is {_fmt(res[&#x27;reaction_distance&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;braking_distance&#x27;])}, which is &quot;
+            f&quot;{_fmt(res[&#x27;stopping_distance&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    speed = int(inp.get(&quot;speed_mph&quot;))
+    return [f&quot;The speed in feet per second is {_fmt(speed)} times twenty-two over fifteen, which is {_fmt(res[&#x27;speed_fps&#x27;])}.&quot;,
+            f&quot;The reaction distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(inp.get(&#x27;reaction_time&#x27;))}, which is {_fmt(res[&#x27;reaction_distance&#x27;])}.&quot;,
+            f&quot;The braking distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(res[&#x27;speed_fps&#x27;])} over twice {_fmt(inp.get(&#x27;friction&#x27;))} times thirty-two point two, which is {_fmt(res[&#x27;braking_distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Add them back: the reaction distance plus the braking distance is &quot;
+            f&quot;{_fmt(res[&#x27;reaction_distance&#x27;] + res[&#x27;braking_distance&#x27;])}, the stopping distance.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;reaction_distance&quot;] + res[&quot;braking_distance&quot;]) == res[&quot;stopping_distance&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;speed {_fmt(res[&#x27;speed_fps&#x27;])} feet per second&quot;,
+            f&quot;reaction distance {_fmt(res[&#x27;reaction_distance&#x27;])} feet&quot;,
+            f&quot;braking distance {_fmt(res[&#x27;braking_distance&#x27;])} feet&quot;,
+            f&quot;stopping distance {_fmt(res[&#x27;stopping_distance&#x27;])} feet&quot;,
+            f&quot;stopping time {_fmt(res[&#x27;stopping_time&#x27;])} seconds&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        speed = rng.randrange(0, 121)
+        mu = rng.randrange(30, 91) / 100.0
+        t = rng.randrange(10, 21) / 10.0
+        vr = _r5(speed * 22 / 15)
+        stopping = _r5(_r5(vr * t) + _r5(vr * vr / (2 * mu * 32.2)))
+        if stopping &gt; 300:
+            over += 1
+    return f&quot;100 seeded braking distances: {over} with a stopping distance over three hundred feet and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;speed_mph&#x27;: 150, &#x27;friction&#x27;: 0.55, &#x27;reaction_time&#x27;: 3.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 150 miles per hour with friction 0.55000 and a reaction time of 3 seconds gives speed 220 feet per second, reaction distance 660 feet, braking distance 1366.45963 feet, stopping distance 2026.45963 feet, stopping time 15.42236 seconds.
+Equation: The stopping distance is the reaction distance plus the braking distance, which is 660 plus 1366.45963, which is 2026.45963.</pre></li><li><h2>The Braking Distance Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. 120 miles per hour with friction 0.80000 and a reaction time of 3 seconds gives speed 176 feet per second, reaction distance 528 feet, braking distance 601.24224 feet, stopping distance 1129.24224 feet, stopping time 9.83230 seconds. Each input is twice the textbook input.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre># braking-distance-calculator record 19: The Braking Distance Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    speed = inp.get(&quot;speed_mph&quot;)
+    mu = inp.get(&quot;friction&quot;)
+    t = inp.get(&quot;reaction_time&quot;)
+    if not _is_whole(speed) or speed &lt; 0 or speed &gt; 200:
+        return {&quot;error&quot;: &quot;The speed must be a whole number from zero to two hundred.&quot;}
+    if not _is_num(mu) or mu &lt; 0.05 or mu &gt; 2:
+        return {&quot;error&quot;: &quot;The friction must be a number from five hundredths to two.&quot;}
+    if not _is_num(t) or t &lt; 0 or t &gt; 5:
+        return {&quot;error&quot;: &quot;The reaction time must be a number from zero to five.&quot;}
+    speed = int(speed)
+    vr = _r5(speed * 22 / 15)
+    reaction = _r5(vr * t)
+    braking = _r5(vr * vr / (2 * mu * 32.2))
+    stopping = _r5(reaction + braking)
+    stopping_time = _r5(t + vr / (mu * 32.2))
+    return {&quot;speed_mph&quot;: speed, &quot;friction&quot;: _r5(mu), &quot;reaction_time&quot;: _r5(t),
+            &quot;speed_fps&quot;: vr, &quot;reaction_distance&quot;: reaction,
+            &quot;braking_distance&quot;: braking, &quot;stopping_distance&quot;: stopping,
+            &quot;stopping_time&quot;: stopping_time}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;speed_mph&#x27;))} miles per hour with friction &quot;
+            f&quot;{_fmt(inp.get(&#x27;friction&#x27;))} and a reaction time of &quot;
+            f&quot;{_fmt(inp.get(&#x27;reaction_time&#x27;))} seconds&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The stopping distance is the reaction distance plus the braking &quot;
+            f&quot;distance, which is {_fmt(res[&#x27;reaction_distance&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;braking_distance&#x27;])}, which is &quot;
+            f&quot;{_fmt(res[&#x27;stopping_distance&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    speed = int(inp.get(&quot;speed_mph&quot;))
+    return [f&quot;The speed in feet per second is {_fmt(speed)} times twenty-two over fifteen, which is {_fmt(res[&#x27;speed_fps&#x27;])}.&quot;,
+            f&quot;The reaction distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(inp.get(&#x27;reaction_time&#x27;))}, which is {_fmt(res[&#x27;reaction_distance&#x27;])}.&quot;,
+            f&quot;The braking distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(res[&#x27;speed_fps&#x27;])} over twice {_fmt(inp.get(&#x27;friction&#x27;))} times thirty-two point two, which is {_fmt(res[&#x27;braking_distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Add them back: the reaction distance plus the braking distance is &quot;
+            f&quot;{_fmt(res[&#x27;reaction_distance&#x27;] + res[&#x27;braking_distance&#x27;])}, the stopping distance.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;reaction_distance&quot;] + res[&quot;braking_distance&quot;]) == res[&quot;stopping_distance&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;speed {_fmt(res[&#x27;speed_fps&#x27;])} feet per second&quot;,
+            f&quot;reaction distance {_fmt(res[&#x27;reaction_distance&#x27;])} feet&quot;,
+            f&quot;braking distance {_fmt(res[&#x27;braking_distance&#x27;])} feet&quot;,
+            f&quot;stopping distance {_fmt(res[&#x27;stopping_distance&#x27;])} feet&quot;,
+            f&quot;stopping time {_fmt(res[&#x27;stopping_time&#x27;])} seconds&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        speed = rng.randrange(0, 121)
+        mu = rng.randrange(30, 91) / 100.0
+        t = rng.randrange(10, 21) / 10.0
+        vr = _r5(speed * 22 / 15)
+        stopping = _r5(_r5(vr * t) + _r5(vr * vr / (2 * mu * 32.2)))
+        if stopping &gt; 300:
+            over += 1
+    return f&quot;100 seeded braking distances: {over} with a stopping distance over three hundred feet and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;speed_mph&#x27;: 120, &#x27;friction&#x27;: 0.8, &#x27;reaction_time&#x27;: 3.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 120 miles per hour with friction 0.80000 and a reaction time of 3 seconds gives speed 176 feet per second, reaction distance 528 feet, braking distance 601.24224 feet, stopping distance 1129.24224 feet, stopping time 9.83230 seconds.
+Equation: The stopping distance is the reaction distance plus the braking distance, which is 528 plus 601.24224, which is 1129.24224.
+Each input is twice the textbook input.</pre></li><li><h2>The Braking Distance Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. 30 miles per hour with friction 0.20000 and a reaction time of 0.75000 seconds gives speed 44 feet per second, reaction distance 33 feet, braking distance 150.31056 feet, stopping distance 183.31056 feet, stopping time 7.58230 seconds. Each input is half the textbook input.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre># braking-distance-calculator record 20: The Braking Distance Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    speed = inp.get(&quot;speed_mph&quot;)
+    mu = inp.get(&quot;friction&quot;)
+    t = inp.get(&quot;reaction_time&quot;)
+    if not _is_whole(speed) or speed &lt; 0 or speed &gt; 200:
+        return {&quot;error&quot;: &quot;The speed must be a whole number from zero to two hundred.&quot;}
+    if not _is_num(mu) or mu &lt; 0.05 or mu &gt; 2:
+        return {&quot;error&quot;: &quot;The friction must be a number from five hundredths to two.&quot;}
+    if not _is_num(t) or t &lt; 0 or t &gt; 5:
+        return {&quot;error&quot;: &quot;The reaction time must be a number from zero to five.&quot;}
+    speed = int(speed)
+    vr = _r5(speed * 22 / 15)
+    reaction = _r5(vr * t)
+    braking = _r5(vr * vr / (2 * mu * 32.2))
+    stopping = _r5(reaction + braking)
+    stopping_time = _r5(t + vr / (mu * 32.2))
+    return {&quot;speed_mph&quot;: speed, &quot;friction&quot;: _r5(mu), &quot;reaction_time&quot;: _r5(t),
+            &quot;speed_fps&quot;: vr, &quot;reaction_distance&quot;: reaction,
+            &quot;braking_distance&quot;: braking, &quot;stopping_distance&quot;: stopping,
+            &quot;stopping_time&quot;: stopping_time}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;speed_mph&#x27;))} miles per hour with friction &quot;
+            f&quot;{_fmt(inp.get(&#x27;friction&#x27;))} and a reaction time of &quot;
+            f&quot;{_fmt(inp.get(&#x27;reaction_time&#x27;))} seconds&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The stopping distance is the reaction distance plus the braking &quot;
+            f&quot;distance, which is {_fmt(res[&#x27;reaction_distance&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;braking_distance&#x27;])}, which is &quot;
+            f&quot;{_fmt(res[&#x27;stopping_distance&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    speed = int(inp.get(&quot;speed_mph&quot;))
+    return [f&quot;The speed in feet per second is {_fmt(speed)} times twenty-two over fifteen, which is {_fmt(res[&#x27;speed_fps&#x27;])}.&quot;,
+            f&quot;The reaction distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(inp.get(&#x27;reaction_time&#x27;))}, which is {_fmt(res[&#x27;reaction_distance&#x27;])}.&quot;,
+            f&quot;The braking distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(res[&#x27;speed_fps&#x27;])} over twice {_fmt(inp.get(&#x27;friction&#x27;))} times thirty-two point two, which is {_fmt(res[&#x27;braking_distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Add them back: the reaction distance plus the braking distance is &quot;
+            f&quot;{_fmt(res[&#x27;reaction_distance&#x27;] + res[&#x27;braking_distance&#x27;])}, the stopping distance.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;reaction_distance&quot;] + res[&quot;braking_distance&quot;]) == res[&quot;stopping_distance&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;speed {_fmt(res[&#x27;speed_fps&#x27;])} feet per second&quot;,
+            f&quot;reaction distance {_fmt(res[&#x27;reaction_distance&#x27;])} feet&quot;,
+            f&quot;braking distance {_fmt(res[&#x27;braking_distance&#x27;])} feet&quot;,
+            f&quot;stopping distance {_fmt(res[&#x27;stopping_distance&#x27;])} feet&quot;,
+            f&quot;stopping time {_fmt(res[&#x27;stopping_time&#x27;])} seconds&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        speed = rng.randrange(0, 121)
+        mu = rng.randrange(30, 91) / 100.0
+        t = rng.randrange(10, 21) / 10.0
+        vr = _r5(speed * 22 / 15)
+        stopping = _r5(_r5(vr * t) + _r5(vr * vr / (2 * mu * 32.2)))
+        if stopping &gt; 300:
+            over += 1
+    return f&quot;100 seeded braking distances: {over} with a stopping distance over three hundred feet and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;speed_mph&#x27;: 30, &#x27;friction&#x27;: 0.2, &#x27;reaction_time&#x27;: 0.75}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 30 miles per hour with friction 0.20000 and a reaction time of 0.75000 seconds gives speed 44 feet per second, reaction distance 33 feet, braking distance 150.31056 feet, stopping distance 183.31056 feet, stopping time 7.58230 seconds.
+Equation: The stopping distance is the reaction distance plus the braking distance, which is 33 plus 150.31056, which is 183.31056.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Braking Distance Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded braking distance calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded braking distances: 56 with a stopping distance over three hundred feet and 44 at or under it.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre># braking-distance-calculator record 21: A Hundred Braking Distance Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    speed = inp.get(&quot;speed_mph&quot;)
+    mu = inp.get(&quot;friction&quot;)
+    t = inp.get(&quot;reaction_time&quot;)
+    if not _is_whole(speed) or speed &lt; 0 or speed &gt; 200:
+        return {&quot;error&quot;: &quot;The speed must be a whole number from zero to two hundred.&quot;}
+    if not _is_num(mu) or mu &lt; 0.05 or mu &gt; 2:
+        return {&quot;error&quot;: &quot;The friction must be a number from five hundredths to two.&quot;}
+    if not _is_num(t) or t &lt; 0 or t &gt; 5:
+        return {&quot;error&quot;: &quot;The reaction time must be a number from zero to five.&quot;}
+    speed = int(speed)
+    vr = _r5(speed * 22 / 15)
+    reaction = _r5(vr * t)
+    braking = _r5(vr * vr / (2 * mu * 32.2))
+    stopping = _r5(reaction + braking)
+    stopping_time = _r5(t + vr / (mu * 32.2))
+    return {&quot;speed_mph&quot;: speed, &quot;friction&quot;: _r5(mu), &quot;reaction_time&quot;: _r5(t),
+            &quot;speed_fps&quot;: vr, &quot;reaction_distance&quot;: reaction,
+            &quot;braking_distance&quot;: braking, &quot;stopping_distance&quot;: stopping,
+            &quot;stopping_time&quot;: stopping_time}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;speed_mph&#x27;))} miles per hour with friction &quot;
+            f&quot;{_fmt(inp.get(&#x27;friction&#x27;))} and a reaction time of &quot;
+            f&quot;{_fmt(inp.get(&#x27;reaction_time&#x27;))} seconds&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The stopping distance is the reaction distance plus the braking &quot;
+            f&quot;distance, which is {_fmt(res[&#x27;reaction_distance&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;braking_distance&#x27;])}, which is &quot;
+            f&quot;{_fmt(res[&#x27;stopping_distance&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    speed = int(inp.get(&quot;speed_mph&quot;))
+    return [f&quot;The speed in feet per second is {_fmt(speed)} times twenty-two over fifteen, which is {_fmt(res[&#x27;speed_fps&#x27;])}.&quot;,
+            f&quot;The reaction distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(inp.get(&#x27;reaction_time&#x27;))}, which is {_fmt(res[&#x27;reaction_distance&#x27;])}.&quot;,
+            f&quot;The braking distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(res[&#x27;speed_fps&#x27;])} over twice {_fmt(inp.get(&#x27;friction&#x27;))} times thirty-two point two, which is {_fmt(res[&#x27;braking_distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Add them back: the reaction distance plus the braking distance is &quot;
+            f&quot;{_fmt(res[&#x27;reaction_distance&#x27;] + res[&#x27;braking_distance&#x27;])}, the stopping distance.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;reaction_distance&quot;] + res[&quot;braking_distance&quot;]) == res[&quot;stopping_distance&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;speed {_fmt(res[&#x27;speed_fps&#x27;])} feet per second&quot;,
+            f&quot;reaction distance {_fmt(res[&#x27;reaction_distance&#x27;])} feet&quot;,
+            f&quot;braking distance {_fmt(res[&#x27;braking_distance&#x27;])} feet&quot;,
+            f&quot;stopping distance {_fmt(res[&#x27;stopping_distance&#x27;])} feet&quot;,
+            f&quot;stopping time {_fmt(res[&#x27;stopping_time&#x27;])} seconds&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        speed = rng.randrange(0, 121)
+        mu = rng.randrange(30, 91) / 100.0
+        t = rng.randrange(10, 21) / 10.0
+        vr = _r5(speed * 22 / 15)
+        stopping = _r5(_r5(vr * t) + _r5(vr * vr / (2 * mu * 32.2)))
+        if stopping &gt; 300:
+            over += 1
+    return f&quot;100 seeded braking distances: {over} with a stopping distance over three hundred feet and {100 - over} at or under it.&quot;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded braking distances: 56 with a stopping distance over three hundred feet and 44 at or under it.</pre></li><li><h2>A Final Braking Distance Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final braking distance calculator gathers every measure at once, so the whole calculator can be seen in one worked example. 60 miles per hour with friction 0.40000 and a reaction time of 1.50000 seconds gives speed 88 feet per second, reaction distance 132 feet, braking distance 300.62112 feet, stopping distance 432.62112 feet, stopping time 8.33230 seconds. All measures above come from the same inputs.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre># braking-distance-calculator record 22: A Final Braking Distance Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    speed = inp.get(&quot;speed_mph&quot;)
+    mu = inp.get(&quot;friction&quot;)
+    t = inp.get(&quot;reaction_time&quot;)
+    if not _is_whole(speed) or speed &lt; 0 or speed &gt; 200:
+        return {&quot;error&quot;: &quot;The speed must be a whole number from zero to two hundred.&quot;}
+    if not _is_num(mu) or mu &lt; 0.05 or mu &gt; 2:
+        return {&quot;error&quot;: &quot;The friction must be a number from five hundredths to two.&quot;}
+    if not _is_num(t) or t &lt; 0 or t &gt; 5:
+        return {&quot;error&quot;: &quot;The reaction time must be a number from zero to five.&quot;}
+    speed = int(speed)
+    vr = _r5(speed * 22 / 15)
+    reaction = _r5(vr * t)
+    braking = _r5(vr * vr / (2 * mu * 32.2))
+    stopping = _r5(reaction + braking)
+    stopping_time = _r5(t + vr / (mu * 32.2))
+    return {&quot;speed_mph&quot;: speed, &quot;friction&quot;: _r5(mu), &quot;reaction_time&quot;: _r5(t),
+            &quot;speed_fps&quot;: vr, &quot;reaction_distance&quot;: reaction,
+            &quot;braking_distance&quot;: braking, &quot;stopping_distance&quot;: stopping,
+            &quot;stopping_time&quot;: stopping_time}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;speed_mph&#x27;))} miles per hour with friction &quot;
+            f&quot;{_fmt(inp.get(&#x27;friction&#x27;))} and a reaction time of &quot;
+            f&quot;{_fmt(inp.get(&#x27;reaction_time&#x27;))} seconds&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The stopping distance is the reaction distance plus the braking &quot;
+            f&quot;distance, which is {_fmt(res[&#x27;reaction_distance&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;braking_distance&#x27;])}, which is &quot;
+            f&quot;{_fmt(res[&#x27;stopping_distance&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    speed = int(inp.get(&quot;speed_mph&quot;))
+    return [f&quot;The speed in feet per second is {_fmt(speed)} times twenty-two over fifteen, which is {_fmt(res[&#x27;speed_fps&#x27;])}.&quot;,
+            f&quot;The reaction distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(inp.get(&#x27;reaction_time&#x27;))}, which is {_fmt(res[&#x27;reaction_distance&#x27;])}.&quot;,
+            f&quot;The braking distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(res[&#x27;speed_fps&#x27;])} over twice {_fmt(inp.get(&#x27;friction&#x27;))} times thirty-two point two, which is {_fmt(res[&#x27;braking_distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Add them back: the reaction distance plus the braking distance is &quot;
+            f&quot;{_fmt(res[&#x27;reaction_distance&#x27;] + res[&#x27;braking_distance&#x27;])}, the stopping distance.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;reaction_distance&quot;] + res[&quot;braking_distance&quot;]) == res[&quot;stopping_distance&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;speed {_fmt(res[&#x27;speed_fps&#x27;])} feet per second&quot;,
+            f&quot;reaction distance {_fmt(res[&#x27;reaction_distance&#x27;])} feet&quot;,
+            f&quot;braking distance {_fmt(res[&#x27;braking_distance&#x27;])} feet&quot;,
+            f&quot;stopping distance {_fmt(res[&#x27;stopping_distance&#x27;])} feet&quot;,
+            f&quot;stopping time {_fmt(res[&#x27;stopping_time&#x27;])} seconds&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        speed = rng.randrange(0, 121)
+        mu = rng.randrange(30, 91) / 100.0
+        t = rng.randrange(10, 21) / 10.0
+        vr = _r5(speed * 22 / 15)
+        stopping = _r5(_r5(vr * t) + _r5(vr * vr / (2 * mu * 32.2)))
+        if stopping &gt; 300:
+            over += 1
+    return f&quot;100 seeded braking distances: {over} with a stopping distance over three hundred feet and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;speed_mph&#x27;: 60, &#x27;friction&#x27;: 0.4, &#x27;reaction_time&#x27;: 1.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 60 miles per hour with friction 0.40000 and a reaction time of 1.50000 seconds gives speed 88 feet per second, reaction distance 132 feet, braking distance 300.62112 feet, stopping distance 432.62112 feet, stopping time 8.33230 seconds.
+Equation: The stopping distance is the reaction distance plus the braking distance, which is 132 plus 300.62112, which is 432.62112.
+All measures above come from the same inputs.</pre></li><li><h2>The Braking Distance Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. 60 miles per hour with friction 0.40000 and a reaction time of 1.50000 seconds gives speed 88 feet per second, reaction distance 132 feet, braking distance 300.62112 feet, stopping distance 432.62112 feet, stopping time 8.33230 seconds. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre># braking-distance-calculator record 23: The Braking Distance Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    speed = inp.get(&quot;speed_mph&quot;)
+    mu = inp.get(&quot;friction&quot;)
+    t = inp.get(&quot;reaction_time&quot;)
+    if not _is_whole(speed) or speed &lt; 0 or speed &gt; 200:
+        return {&quot;error&quot;: &quot;The speed must be a whole number from zero to two hundred.&quot;}
+    if not _is_num(mu) or mu &lt; 0.05 or mu &gt; 2:
+        return {&quot;error&quot;: &quot;The friction must be a number from five hundredths to two.&quot;}
+    if not _is_num(t) or t &lt; 0 or t &gt; 5:
+        return {&quot;error&quot;: &quot;The reaction time must be a number from zero to five.&quot;}
+    speed = int(speed)
+    vr = _r5(speed * 22 / 15)
+    reaction = _r5(vr * t)
+    braking = _r5(vr * vr / (2 * mu * 32.2))
+    stopping = _r5(reaction + braking)
+    stopping_time = _r5(t + vr / (mu * 32.2))
+    return {&quot;speed_mph&quot;: speed, &quot;friction&quot;: _r5(mu), &quot;reaction_time&quot;: _r5(t),
+            &quot;speed_fps&quot;: vr, &quot;reaction_distance&quot;: reaction,
+            &quot;braking_distance&quot;: braking, &quot;stopping_distance&quot;: stopping,
+            &quot;stopping_time&quot;: stopping_time}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;speed_mph&#x27;))} miles per hour with friction &quot;
+            f&quot;{_fmt(inp.get(&#x27;friction&#x27;))} and a reaction time of &quot;
+            f&quot;{_fmt(inp.get(&#x27;reaction_time&#x27;))} seconds&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The stopping distance is the reaction distance plus the braking &quot;
+            f&quot;distance, which is {_fmt(res[&#x27;reaction_distance&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;braking_distance&#x27;])}, which is &quot;
+            f&quot;{_fmt(res[&#x27;stopping_distance&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    speed = int(inp.get(&quot;speed_mph&quot;))
+    return [f&quot;The speed in feet per second is {_fmt(speed)} times twenty-two over fifteen, which is {_fmt(res[&#x27;speed_fps&#x27;])}.&quot;,
+            f&quot;The reaction distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(inp.get(&#x27;reaction_time&#x27;))}, which is {_fmt(res[&#x27;reaction_distance&#x27;])}.&quot;,
+            f&quot;The braking distance is {_fmt(res[&#x27;speed_fps&#x27;])} times {_fmt(res[&#x27;speed_fps&#x27;])} over twice {_fmt(inp.get(&#x27;friction&#x27;))} times thirty-two point two, which is {_fmt(res[&#x27;braking_distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Add them back: the reaction distance plus the braking distance is &quot;
+            f&quot;{_fmt(res[&#x27;reaction_distance&#x27;] + res[&#x27;braking_distance&#x27;])}, the stopping distance.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5(res[&quot;reaction_distance&quot;] + res[&quot;braking_distance&quot;]) == res[&quot;stopping_distance&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;speed {_fmt(res[&#x27;speed_fps&#x27;])} feet per second&quot;,
+            f&quot;reaction distance {_fmt(res[&#x27;reaction_distance&#x27;])} feet&quot;,
+            f&quot;braking distance {_fmt(res[&#x27;braking_distance&#x27;])} feet&quot;,
+            f&quot;stopping distance {_fmt(res[&#x27;stopping_distance&#x27;])} feet&quot;,
+            f&quot;stopping time {_fmt(res[&#x27;stopping_time&#x27;])} seconds&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        speed = rng.randrange(0, 121)
+        mu = rng.randrange(30, 91) / 100.0
+        t = rng.randrange(10, 21) / 10.0
+        vr = _r5(speed * 22 / 15)
+        stopping = _r5(_r5(vr * t) + _r5(vr * vr / (2 * mu * 32.2)))
+        if stopping &gt; 300:
+            over += 1
+    return f&quot;100 seeded braking distances: {over} with a stopping distance over three hundred feet and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;speed_mph&#x27;: 60, &#x27;friction&#x27;: 0.4, &#x27;reaction_time&#x27;: 1.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 60 miles per hour with friction 0.40000 and a reaction time of 1.50000 seconds gives speed 88 feet per second, reaction distance 132 feet, braking distance 300.62112 feet, stopping distance 432.62112 feet, stopping time 8.33230 seconds.
+Equation: The stopping distance is the reaction distance plus the braking distance, which is 132 plus 300.62112, which is 432.62112.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Braking Distance Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole braking distance calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A Braking Distance Calculator Is; The Reaction Distance; The Braking Distance; The Stopping Distance; A Speed Of Nothing; A Rejected Input; The Fastest Braking; A Large Braking Distance Calculator; A Small Braking Distance Calculator; A Whole-Number Braking Distance Calculator; A Second Braking Distance; The Stopping Time; The Reaction Distance, Again; Checking by Hand; Two Ways to the Same Answer; A Braking Distance Calculator in the Workshop; The Braking Distance, Once More; A Longer Braking Distance; The Braking Distance Doubled; The Braking Distance Halved; A Hundred Braking Distance Calculators; A Final Braking Distance Calculator; The Braking Distance Calculator&#x27;s Limit.</p><p><b>Math proof:</b> A moving vehicle needs room to stop, and that room comes in two parts. The reaction distance is the speed in feet per second times the reaction time, since the vehicle keeps moving while the driver reacts. The braking distance is the speed squared over twice the friction times gravity, since friction must spend the motion energy. The stopping distance is the reaction distance plus the braking distance, and the stopping time is the reaction time plus the speed over the friction times gravity. Adding the two distances returns the stopping distance, which is how the answers are checked.</p><p><b>Science proof:</b> Stopping is a trade between motion and friction: the faster the motion, the more room friction needs to spend it, and the square in the formula means doubling the speed quadruples the braking distance. Reaction time adds a straight stretch on top, so attention and grip both decide where a vehicle comes to rest.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A Braking Distance Calculator Is; last: The Braking Distance Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A Braking Distance Calculator Is; last: The Braking Distance Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

@@ -1,0 +1,3118 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The CAD Dimension Calculator Database (Signature) (Accessible)</title></head><body>
+<h1>The CAD Dimension Calculator Database (Signature)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. A computer aided design dimension calculator takes the nominal size and the plus and minus tolerances of a dimension and returns the maximum, the minimum, the tolerance range, and the mean. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-1/data/cad-dimension-calculator-signature/index.jsonl.gz</p>
+<ol>
+<li><h2>What A CAD Dimension Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One cad dimension calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. nominal 50 with a plus tolerance of 0.10000 and a minus tolerance of 0.05000 gives maximum 50.10000, minimum 49.95000, tolerance range 0.15000, mean 50.02500.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre># cad-dimension-calculator-signature record 1: What A CAD Dimension Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    nominal = inp.get(&quot;nominal&quot;)
+    tp = inp.get(&quot;tolerance_plus&quot;)
+    tm = inp.get(&quot;tolerance_minus&quot;)
+    if not _is_num(nominal) or nominal &lt; 0 or nominal &gt; 10000:
+        return {&quot;error&quot;: &quot;The nominal must be a number from zero to ten thousand.&quot;}
+    if not _is_num(tp) or tp &lt; 0 or tp &gt; 100:
+        return {&quot;error&quot;: &quot;The plus tolerance must be a number from zero to one hundred.&quot;}
+    if not _is_num(tm) or tm &lt; 0 or tm &gt; 100:
+        return {&quot;error&quot;: &quot;The minus tolerance must be a number from zero to one hundred.&quot;}
+    max_v = _r5(nominal + tp)
+    min_v = _r5(nominal - tm)
+    range_v = _r5(tp + tm)
+    mean_v = _r5((max_v + min_v) / 2)
+    return {&quot;nominal&quot;: _r5(nominal), &quot;tolerance_plus&quot;: _r5(tp), &quot;tolerance_minus&quot;: _r5(tm),
+            &quot;maximum&quot;: max_v, &quot;minimum&quot;: min_v, &quot;tolerance_range&quot;: range_v, &quot;mean&quot;: mean_v}
+
+def _inputs_phrase(inp):
+    return (f&quot;nominal {_fmt(inp.get(&#x27;nominal&#x27;))} with a plus tolerance of {_fmt(inp.get(&#x27;tolerance_plus&#x27;))} &quot;
+            f&quot;and a minus tolerance of {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The maximum is the nominal plus the plus tolerance, which is {_fmt(res[&#x27;nominal&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;tolerance_plus&#x27;])}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The maximum is {_fmt(inp.get(&#x27;nominal&#x27;))} plus {_fmt(inp.get(&#x27;tolerance_plus&#x27;))}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;,
+            f&quot;The minimum is {_fmt(inp.get(&#x27;nominal&#x27;))} minus {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}, which is {_fmt(res[&#x27;minimum&#x27;])}.&quot;,
+            f&quot;The mean is {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two, which is {_fmt(res[&#x27;mean&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it from the ends: {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two &quot;
+            f&quot;is {_fmt(res[&#x27;mean&#x27;])}, the mean.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5((res[&quot;maximum&quot;] + res[&quot;minimum&quot;]) / 2) == res[&quot;mean&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;maximum {_fmt(res[&#x27;maximum&#x27;])}&quot;,
+            f&quot;minimum {_fmt(res[&#x27;minimum&#x27;])}&quot;,
+            f&quot;tolerance range {_fmt(res[&#x27;tolerance_range&#x27;])}&quot;,
+            f&quot;mean {_fmt(res[&#x27;mean&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        nominal = rng.randrange(10, 101)
+        tp = rng.randrange(0, 11) / 10.0
+        tm = rng.randrange(0, 11) / 10.0
+        if _r5(tp + tm) &gt; 1:
+            over += 1
+    return f&quot;100 seeded dimensions: {over} with a tolerance range over one and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nominal&#x27;: 50, &#x27;tolerance_plus&#x27;: 0.1, &#x27;tolerance_minus&#x27;: 0.05}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: nominal 50 with a plus tolerance of 0.10000 and a minus tolerance of 0.05000 gives maximum 50.10000, minimum 49.95000, tolerance range 0.15000, mean 50.02500.
+Equation: The maximum is the nominal plus the plus tolerance, which is 50 plus 0.10000, which is 50.10000.</pre></li><li><h2>The Maximum</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the maximum of a cad dimension calculator: the inputs below give the maximum step by step. nominal 100 with a plus tolerance of 0.20000 and a minus tolerance of 0.10000 gives maximum 100.20000, minimum 99.90000, tolerance range 0.30000, mean 100.05000. The focus here is the maximum: 100.20000.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre># cad-dimension-calculator-signature record 2: The Maximum
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    nominal = inp.get(&quot;nominal&quot;)
+    tp = inp.get(&quot;tolerance_plus&quot;)
+    tm = inp.get(&quot;tolerance_minus&quot;)
+    if not _is_num(nominal) or nominal &lt; 0 or nominal &gt; 10000:
+        return {&quot;error&quot;: &quot;The nominal must be a number from zero to ten thousand.&quot;}
+    if not _is_num(tp) or tp &lt; 0 or tp &gt; 100:
+        return {&quot;error&quot;: &quot;The plus tolerance must be a number from zero to one hundred.&quot;}
+    if not _is_num(tm) or tm &lt; 0 or tm &gt; 100:
+        return {&quot;error&quot;: &quot;The minus tolerance must be a number from zero to one hundred.&quot;}
+    max_v = _r5(nominal + tp)
+    min_v = _r5(nominal - tm)
+    range_v = _r5(tp + tm)
+    mean_v = _r5((max_v + min_v) / 2)
+    return {&quot;nominal&quot;: _r5(nominal), &quot;tolerance_plus&quot;: _r5(tp), &quot;tolerance_minus&quot;: _r5(tm),
+            &quot;maximum&quot;: max_v, &quot;minimum&quot;: min_v, &quot;tolerance_range&quot;: range_v, &quot;mean&quot;: mean_v}
+
+def _inputs_phrase(inp):
+    return (f&quot;nominal {_fmt(inp.get(&#x27;nominal&#x27;))} with a plus tolerance of {_fmt(inp.get(&#x27;tolerance_plus&#x27;))} &quot;
+            f&quot;and a minus tolerance of {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The maximum is the nominal plus the plus tolerance, which is {_fmt(res[&#x27;nominal&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;tolerance_plus&#x27;])}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The maximum is {_fmt(inp.get(&#x27;nominal&#x27;))} plus {_fmt(inp.get(&#x27;tolerance_plus&#x27;))}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;,
+            f&quot;The minimum is {_fmt(inp.get(&#x27;nominal&#x27;))} minus {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}, which is {_fmt(res[&#x27;minimum&#x27;])}.&quot;,
+            f&quot;The mean is {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two, which is {_fmt(res[&#x27;mean&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it from the ends: {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two &quot;
+            f&quot;is {_fmt(res[&#x27;mean&#x27;])}, the mean.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5((res[&quot;maximum&quot;] + res[&quot;minimum&quot;]) / 2) == res[&quot;mean&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;maximum {_fmt(res[&#x27;maximum&#x27;])}&quot;,
+            f&quot;minimum {_fmt(res[&#x27;minimum&#x27;])}&quot;,
+            f&quot;tolerance range {_fmt(res[&#x27;tolerance_range&#x27;])}&quot;,
+            f&quot;mean {_fmt(res[&#x27;mean&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        nominal = rng.randrange(10, 101)
+        tp = rng.randrange(0, 11) / 10.0
+        tm = rng.randrange(0, 11) / 10.0
+        if _r5(tp + tm) &gt; 1:
+            over += 1
+    return f&quot;100 seeded dimensions: {over} with a tolerance range over one and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nominal&#x27;: 100, &#x27;tolerance_plus&#x27;: 0.2, &#x27;tolerance_minus&#x27;: 0.1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;maximum&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;maximum&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: nominal 100 with a plus tolerance of 0.20000 and a minus tolerance of 0.10000 gives maximum 100.20000, minimum 99.90000, tolerance range 0.30000, mean 100.05000.
+Equation: The maximum is the nominal plus the plus tolerance, which is 100 plus 0.20000, which is 100.20000.
+Focus: The focus here is the maximum: 100.20000.</pre></li><li><h2>The Minimum</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the minimum of a cad dimension calculator: the inputs below give the minimum step by step. nominal 25 with a plus tolerance of 0.05000 and a minus tolerance of 0.02000 gives maximum 25.05000, minimum 24.98000, tolerance range 0.07000, mean 25.01500. The focus here is the minimum: 24.98000.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre># cad-dimension-calculator-signature record 3: The Minimum
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    nominal = inp.get(&quot;nominal&quot;)
+    tp = inp.get(&quot;tolerance_plus&quot;)
+    tm = inp.get(&quot;tolerance_minus&quot;)
+    if not _is_num(nominal) or nominal &lt; 0 or nominal &gt; 10000:
+        return {&quot;error&quot;: &quot;The nominal must be a number from zero to ten thousand.&quot;}
+    if not _is_num(tp) or tp &lt; 0 or tp &gt; 100:
+        return {&quot;error&quot;: &quot;The plus tolerance must be a number from zero to one hundred.&quot;}
+    if not _is_num(tm) or tm &lt; 0 or tm &gt; 100:
+        return {&quot;error&quot;: &quot;The minus tolerance must be a number from zero to one hundred.&quot;}
+    max_v = _r5(nominal + tp)
+    min_v = _r5(nominal - tm)
+    range_v = _r5(tp + tm)
+    mean_v = _r5((max_v + min_v) / 2)
+    return {&quot;nominal&quot;: _r5(nominal), &quot;tolerance_plus&quot;: _r5(tp), &quot;tolerance_minus&quot;: _r5(tm),
+            &quot;maximum&quot;: max_v, &quot;minimum&quot;: min_v, &quot;tolerance_range&quot;: range_v, &quot;mean&quot;: mean_v}
+
+def _inputs_phrase(inp):
+    return (f&quot;nominal {_fmt(inp.get(&#x27;nominal&#x27;))} with a plus tolerance of {_fmt(inp.get(&#x27;tolerance_plus&#x27;))} &quot;
+            f&quot;and a minus tolerance of {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The maximum is the nominal plus the plus tolerance, which is {_fmt(res[&#x27;nominal&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;tolerance_plus&#x27;])}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The maximum is {_fmt(inp.get(&#x27;nominal&#x27;))} plus {_fmt(inp.get(&#x27;tolerance_plus&#x27;))}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;,
+            f&quot;The minimum is {_fmt(inp.get(&#x27;nominal&#x27;))} minus {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}, which is {_fmt(res[&#x27;minimum&#x27;])}.&quot;,
+            f&quot;The mean is {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two, which is {_fmt(res[&#x27;mean&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it from the ends: {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two &quot;
+            f&quot;is {_fmt(res[&#x27;mean&#x27;])}, the mean.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5((res[&quot;maximum&quot;] + res[&quot;minimum&quot;]) / 2) == res[&quot;mean&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;maximum {_fmt(res[&#x27;maximum&#x27;])}&quot;,
+            f&quot;minimum {_fmt(res[&#x27;minimum&#x27;])}&quot;,
+            f&quot;tolerance range {_fmt(res[&#x27;tolerance_range&#x27;])}&quot;,
+            f&quot;mean {_fmt(res[&#x27;mean&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        nominal = rng.randrange(10, 101)
+        tp = rng.randrange(0, 11) / 10.0
+        tm = rng.randrange(0, 11) / 10.0
+        if _r5(tp + tm) &gt; 1:
+            over += 1
+    return f&quot;100 seeded dimensions: {over} with a tolerance range over one and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nominal&#x27;: 25, &#x27;tolerance_plus&#x27;: 0.05, &#x27;tolerance_minus&#x27;: 0.02}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;minimum&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;minimum&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: nominal 25 with a plus tolerance of 0.05000 and a minus tolerance of 0.02000 gives maximum 25.05000, minimum 24.98000, tolerance range 0.07000, mean 25.01500.
+Equation: The maximum is the nominal plus the plus tolerance, which is 25 plus 0.05000, which is 25.05000.
+Focus: The focus here is the minimum: 24.98000.</pre></li><li><h2>The Tolerance Range</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the tolerance range of a cad dimension calculator: the inputs below give the tolerance range step by step. nominal 200 with a plus tolerance of 0.50000 and a minus tolerance of 0.25000 gives maximum 200.50000, minimum 199.75000, tolerance range 0.75000, mean 200.12500. The focus here is the tolerance range: 0.75000.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre># cad-dimension-calculator-signature record 4: The Tolerance Range
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    nominal = inp.get(&quot;nominal&quot;)
+    tp = inp.get(&quot;tolerance_plus&quot;)
+    tm = inp.get(&quot;tolerance_minus&quot;)
+    if not _is_num(nominal) or nominal &lt; 0 or nominal &gt; 10000:
+        return {&quot;error&quot;: &quot;The nominal must be a number from zero to ten thousand.&quot;}
+    if not _is_num(tp) or tp &lt; 0 or tp &gt; 100:
+        return {&quot;error&quot;: &quot;The plus tolerance must be a number from zero to one hundred.&quot;}
+    if not _is_num(tm) or tm &lt; 0 or tm &gt; 100:
+        return {&quot;error&quot;: &quot;The minus tolerance must be a number from zero to one hundred.&quot;}
+    max_v = _r5(nominal + tp)
+    min_v = _r5(nominal - tm)
+    range_v = _r5(tp + tm)
+    mean_v = _r5((max_v + min_v) / 2)
+    return {&quot;nominal&quot;: _r5(nominal), &quot;tolerance_plus&quot;: _r5(tp), &quot;tolerance_minus&quot;: _r5(tm),
+            &quot;maximum&quot;: max_v, &quot;minimum&quot;: min_v, &quot;tolerance_range&quot;: range_v, &quot;mean&quot;: mean_v}
+
+def _inputs_phrase(inp):
+    return (f&quot;nominal {_fmt(inp.get(&#x27;nominal&#x27;))} with a plus tolerance of {_fmt(inp.get(&#x27;tolerance_plus&#x27;))} &quot;
+            f&quot;and a minus tolerance of {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The maximum is the nominal plus the plus tolerance, which is {_fmt(res[&#x27;nominal&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;tolerance_plus&#x27;])}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The maximum is {_fmt(inp.get(&#x27;nominal&#x27;))} plus {_fmt(inp.get(&#x27;tolerance_plus&#x27;))}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;,
+            f&quot;The minimum is {_fmt(inp.get(&#x27;nominal&#x27;))} minus {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}, which is {_fmt(res[&#x27;minimum&#x27;])}.&quot;,
+            f&quot;The mean is {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two, which is {_fmt(res[&#x27;mean&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it from the ends: {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two &quot;
+            f&quot;is {_fmt(res[&#x27;mean&#x27;])}, the mean.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5((res[&quot;maximum&quot;] + res[&quot;minimum&quot;]) / 2) == res[&quot;mean&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;maximum {_fmt(res[&#x27;maximum&#x27;])}&quot;,
+            f&quot;minimum {_fmt(res[&#x27;minimum&#x27;])}&quot;,
+            f&quot;tolerance range {_fmt(res[&#x27;tolerance_range&#x27;])}&quot;,
+            f&quot;mean {_fmt(res[&#x27;mean&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        nominal = rng.randrange(10, 101)
+        tp = rng.randrange(0, 11) / 10.0
+        tm = rng.randrange(0, 11) / 10.0
+        if _r5(tp + tm) &gt; 1:
+            over += 1
+    return f&quot;100 seeded dimensions: {over} with a tolerance range over one and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nominal&#x27;: 200, &#x27;tolerance_plus&#x27;: 0.5, &#x27;tolerance_minus&#x27;: 0.25}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;tolerance range&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;tolerance_range&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: nominal 200 with a plus tolerance of 0.50000 and a minus tolerance of 0.25000 gives maximum 200.50000, minimum 199.75000, tolerance range 0.75000, mean 200.12500.
+Equation: The maximum is the nominal plus the plus tolerance, which is 200 plus 0.50000, which is 200.50000.
+Focus: The focus here is the tolerance range: 0.75000.</pre></li><li><h2>A Dimension Of Nothing</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. nominal 0 with a plus tolerance of 0 and a minus tolerance of 0 gives maximum 0, minimum 0, tolerance range 0, mean 0.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre># cad-dimension-calculator-signature record 5: A Dimension Of Nothing
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    nominal = inp.get(&quot;nominal&quot;)
+    tp = inp.get(&quot;tolerance_plus&quot;)
+    tm = inp.get(&quot;tolerance_minus&quot;)
+    if not _is_num(nominal) or nominal &lt; 0 or nominal &gt; 10000:
+        return {&quot;error&quot;: &quot;The nominal must be a number from zero to ten thousand.&quot;}
+    if not _is_num(tp) or tp &lt; 0 or tp &gt; 100:
+        return {&quot;error&quot;: &quot;The plus tolerance must be a number from zero to one hundred.&quot;}
+    if not _is_num(tm) or tm &lt; 0 or tm &gt; 100:
+        return {&quot;error&quot;: &quot;The minus tolerance must be a number from zero to one hundred.&quot;}
+    max_v = _r5(nominal + tp)
+    min_v = _r5(nominal - tm)
+    range_v = _r5(tp + tm)
+    mean_v = _r5((max_v + min_v) / 2)
+    return {&quot;nominal&quot;: _r5(nominal), &quot;tolerance_plus&quot;: _r5(tp), &quot;tolerance_minus&quot;: _r5(tm),
+            &quot;maximum&quot;: max_v, &quot;minimum&quot;: min_v, &quot;tolerance_range&quot;: range_v, &quot;mean&quot;: mean_v}
+
+def _inputs_phrase(inp):
+    return (f&quot;nominal {_fmt(inp.get(&#x27;nominal&#x27;))} with a plus tolerance of {_fmt(inp.get(&#x27;tolerance_plus&#x27;))} &quot;
+            f&quot;and a minus tolerance of {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The maximum is the nominal plus the plus tolerance, which is {_fmt(res[&#x27;nominal&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;tolerance_plus&#x27;])}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The maximum is {_fmt(inp.get(&#x27;nominal&#x27;))} plus {_fmt(inp.get(&#x27;tolerance_plus&#x27;))}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;,
+            f&quot;The minimum is {_fmt(inp.get(&#x27;nominal&#x27;))} minus {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}, which is {_fmt(res[&#x27;minimum&#x27;])}.&quot;,
+            f&quot;The mean is {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two, which is {_fmt(res[&#x27;mean&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it from the ends: {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two &quot;
+            f&quot;is {_fmt(res[&#x27;mean&#x27;])}, the mean.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5((res[&quot;maximum&quot;] + res[&quot;minimum&quot;]) / 2) == res[&quot;mean&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;maximum {_fmt(res[&#x27;maximum&#x27;])}&quot;,
+            f&quot;minimum {_fmt(res[&#x27;minimum&#x27;])}&quot;,
+            f&quot;tolerance range {_fmt(res[&#x27;tolerance_range&#x27;])}&quot;,
+            f&quot;mean {_fmt(res[&#x27;mean&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        nominal = rng.randrange(10, 101)
+        tp = rng.randrange(0, 11) / 10.0
+        tm = rng.randrange(0, 11) / 10.0
+        if _r5(tp + tm) &gt; 1:
+            over += 1
+    return f&quot;100 seeded dimensions: {over} with a tolerance range over one and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nominal&#x27;: 0, &#x27;tolerance_plus&#x27;: 0, &#x27;tolerance_minus&#x27;: 0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: nominal 0 with a plus tolerance of 0 and a minus tolerance of 0 gives maximum 0, minimum 0, tolerance range 0, mean 0.
+Equation: The maximum is the nominal plus the plus tolerance, which is 0 plus 0, which is 0.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. nominal 50 with a plus tolerance of -0.10000 and a minus tolerance of 0.05000 is rejected: The plus tolerance must be a number from zero to one hundred.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre># cad-dimension-calculator-signature record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    nominal = inp.get(&quot;nominal&quot;)
+    tp = inp.get(&quot;tolerance_plus&quot;)
+    tm = inp.get(&quot;tolerance_minus&quot;)
+    if not _is_num(nominal) or nominal &lt; 0 or nominal &gt; 10000:
+        return {&quot;error&quot;: &quot;The nominal must be a number from zero to ten thousand.&quot;}
+    if not _is_num(tp) or tp &lt; 0 or tp &gt; 100:
+        return {&quot;error&quot;: &quot;The plus tolerance must be a number from zero to one hundred.&quot;}
+    if not _is_num(tm) or tm &lt; 0 or tm &gt; 100:
+        return {&quot;error&quot;: &quot;The minus tolerance must be a number from zero to one hundred.&quot;}
+    max_v = _r5(nominal + tp)
+    min_v = _r5(nominal - tm)
+    range_v = _r5(tp + tm)
+    mean_v = _r5((max_v + min_v) / 2)
+    return {&quot;nominal&quot;: _r5(nominal), &quot;tolerance_plus&quot;: _r5(tp), &quot;tolerance_minus&quot;: _r5(tm),
+            &quot;maximum&quot;: max_v, &quot;minimum&quot;: min_v, &quot;tolerance_range&quot;: range_v, &quot;mean&quot;: mean_v}
+
+def _inputs_phrase(inp):
+    return (f&quot;nominal {_fmt(inp.get(&#x27;nominal&#x27;))} with a plus tolerance of {_fmt(inp.get(&#x27;tolerance_plus&#x27;))} &quot;
+            f&quot;and a minus tolerance of {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The maximum is the nominal plus the plus tolerance, which is {_fmt(res[&#x27;nominal&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;tolerance_plus&#x27;])}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The maximum is {_fmt(inp.get(&#x27;nominal&#x27;))} plus {_fmt(inp.get(&#x27;tolerance_plus&#x27;))}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;,
+            f&quot;The minimum is {_fmt(inp.get(&#x27;nominal&#x27;))} minus {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}, which is {_fmt(res[&#x27;minimum&#x27;])}.&quot;,
+            f&quot;The mean is {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two, which is {_fmt(res[&#x27;mean&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it from the ends: {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two &quot;
+            f&quot;is {_fmt(res[&#x27;mean&#x27;])}, the mean.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5((res[&quot;maximum&quot;] + res[&quot;minimum&quot;]) / 2) == res[&quot;mean&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;maximum {_fmt(res[&#x27;maximum&#x27;])}&quot;,
+            f&quot;minimum {_fmt(res[&#x27;minimum&#x27;])}&quot;,
+            f&quot;tolerance range {_fmt(res[&#x27;tolerance_range&#x27;])}&quot;,
+            f&quot;mean {_fmt(res[&#x27;mean&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        nominal = rng.randrange(10, 101)
+        tp = rng.randrange(0, 11) / 10.0
+        tm = rng.randrange(0, 11) / 10.0
+        if _r5(tp + tm) &gt; 1:
+            over += 1
+    return f&quot;100 seeded dimensions: {over} with a tolerance range over one and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nominal&#x27;: 50, &#x27;tolerance_plus&#x27;: -0.1, &#x27;tolerance_minus&#x27;: 0.05}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: nominal 50 with a plus tolerance of -0.10000 and a minus tolerance of 0.05000 is rejected: The plus tolerance must be a number from zero to one hundred.</pre></li><li><h2>The Largest Dimension</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. nominal 10000 with a plus tolerance of 100 and a minus tolerance of 100 gives maximum 10100, minimum 9900, tolerance range 200, mean 10000.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre># cad-dimension-calculator-signature record 7: The Largest Dimension
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    nominal = inp.get(&quot;nominal&quot;)
+    tp = inp.get(&quot;tolerance_plus&quot;)
+    tm = inp.get(&quot;tolerance_minus&quot;)
+    if not _is_num(nominal) or nominal &lt; 0 or nominal &gt; 10000:
+        return {&quot;error&quot;: &quot;The nominal must be a number from zero to ten thousand.&quot;}
+    if not _is_num(tp) or tp &lt; 0 or tp &gt; 100:
+        return {&quot;error&quot;: &quot;The plus tolerance must be a number from zero to one hundred.&quot;}
+    if not _is_num(tm) or tm &lt; 0 or tm &gt; 100:
+        return {&quot;error&quot;: &quot;The minus tolerance must be a number from zero to one hundred.&quot;}
+    max_v = _r5(nominal + tp)
+    min_v = _r5(nominal - tm)
+    range_v = _r5(tp + tm)
+    mean_v = _r5((max_v + min_v) / 2)
+    return {&quot;nominal&quot;: _r5(nominal), &quot;tolerance_plus&quot;: _r5(tp), &quot;tolerance_minus&quot;: _r5(tm),
+            &quot;maximum&quot;: max_v, &quot;minimum&quot;: min_v, &quot;tolerance_range&quot;: range_v, &quot;mean&quot;: mean_v}
+
+def _inputs_phrase(inp):
+    return (f&quot;nominal {_fmt(inp.get(&#x27;nominal&#x27;))} with a plus tolerance of {_fmt(inp.get(&#x27;tolerance_plus&#x27;))} &quot;
+            f&quot;and a minus tolerance of {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The maximum is the nominal plus the plus tolerance, which is {_fmt(res[&#x27;nominal&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;tolerance_plus&#x27;])}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The maximum is {_fmt(inp.get(&#x27;nominal&#x27;))} plus {_fmt(inp.get(&#x27;tolerance_plus&#x27;))}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;,
+            f&quot;The minimum is {_fmt(inp.get(&#x27;nominal&#x27;))} minus {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}, which is {_fmt(res[&#x27;minimum&#x27;])}.&quot;,
+            f&quot;The mean is {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two, which is {_fmt(res[&#x27;mean&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it from the ends: {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two &quot;
+            f&quot;is {_fmt(res[&#x27;mean&#x27;])}, the mean.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5((res[&quot;maximum&quot;] + res[&quot;minimum&quot;]) / 2) == res[&quot;mean&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;maximum {_fmt(res[&#x27;maximum&#x27;])}&quot;,
+            f&quot;minimum {_fmt(res[&#x27;minimum&#x27;])}&quot;,
+            f&quot;tolerance range {_fmt(res[&#x27;tolerance_range&#x27;])}&quot;,
+            f&quot;mean {_fmt(res[&#x27;mean&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        nominal = rng.randrange(10, 101)
+        tp = rng.randrange(0, 11) / 10.0
+        tm = rng.randrange(0, 11) / 10.0
+        if _r5(tp + tm) &gt; 1:
+            over += 1
+    return f&quot;100 seeded dimensions: {over} with a tolerance range over one and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nominal&#x27;: 10000, &#x27;tolerance_plus&#x27;: 100, &#x27;tolerance_minus&#x27;: 100}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: nominal 10000 with a plus tolerance of 100 and a minus tolerance of 100 gives maximum 10100, minimum 9900, tolerance range 200, mean 10000.
+Equation: The maximum is the nominal plus the plus tolerance, which is 10000 plus 100, which is 10100.</pre></li><li><h2>A Large Cad Dimension Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large cad dimension calculator follows the same rules as a small one: only the size changes. nominal 1000 with a plus tolerance of 10 and a minus tolerance of 5 gives maximum 1010, minimum 995, tolerance range 15, mean 1002.50000.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre># cad-dimension-calculator-signature record 8: A Large Cad Dimension Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    nominal = inp.get(&quot;nominal&quot;)
+    tp = inp.get(&quot;tolerance_plus&quot;)
+    tm = inp.get(&quot;tolerance_minus&quot;)
+    if not _is_num(nominal) or nominal &lt; 0 or nominal &gt; 10000:
+        return {&quot;error&quot;: &quot;The nominal must be a number from zero to ten thousand.&quot;}
+    if not _is_num(tp) or tp &lt; 0 or tp &gt; 100:
+        return {&quot;error&quot;: &quot;The plus tolerance must be a number from zero to one hundred.&quot;}
+    if not _is_num(tm) or tm &lt; 0 or tm &gt; 100:
+        return {&quot;error&quot;: &quot;The minus tolerance must be a number from zero to one hundred.&quot;}
+    max_v = _r5(nominal + tp)
+    min_v = _r5(nominal - tm)
+    range_v = _r5(tp + tm)
+    mean_v = _r5((max_v + min_v) / 2)
+    return {&quot;nominal&quot;: _r5(nominal), &quot;tolerance_plus&quot;: _r5(tp), &quot;tolerance_minus&quot;: _r5(tm),
+            &quot;maximum&quot;: max_v, &quot;minimum&quot;: min_v, &quot;tolerance_range&quot;: range_v, &quot;mean&quot;: mean_v}
+
+def _inputs_phrase(inp):
+    return (f&quot;nominal {_fmt(inp.get(&#x27;nominal&#x27;))} with a plus tolerance of {_fmt(inp.get(&#x27;tolerance_plus&#x27;))} &quot;
+            f&quot;and a minus tolerance of {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The maximum is the nominal plus the plus tolerance, which is {_fmt(res[&#x27;nominal&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;tolerance_plus&#x27;])}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The maximum is {_fmt(inp.get(&#x27;nominal&#x27;))} plus {_fmt(inp.get(&#x27;tolerance_plus&#x27;))}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;,
+            f&quot;The minimum is {_fmt(inp.get(&#x27;nominal&#x27;))} minus {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}, which is {_fmt(res[&#x27;minimum&#x27;])}.&quot;,
+            f&quot;The mean is {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two, which is {_fmt(res[&#x27;mean&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it from the ends: {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two &quot;
+            f&quot;is {_fmt(res[&#x27;mean&#x27;])}, the mean.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5((res[&quot;maximum&quot;] + res[&quot;minimum&quot;]) / 2) == res[&quot;mean&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;maximum {_fmt(res[&#x27;maximum&#x27;])}&quot;,
+            f&quot;minimum {_fmt(res[&#x27;minimum&#x27;])}&quot;,
+            f&quot;tolerance range {_fmt(res[&#x27;tolerance_range&#x27;])}&quot;,
+            f&quot;mean {_fmt(res[&#x27;mean&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        nominal = rng.randrange(10, 101)
+        tp = rng.randrange(0, 11) / 10.0
+        tm = rng.randrange(0, 11) / 10.0
+        if _r5(tp + tm) &gt; 1:
+            over += 1
+    return f&quot;100 seeded dimensions: {over} with a tolerance range over one and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nominal&#x27;: 1000, &#x27;tolerance_plus&#x27;: 10, &#x27;tolerance_minus&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: nominal 1000 with a plus tolerance of 10 and a minus tolerance of 5 gives maximum 1010, minimum 995, tolerance range 15, mean 1002.50000.
+Equation: The maximum is the nominal plus the plus tolerance, which is 1000 plus 10, which is 1010.</pre></li><li><h2>A Small Cad Dimension Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small cad dimension calculator follows the same rules as a large one: only the size changes. nominal 1 with a plus tolerance of 0.01000 and a minus tolerance of 0.01000 gives maximum 1.01000, minimum 0.99000, tolerance range 0.02000, mean 1.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre># cad-dimension-calculator-signature record 9: A Small Cad Dimension Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    nominal = inp.get(&quot;nominal&quot;)
+    tp = inp.get(&quot;tolerance_plus&quot;)
+    tm = inp.get(&quot;tolerance_minus&quot;)
+    if not _is_num(nominal) or nominal &lt; 0 or nominal &gt; 10000:
+        return {&quot;error&quot;: &quot;The nominal must be a number from zero to ten thousand.&quot;}
+    if not _is_num(tp) or tp &lt; 0 or tp &gt; 100:
+        return {&quot;error&quot;: &quot;The plus tolerance must be a number from zero to one hundred.&quot;}
+    if not _is_num(tm) or tm &lt; 0 or tm &gt; 100:
+        return {&quot;error&quot;: &quot;The minus tolerance must be a number from zero to one hundred.&quot;}
+    max_v = _r5(nominal + tp)
+    min_v = _r5(nominal - tm)
+    range_v = _r5(tp + tm)
+    mean_v = _r5((max_v + min_v) / 2)
+    return {&quot;nominal&quot;: _r5(nominal), &quot;tolerance_plus&quot;: _r5(tp), &quot;tolerance_minus&quot;: _r5(tm),
+            &quot;maximum&quot;: max_v, &quot;minimum&quot;: min_v, &quot;tolerance_range&quot;: range_v, &quot;mean&quot;: mean_v}
+
+def _inputs_phrase(inp):
+    return (f&quot;nominal {_fmt(inp.get(&#x27;nominal&#x27;))} with a plus tolerance of {_fmt(inp.get(&#x27;tolerance_plus&#x27;))} &quot;
+            f&quot;and a minus tolerance of {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The maximum is the nominal plus the plus tolerance, which is {_fmt(res[&#x27;nominal&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;tolerance_plus&#x27;])}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The maximum is {_fmt(inp.get(&#x27;nominal&#x27;))} plus {_fmt(inp.get(&#x27;tolerance_plus&#x27;))}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;,
+            f&quot;The minimum is {_fmt(inp.get(&#x27;nominal&#x27;))} minus {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}, which is {_fmt(res[&#x27;minimum&#x27;])}.&quot;,
+            f&quot;The mean is {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two, which is {_fmt(res[&#x27;mean&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it from the ends: {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two &quot;
+            f&quot;is {_fmt(res[&#x27;mean&#x27;])}, the mean.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5((res[&quot;maximum&quot;] + res[&quot;minimum&quot;]) / 2) == res[&quot;mean&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;maximum {_fmt(res[&#x27;maximum&#x27;])}&quot;,
+            f&quot;minimum {_fmt(res[&#x27;minimum&#x27;])}&quot;,
+            f&quot;tolerance range {_fmt(res[&#x27;tolerance_range&#x27;])}&quot;,
+            f&quot;mean {_fmt(res[&#x27;mean&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        nominal = rng.randrange(10, 101)
+        tp = rng.randrange(0, 11) / 10.0
+        tm = rng.randrange(0, 11) / 10.0
+        if _r5(tp + tm) &gt; 1:
+            over += 1
+    return f&quot;100 seeded dimensions: {over} with a tolerance range over one and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nominal&#x27;: 1, &#x27;tolerance_plus&#x27;: 0.01, &#x27;tolerance_minus&#x27;: 0.01}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: nominal 1 with a plus tolerance of 0.01000 and a minus tolerance of 0.01000 gives maximum 1.01000, minimum 0.99000, tolerance range 0.02000, mean 1.
+Equation: The maximum is the nominal plus the plus tolerance, which is 1 plus 0.01000, which is 1.01000.</pre></li><li><h2>A Whole-Number Cad Dimension Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. nominal 75 with a plus tolerance of 1 and a minus tolerance of 1 gives maximum 76, minimum 74, tolerance range 2, mean 75.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre># cad-dimension-calculator-signature record 10: A Whole-Number Cad Dimension Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    nominal = inp.get(&quot;nominal&quot;)
+    tp = inp.get(&quot;tolerance_plus&quot;)
+    tm = inp.get(&quot;tolerance_minus&quot;)
+    if not _is_num(nominal) or nominal &lt; 0 or nominal &gt; 10000:
+        return {&quot;error&quot;: &quot;The nominal must be a number from zero to ten thousand.&quot;}
+    if not _is_num(tp) or tp &lt; 0 or tp &gt; 100:
+        return {&quot;error&quot;: &quot;The plus tolerance must be a number from zero to one hundred.&quot;}
+    if not _is_num(tm) or tm &lt; 0 or tm &gt; 100:
+        return {&quot;error&quot;: &quot;The minus tolerance must be a number from zero to one hundred.&quot;}
+    max_v = _r5(nominal + tp)
+    min_v = _r5(nominal - tm)
+    range_v = _r5(tp + tm)
+    mean_v = _r5((max_v + min_v) / 2)
+    return {&quot;nominal&quot;: _r5(nominal), &quot;tolerance_plus&quot;: _r5(tp), &quot;tolerance_minus&quot;: _r5(tm),
+            &quot;maximum&quot;: max_v, &quot;minimum&quot;: min_v, &quot;tolerance_range&quot;: range_v, &quot;mean&quot;: mean_v}
+
+def _inputs_phrase(inp):
+    return (f&quot;nominal {_fmt(inp.get(&#x27;nominal&#x27;))} with a plus tolerance of {_fmt(inp.get(&#x27;tolerance_plus&#x27;))} &quot;
+            f&quot;and a minus tolerance of {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The maximum is the nominal plus the plus tolerance, which is {_fmt(res[&#x27;nominal&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;tolerance_plus&#x27;])}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The maximum is {_fmt(inp.get(&#x27;nominal&#x27;))} plus {_fmt(inp.get(&#x27;tolerance_plus&#x27;))}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;,
+            f&quot;The minimum is {_fmt(inp.get(&#x27;nominal&#x27;))} minus {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}, which is {_fmt(res[&#x27;minimum&#x27;])}.&quot;,
+            f&quot;The mean is {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two, which is {_fmt(res[&#x27;mean&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it from the ends: {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two &quot;
+            f&quot;is {_fmt(res[&#x27;mean&#x27;])}, the mean.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5((res[&quot;maximum&quot;] + res[&quot;minimum&quot;]) / 2) == res[&quot;mean&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;maximum {_fmt(res[&#x27;maximum&#x27;])}&quot;,
+            f&quot;minimum {_fmt(res[&#x27;minimum&#x27;])}&quot;,
+            f&quot;tolerance range {_fmt(res[&#x27;tolerance_range&#x27;])}&quot;,
+            f&quot;mean {_fmt(res[&#x27;mean&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        nominal = rng.randrange(10, 101)
+        tp = rng.randrange(0, 11) / 10.0
+        tm = rng.randrange(0, 11) / 10.0
+        if _r5(tp + tm) &gt; 1:
+            over += 1
+    return f&quot;100 seeded dimensions: {over} with a tolerance range over one and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nominal&#x27;: 75, &#x27;tolerance_plus&#x27;: 1, &#x27;tolerance_minus&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: nominal 75 with a plus tolerance of 1 and a minus tolerance of 1 gives maximum 76, minimum 74, tolerance range 2, mean 75.
+Equation: The maximum is the nominal plus the plus tolerance, which is 75 plus 1, which is 76.</pre></li><li><h2>A Second Dimension</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. nominal 123.45000 with a plus tolerance of 0.15000 and a minus tolerance of 0.07000 gives maximum 123.60000, minimum 123.38000, tolerance range 0.22000, mean 123.49000.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre># cad-dimension-calculator-signature record 11: A Second Dimension
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    nominal = inp.get(&quot;nominal&quot;)
+    tp = inp.get(&quot;tolerance_plus&quot;)
+    tm = inp.get(&quot;tolerance_minus&quot;)
+    if not _is_num(nominal) or nominal &lt; 0 or nominal &gt; 10000:
+        return {&quot;error&quot;: &quot;The nominal must be a number from zero to ten thousand.&quot;}
+    if not _is_num(tp) or tp &lt; 0 or tp &gt; 100:
+        return {&quot;error&quot;: &quot;The plus tolerance must be a number from zero to one hundred.&quot;}
+    if not _is_num(tm) or tm &lt; 0 or tm &gt; 100:
+        return {&quot;error&quot;: &quot;The minus tolerance must be a number from zero to one hundred.&quot;}
+    max_v = _r5(nominal + tp)
+    min_v = _r5(nominal - tm)
+    range_v = _r5(tp + tm)
+    mean_v = _r5((max_v + min_v) / 2)
+    return {&quot;nominal&quot;: _r5(nominal), &quot;tolerance_plus&quot;: _r5(tp), &quot;tolerance_minus&quot;: _r5(tm),
+            &quot;maximum&quot;: max_v, &quot;minimum&quot;: min_v, &quot;tolerance_range&quot;: range_v, &quot;mean&quot;: mean_v}
+
+def _inputs_phrase(inp):
+    return (f&quot;nominal {_fmt(inp.get(&#x27;nominal&#x27;))} with a plus tolerance of {_fmt(inp.get(&#x27;tolerance_plus&#x27;))} &quot;
+            f&quot;and a minus tolerance of {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The maximum is the nominal plus the plus tolerance, which is {_fmt(res[&#x27;nominal&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;tolerance_plus&#x27;])}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The maximum is {_fmt(inp.get(&#x27;nominal&#x27;))} plus {_fmt(inp.get(&#x27;tolerance_plus&#x27;))}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;,
+            f&quot;The minimum is {_fmt(inp.get(&#x27;nominal&#x27;))} minus {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}, which is {_fmt(res[&#x27;minimum&#x27;])}.&quot;,
+            f&quot;The mean is {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two, which is {_fmt(res[&#x27;mean&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it from the ends: {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two &quot;
+            f&quot;is {_fmt(res[&#x27;mean&#x27;])}, the mean.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5((res[&quot;maximum&quot;] + res[&quot;minimum&quot;]) / 2) == res[&quot;mean&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;maximum {_fmt(res[&#x27;maximum&#x27;])}&quot;,
+            f&quot;minimum {_fmt(res[&#x27;minimum&#x27;])}&quot;,
+            f&quot;tolerance range {_fmt(res[&#x27;tolerance_range&#x27;])}&quot;,
+            f&quot;mean {_fmt(res[&#x27;mean&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        nominal = rng.randrange(10, 101)
+        tp = rng.randrange(0, 11) / 10.0
+        tm = rng.randrange(0, 11) / 10.0
+        if _r5(tp + tm) &gt; 1:
+            over += 1
+    return f&quot;100 seeded dimensions: {over} with a tolerance range over one and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nominal&#x27;: 123.45, &#x27;tolerance_plus&#x27;: 0.15, &#x27;tolerance_minus&#x27;: 0.07}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: nominal 123.45000 with a plus tolerance of 0.15000 and a minus tolerance of 0.07000 gives maximum 123.60000, minimum 123.38000, tolerance range 0.22000, mean 123.49000.
+Equation: The maximum is the nominal plus the plus tolerance, which is 123.45000 plus 0.15000, which is 123.60000.</pre></li><li><h2>The Mean</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the mean of a cad dimension calculator: the inputs below give the mean step by step. nominal 100 with a plus tolerance of 0.20000 and a minus tolerance of 0.10000 gives maximum 100.20000, minimum 99.90000, tolerance range 0.30000, mean 100.05000. The focus here is the mean: 100.05000.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre># cad-dimension-calculator-signature record 12: The Mean
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    nominal = inp.get(&quot;nominal&quot;)
+    tp = inp.get(&quot;tolerance_plus&quot;)
+    tm = inp.get(&quot;tolerance_minus&quot;)
+    if not _is_num(nominal) or nominal &lt; 0 or nominal &gt; 10000:
+        return {&quot;error&quot;: &quot;The nominal must be a number from zero to ten thousand.&quot;}
+    if not _is_num(tp) or tp &lt; 0 or tp &gt; 100:
+        return {&quot;error&quot;: &quot;The plus tolerance must be a number from zero to one hundred.&quot;}
+    if not _is_num(tm) or tm &lt; 0 or tm &gt; 100:
+        return {&quot;error&quot;: &quot;The minus tolerance must be a number from zero to one hundred.&quot;}
+    max_v = _r5(nominal + tp)
+    min_v = _r5(nominal - tm)
+    range_v = _r5(tp + tm)
+    mean_v = _r5((max_v + min_v) / 2)
+    return {&quot;nominal&quot;: _r5(nominal), &quot;tolerance_plus&quot;: _r5(tp), &quot;tolerance_minus&quot;: _r5(tm),
+            &quot;maximum&quot;: max_v, &quot;minimum&quot;: min_v, &quot;tolerance_range&quot;: range_v, &quot;mean&quot;: mean_v}
+
+def _inputs_phrase(inp):
+    return (f&quot;nominal {_fmt(inp.get(&#x27;nominal&#x27;))} with a plus tolerance of {_fmt(inp.get(&#x27;tolerance_plus&#x27;))} &quot;
+            f&quot;and a minus tolerance of {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The maximum is the nominal plus the plus tolerance, which is {_fmt(res[&#x27;nominal&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;tolerance_plus&#x27;])}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The maximum is {_fmt(inp.get(&#x27;nominal&#x27;))} plus {_fmt(inp.get(&#x27;tolerance_plus&#x27;))}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;,
+            f&quot;The minimum is {_fmt(inp.get(&#x27;nominal&#x27;))} minus {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}, which is {_fmt(res[&#x27;minimum&#x27;])}.&quot;,
+            f&quot;The mean is {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two, which is {_fmt(res[&#x27;mean&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it from the ends: {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two &quot;
+            f&quot;is {_fmt(res[&#x27;mean&#x27;])}, the mean.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5((res[&quot;maximum&quot;] + res[&quot;minimum&quot;]) / 2) == res[&quot;mean&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;maximum {_fmt(res[&#x27;maximum&#x27;])}&quot;,
+            f&quot;minimum {_fmt(res[&#x27;minimum&#x27;])}&quot;,
+            f&quot;tolerance range {_fmt(res[&#x27;tolerance_range&#x27;])}&quot;,
+            f&quot;mean {_fmt(res[&#x27;mean&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        nominal = rng.randrange(10, 101)
+        tp = rng.randrange(0, 11) / 10.0
+        tm = rng.randrange(0, 11) / 10.0
+        if _r5(tp + tm) &gt; 1:
+            over += 1
+    return f&quot;100 seeded dimensions: {over} with a tolerance range over one and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nominal&#x27;: 100, &#x27;tolerance_plus&#x27;: 0.2, &#x27;tolerance_minus&#x27;: 0.1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;mean&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;mean&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: nominal 100 with a plus tolerance of 0.20000 and a minus tolerance of 0.10000 gives maximum 100.20000, minimum 99.90000, tolerance range 0.30000, mean 100.05000.
+Equation: The maximum is the nominal plus the plus tolerance, which is 100 plus 0.20000, which is 100.20000.
+Focus: The focus here is the mean: 100.05000.</pre></li><li><h2>The Maximum, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the maximum, again of a cad dimension calculator: the inputs below give the maximum, again step by step. nominal 25 with a plus tolerance of 0.05000 and a minus tolerance of 0.02000 gives maximum 25.05000, minimum 24.98000, tolerance range 0.07000, mean 25.01500. The focus here is the maximum, again: 25.05000.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre># cad-dimension-calculator-signature record 13: The Maximum, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    nominal = inp.get(&quot;nominal&quot;)
+    tp = inp.get(&quot;tolerance_plus&quot;)
+    tm = inp.get(&quot;tolerance_minus&quot;)
+    if not _is_num(nominal) or nominal &lt; 0 or nominal &gt; 10000:
+        return {&quot;error&quot;: &quot;The nominal must be a number from zero to ten thousand.&quot;}
+    if not _is_num(tp) or tp &lt; 0 or tp &gt; 100:
+        return {&quot;error&quot;: &quot;The plus tolerance must be a number from zero to one hundred.&quot;}
+    if not _is_num(tm) or tm &lt; 0 or tm &gt; 100:
+        return {&quot;error&quot;: &quot;The minus tolerance must be a number from zero to one hundred.&quot;}
+    max_v = _r5(nominal + tp)
+    min_v = _r5(nominal - tm)
+    range_v = _r5(tp + tm)
+    mean_v = _r5((max_v + min_v) / 2)
+    return {&quot;nominal&quot;: _r5(nominal), &quot;tolerance_plus&quot;: _r5(tp), &quot;tolerance_minus&quot;: _r5(tm),
+            &quot;maximum&quot;: max_v, &quot;minimum&quot;: min_v, &quot;tolerance_range&quot;: range_v, &quot;mean&quot;: mean_v}
+
+def _inputs_phrase(inp):
+    return (f&quot;nominal {_fmt(inp.get(&#x27;nominal&#x27;))} with a plus tolerance of {_fmt(inp.get(&#x27;tolerance_plus&#x27;))} &quot;
+            f&quot;and a minus tolerance of {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The maximum is the nominal plus the plus tolerance, which is {_fmt(res[&#x27;nominal&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;tolerance_plus&#x27;])}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The maximum is {_fmt(inp.get(&#x27;nominal&#x27;))} plus {_fmt(inp.get(&#x27;tolerance_plus&#x27;))}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;,
+            f&quot;The minimum is {_fmt(inp.get(&#x27;nominal&#x27;))} minus {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}, which is {_fmt(res[&#x27;minimum&#x27;])}.&quot;,
+            f&quot;The mean is {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two, which is {_fmt(res[&#x27;mean&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it from the ends: {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two &quot;
+            f&quot;is {_fmt(res[&#x27;mean&#x27;])}, the mean.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5((res[&quot;maximum&quot;] + res[&quot;minimum&quot;]) / 2) == res[&quot;mean&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;maximum {_fmt(res[&#x27;maximum&#x27;])}&quot;,
+            f&quot;minimum {_fmt(res[&#x27;minimum&#x27;])}&quot;,
+            f&quot;tolerance range {_fmt(res[&#x27;tolerance_range&#x27;])}&quot;,
+            f&quot;mean {_fmt(res[&#x27;mean&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        nominal = rng.randrange(10, 101)
+        tp = rng.randrange(0, 11) / 10.0
+        tm = rng.randrange(0, 11) / 10.0
+        if _r5(tp + tm) &gt; 1:
+            over += 1
+    return f&quot;100 seeded dimensions: {over} with a tolerance range over one and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nominal&#x27;: 25, &#x27;tolerance_plus&#x27;: 0.05, &#x27;tolerance_minus&#x27;: 0.02}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;maximum, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;maximum&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: nominal 25 with a plus tolerance of 0.05000 and a minus tolerance of 0.02000 gives maximum 25.05000, minimum 24.98000, tolerance range 0.07000, mean 25.01500.
+Equation: The maximum is the nominal plus the plus tolerance, which is 25 plus 0.05000, which is 25.05000.
+Focus: The focus here is the maximum, again: 25.05000.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. nominal 50 with a plus tolerance of 0.10000 and a minus tolerance of 0.05000 gives maximum 50.10000, minimum 49.95000, tolerance range 0.15000, mean 50.02500.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre># cad-dimension-calculator-signature record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    nominal = inp.get(&quot;nominal&quot;)
+    tp = inp.get(&quot;tolerance_plus&quot;)
+    tm = inp.get(&quot;tolerance_minus&quot;)
+    if not _is_num(nominal) or nominal &lt; 0 or nominal &gt; 10000:
+        return {&quot;error&quot;: &quot;The nominal must be a number from zero to ten thousand.&quot;}
+    if not _is_num(tp) or tp &lt; 0 or tp &gt; 100:
+        return {&quot;error&quot;: &quot;The plus tolerance must be a number from zero to one hundred.&quot;}
+    if not _is_num(tm) or tm &lt; 0 or tm &gt; 100:
+        return {&quot;error&quot;: &quot;The minus tolerance must be a number from zero to one hundred.&quot;}
+    max_v = _r5(nominal + tp)
+    min_v = _r5(nominal - tm)
+    range_v = _r5(tp + tm)
+    mean_v = _r5((max_v + min_v) / 2)
+    return {&quot;nominal&quot;: _r5(nominal), &quot;tolerance_plus&quot;: _r5(tp), &quot;tolerance_minus&quot;: _r5(tm),
+            &quot;maximum&quot;: max_v, &quot;minimum&quot;: min_v, &quot;tolerance_range&quot;: range_v, &quot;mean&quot;: mean_v}
+
+def _inputs_phrase(inp):
+    return (f&quot;nominal {_fmt(inp.get(&#x27;nominal&#x27;))} with a plus tolerance of {_fmt(inp.get(&#x27;tolerance_plus&#x27;))} &quot;
+            f&quot;and a minus tolerance of {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The maximum is the nominal plus the plus tolerance, which is {_fmt(res[&#x27;nominal&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;tolerance_plus&#x27;])}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The maximum is {_fmt(inp.get(&#x27;nominal&#x27;))} plus {_fmt(inp.get(&#x27;tolerance_plus&#x27;))}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;,
+            f&quot;The minimum is {_fmt(inp.get(&#x27;nominal&#x27;))} minus {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}, which is {_fmt(res[&#x27;minimum&#x27;])}.&quot;,
+            f&quot;The mean is {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two, which is {_fmt(res[&#x27;mean&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it from the ends: {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two &quot;
+            f&quot;is {_fmt(res[&#x27;mean&#x27;])}, the mean.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5((res[&quot;maximum&quot;] + res[&quot;minimum&quot;]) / 2) == res[&quot;mean&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;maximum {_fmt(res[&#x27;maximum&#x27;])}&quot;,
+            f&quot;minimum {_fmt(res[&#x27;minimum&#x27;])}&quot;,
+            f&quot;tolerance range {_fmt(res[&#x27;tolerance_range&#x27;])}&quot;,
+            f&quot;mean {_fmt(res[&#x27;mean&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        nominal = rng.randrange(10, 101)
+        tp = rng.randrange(0, 11) / 10.0
+        tm = rng.randrange(0, 11) / 10.0
+        if _r5(tp + tm) &gt; 1:
+            over += 1
+    return f&quot;100 seeded dimensions: {over} with a tolerance range over one and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nominal&#x27;: 50, &#x27;tolerance_plus&#x27;: 0.1, &#x27;tolerance_minus&#x27;: 0.05}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: nominal 50 with a plus tolerance of 0.10000 and a minus tolerance of 0.05000 gives maximum 50.10000, minimum 49.95000, tolerance range 0.15000, mean 50.02500.
+Equation: The maximum is the nominal plus the plus tolerance, which is 50 plus 0.10000, which is 50.10000.
+Step: The maximum is 50 plus 0.10000, which is 50.10000.
+Step: The minimum is 50 minus 0.05000, which is 49.95000.
+Step: The mean is 50.10000 plus 49.95000 over two, which is 50.02500.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. nominal 50 with a plus tolerance of 0.10000 and a minus tolerance of 0.05000 gives maximum 50.10000, minimum 49.95000, tolerance range 0.15000, mean 50.02500.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre># cad-dimension-calculator-signature record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    nominal = inp.get(&quot;nominal&quot;)
+    tp = inp.get(&quot;tolerance_plus&quot;)
+    tm = inp.get(&quot;tolerance_minus&quot;)
+    if not _is_num(nominal) or nominal &lt; 0 or nominal &gt; 10000:
+        return {&quot;error&quot;: &quot;The nominal must be a number from zero to ten thousand.&quot;}
+    if not _is_num(tp) or tp &lt; 0 or tp &gt; 100:
+        return {&quot;error&quot;: &quot;The plus tolerance must be a number from zero to one hundred.&quot;}
+    if not _is_num(tm) or tm &lt; 0 or tm &gt; 100:
+        return {&quot;error&quot;: &quot;The minus tolerance must be a number from zero to one hundred.&quot;}
+    max_v = _r5(nominal + tp)
+    min_v = _r5(nominal - tm)
+    range_v = _r5(tp + tm)
+    mean_v = _r5((max_v + min_v) / 2)
+    return {&quot;nominal&quot;: _r5(nominal), &quot;tolerance_plus&quot;: _r5(tp), &quot;tolerance_minus&quot;: _r5(tm),
+            &quot;maximum&quot;: max_v, &quot;minimum&quot;: min_v, &quot;tolerance_range&quot;: range_v, &quot;mean&quot;: mean_v}
+
+def _inputs_phrase(inp):
+    return (f&quot;nominal {_fmt(inp.get(&#x27;nominal&#x27;))} with a plus tolerance of {_fmt(inp.get(&#x27;tolerance_plus&#x27;))} &quot;
+            f&quot;and a minus tolerance of {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The maximum is the nominal plus the plus tolerance, which is {_fmt(res[&#x27;nominal&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;tolerance_plus&#x27;])}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The maximum is {_fmt(inp.get(&#x27;nominal&#x27;))} plus {_fmt(inp.get(&#x27;tolerance_plus&#x27;))}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;,
+            f&quot;The minimum is {_fmt(inp.get(&#x27;nominal&#x27;))} minus {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}, which is {_fmt(res[&#x27;minimum&#x27;])}.&quot;,
+            f&quot;The mean is {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two, which is {_fmt(res[&#x27;mean&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it from the ends: {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two &quot;
+            f&quot;is {_fmt(res[&#x27;mean&#x27;])}, the mean.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5((res[&quot;maximum&quot;] + res[&quot;minimum&quot;]) / 2) == res[&quot;mean&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;maximum {_fmt(res[&#x27;maximum&#x27;])}&quot;,
+            f&quot;minimum {_fmt(res[&#x27;minimum&#x27;])}&quot;,
+            f&quot;tolerance range {_fmt(res[&#x27;tolerance_range&#x27;])}&quot;,
+            f&quot;mean {_fmt(res[&#x27;mean&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        nominal = rng.randrange(10, 101)
+        tp = rng.randrange(0, 11) / 10.0
+        tm = rng.randrange(0, 11) / 10.0
+        if _r5(tp + tm) &gt; 1:
+            over += 1
+    return f&quot;100 seeded dimensions: {over} with a tolerance range over one and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nominal&#x27;: 50, &#x27;tolerance_plus&#x27;: 0.1, &#x27;tolerance_minus&#x27;: 0.05}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: nominal 50 with a plus tolerance of 0.10000 and a minus tolerance of 0.05000 gives maximum 50.10000, minimum 49.95000, tolerance range 0.15000, mean 50.02500.
+Equation: The maximum is the nominal plus the plus tolerance, which is 50 plus 0.10000, which is 50.10000.
+Second way: Work it from the ends: 50.10000 plus 49.95000 over two is 50.02500, the mean.
+The two ways agree: True.</pre></li><li><h2>A Cad Dimension Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A cad dimension calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. nominal 60 with a plus tolerance of 0.25000 and a minus tolerance of 0.15000 gives maximum 60.25000, minimum 59.85000, tolerance range 0.40000, mean 60.05000.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre># cad-dimension-calculator-signature record 16: A Cad Dimension Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    nominal = inp.get(&quot;nominal&quot;)
+    tp = inp.get(&quot;tolerance_plus&quot;)
+    tm = inp.get(&quot;tolerance_minus&quot;)
+    if not _is_num(nominal) or nominal &lt; 0 or nominal &gt; 10000:
+        return {&quot;error&quot;: &quot;The nominal must be a number from zero to ten thousand.&quot;}
+    if not _is_num(tp) or tp &lt; 0 or tp &gt; 100:
+        return {&quot;error&quot;: &quot;The plus tolerance must be a number from zero to one hundred.&quot;}
+    if not _is_num(tm) or tm &lt; 0 or tm &gt; 100:
+        return {&quot;error&quot;: &quot;The minus tolerance must be a number from zero to one hundred.&quot;}
+    max_v = _r5(nominal + tp)
+    min_v = _r5(nominal - tm)
+    range_v = _r5(tp + tm)
+    mean_v = _r5((max_v + min_v) / 2)
+    return {&quot;nominal&quot;: _r5(nominal), &quot;tolerance_plus&quot;: _r5(tp), &quot;tolerance_minus&quot;: _r5(tm),
+            &quot;maximum&quot;: max_v, &quot;minimum&quot;: min_v, &quot;tolerance_range&quot;: range_v, &quot;mean&quot;: mean_v}
+
+def _inputs_phrase(inp):
+    return (f&quot;nominal {_fmt(inp.get(&#x27;nominal&#x27;))} with a plus tolerance of {_fmt(inp.get(&#x27;tolerance_plus&#x27;))} &quot;
+            f&quot;and a minus tolerance of {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The maximum is the nominal plus the plus tolerance, which is {_fmt(res[&#x27;nominal&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;tolerance_plus&#x27;])}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The maximum is {_fmt(inp.get(&#x27;nominal&#x27;))} plus {_fmt(inp.get(&#x27;tolerance_plus&#x27;))}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;,
+            f&quot;The minimum is {_fmt(inp.get(&#x27;nominal&#x27;))} minus {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}, which is {_fmt(res[&#x27;minimum&#x27;])}.&quot;,
+            f&quot;The mean is {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two, which is {_fmt(res[&#x27;mean&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it from the ends: {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two &quot;
+            f&quot;is {_fmt(res[&#x27;mean&#x27;])}, the mean.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5((res[&quot;maximum&quot;] + res[&quot;minimum&quot;]) / 2) == res[&quot;mean&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;maximum {_fmt(res[&#x27;maximum&#x27;])}&quot;,
+            f&quot;minimum {_fmt(res[&#x27;minimum&#x27;])}&quot;,
+            f&quot;tolerance range {_fmt(res[&#x27;tolerance_range&#x27;])}&quot;,
+            f&quot;mean {_fmt(res[&#x27;mean&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        nominal = rng.randrange(10, 101)
+        tp = rng.randrange(0, 11) / 10.0
+        tm = rng.randrange(0, 11) / 10.0
+        if _r5(tp + tm) &gt; 1:
+            over += 1
+    return f&quot;100 seeded dimensions: {over} with a tolerance range over one and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nominal&#x27;: 60, &#x27;tolerance_plus&#x27;: 0.25, &#x27;tolerance_minus&#x27;: 0.15}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: nominal 60 with a plus tolerance of 0.25000 and a minus tolerance of 0.15000 gives maximum 60.25000, minimum 59.85000, tolerance range 0.40000, mean 60.05000.
+Equation: The maximum is the nominal plus the plus tolerance, which is 60 plus 0.25000, which is 60.25000.</pre></li><li><h2>The Mean, Once More</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the mean, once more of a cad dimension calculator: the inputs below give the mean, once more step by step. nominal 200 with a plus tolerance of 0.50000 and a minus tolerance of 0.25000 gives maximum 200.50000, minimum 199.75000, tolerance range 0.75000, mean 200.12500. The focus here is the mean, once more: 200.12500.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre># cad-dimension-calculator-signature record 17: The Mean, Once More
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    nominal = inp.get(&quot;nominal&quot;)
+    tp = inp.get(&quot;tolerance_plus&quot;)
+    tm = inp.get(&quot;tolerance_minus&quot;)
+    if not _is_num(nominal) or nominal &lt; 0 or nominal &gt; 10000:
+        return {&quot;error&quot;: &quot;The nominal must be a number from zero to ten thousand.&quot;}
+    if not _is_num(tp) or tp &lt; 0 or tp &gt; 100:
+        return {&quot;error&quot;: &quot;The plus tolerance must be a number from zero to one hundred.&quot;}
+    if not _is_num(tm) or tm &lt; 0 or tm &gt; 100:
+        return {&quot;error&quot;: &quot;The minus tolerance must be a number from zero to one hundred.&quot;}
+    max_v = _r5(nominal + tp)
+    min_v = _r5(nominal - tm)
+    range_v = _r5(tp + tm)
+    mean_v = _r5((max_v + min_v) / 2)
+    return {&quot;nominal&quot;: _r5(nominal), &quot;tolerance_plus&quot;: _r5(tp), &quot;tolerance_minus&quot;: _r5(tm),
+            &quot;maximum&quot;: max_v, &quot;minimum&quot;: min_v, &quot;tolerance_range&quot;: range_v, &quot;mean&quot;: mean_v}
+
+def _inputs_phrase(inp):
+    return (f&quot;nominal {_fmt(inp.get(&#x27;nominal&#x27;))} with a plus tolerance of {_fmt(inp.get(&#x27;tolerance_plus&#x27;))} &quot;
+            f&quot;and a minus tolerance of {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The maximum is the nominal plus the plus tolerance, which is {_fmt(res[&#x27;nominal&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;tolerance_plus&#x27;])}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The maximum is {_fmt(inp.get(&#x27;nominal&#x27;))} plus {_fmt(inp.get(&#x27;tolerance_plus&#x27;))}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;,
+            f&quot;The minimum is {_fmt(inp.get(&#x27;nominal&#x27;))} minus {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}, which is {_fmt(res[&#x27;minimum&#x27;])}.&quot;,
+            f&quot;The mean is {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two, which is {_fmt(res[&#x27;mean&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it from the ends: {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two &quot;
+            f&quot;is {_fmt(res[&#x27;mean&#x27;])}, the mean.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5((res[&quot;maximum&quot;] + res[&quot;minimum&quot;]) / 2) == res[&quot;mean&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;maximum {_fmt(res[&#x27;maximum&#x27;])}&quot;,
+            f&quot;minimum {_fmt(res[&#x27;minimum&#x27;])}&quot;,
+            f&quot;tolerance range {_fmt(res[&#x27;tolerance_range&#x27;])}&quot;,
+            f&quot;mean {_fmt(res[&#x27;mean&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        nominal = rng.randrange(10, 101)
+        tp = rng.randrange(0, 11) / 10.0
+        tm = rng.randrange(0, 11) / 10.0
+        if _r5(tp + tm) &gt; 1:
+            over += 1
+    return f&quot;100 seeded dimensions: {over} with a tolerance range over one and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nominal&#x27;: 200, &#x27;tolerance_plus&#x27;: 0.5, &#x27;tolerance_minus&#x27;: 0.25}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;mean, once more&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;mean&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: nominal 200 with a plus tolerance of 0.50000 and a minus tolerance of 0.25000 gives maximum 200.50000, minimum 199.75000, tolerance range 0.75000, mean 200.12500.
+Equation: The maximum is the nominal plus the plus tolerance, which is 200 plus 0.50000, which is 200.50000.
+Focus: The focus here is the mean, once more: 200.12500.</pre></li><li><h2>A Longer Dimension</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. nominal 500 with a plus tolerance of 2 and a minus tolerance of 1 gives maximum 502, minimum 499, tolerance range 3, mean 500.50000.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre># cad-dimension-calculator-signature record 18: A Longer Dimension
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    nominal = inp.get(&quot;nominal&quot;)
+    tp = inp.get(&quot;tolerance_plus&quot;)
+    tm = inp.get(&quot;tolerance_minus&quot;)
+    if not _is_num(nominal) or nominal &lt; 0 or nominal &gt; 10000:
+        return {&quot;error&quot;: &quot;The nominal must be a number from zero to ten thousand.&quot;}
+    if not _is_num(tp) or tp &lt; 0 or tp &gt; 100:
+        return {&quot;error&quot;: &quot;The plus tolerance must be a number from zero to one hundred.&quot;}
+    if not _is_num(tm) or tm &lt; 0 or tm &gt; 100:
+        return {&quot;error&quot;: &quot;The minus tolerance must be a number from zero to one hundred.&quot;}
+    max_v = _r5(nominal + tp)
+    min_v = _r5(nominal - tm)
+    range_v = _r5(tp + tm)
+    mean_v = _r5((max_v + min_v) / 2)
+    return {&quot;nominal&quot;: _r5(nominal), &quot;tolerance_plus&quot;: _r5(tp), &quot;tolerance_minus&quot;: _r5(tm),
+            &quot;maximum&quot;: max_v, &quot;minimum&quot;: min_v, &quot;tolerance_range&quot;: range_v, &quot;mean&quot;: mean_v}
+
+def _inputs_phrase(inp):
+    return (f&quot;nominal {_fmt(inp.get(&#x27;nominal&#x27;))} with a plus tolerance of {_fmt(inp.get(&#x27;tolerance_plus&#x27;))} &quot;
+            f&quot;and a minus tolerance of {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The maximum is the nominal plus the plus tolerance, which is {_fmt(res[&#x27;nominal&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;tolerance_plus&#x27;])}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The maximum is {_fmt(inp.get(&#x27;nominal&#x27;))} plus {_fmt(inp.get(&#x27;tolerance_plus&#x27;))}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;,
+            f&quot;The minimum is {_fmt(inp.get(&#x27;nominal&#x27;))} minus {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}, which is {_fmt(res[&#x27;minimum&#x27;])}.&quot;,
+            f&quot;The mean is {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two, which is {_fmt(res[&#x27;mean&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it from the ends: {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two &quot;
+            f&quot;is {_fmt(res[&#x27;mean&#x27;])}, the mean.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5((res[&quot;maximum&quot;] + res[&quot;minimum&quot;]) / 2) == res[&quot;mean&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;maximum {_fmt(res[&#x27;maximum&#x27;])}&quot;,
+            f&quot;minimum {_fmt(res[&#x27;minimum&#x27;])}&quot;,
+            f&quot;tolerance range {_fmt(res[&#x27;tolerance_range&#x27;])}&quot;,
+            f&quot;mean {_fmt(res[&#x27;mean&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        nominal = rng.randrange(10, 101)
+        tp = rng.randrange(0, 11) / 10.0
+        tm = rng.randrange(0, 11) / 10.0
+        if _r5(tp + tm) &gt; 1:
+            over += 1
+    return f&quot;100 seeded dimensions: {over} with a tolerance range over one and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nominal&#x27;: 500, &#x27;tolerance_plus&#x27;: 2, &#x27;tolerance_minus&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: nominal 500 with a plus tolerance of 2 and a minus tolerance of 1 gives maximum 502, minimum 499, tolerance range 3, mean 500.50000.
+Equation: The maximum is the nominal plus the plus tolerance, which is 500 plus 2, which is 502.</pre></li><li><h2>The Dimension Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. nominal 100 with a plus tolerance of 0.20000 and a minus tolerance of 0.10000 gives maximum 100.20000, minimum 99.90000, tolerance range 0.30000, mean 100.05000. Each input is twice the textbook input.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre># cad-dimension-calculator-signature record 19: The Dimension Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    nominal = inp.get(&quot;nominal&quot;)
+    tp = inp.get(&quot;tolerance_plus&quot;)
+    tm = inp.get(&quot;tolerance_minus&quot;)
+    if not _is_num(nominal) or nominal &lt; 0 or nominal &gt; 10000:
+        return {&quot;error&quot;: &quot;The nominal must be a number from zero to ten thousand.&quot;}
+    if not _is_num(tp) or tp &lt; 0 or tp &gt; 100:
+        return {&quot;error&quot;: &quot;The plus tolerance must be a number from zero to one hundred.&quot;}
+    if not _is_num(tm) or tm &lt; 0 or tm &gt; 100:
+        return {&quot;error&quot;: &quot;The minus tolerance must be a number from zero to one hundred.&quot;}
+    max_v = _r5(nominal + tp)
+    min_v = _r5(nominal - tm)
+    range_v = _r5(tp + tm)
+    mean_v = _r5((max_v + min_v) / 2)
+    return {&quot;nominal&quot;: _r5(nominal), &quot;tolerance_plus&quot;: _r5(tp), &quot;tolerance_minus&quot;: _r5(tm),
+            &quot;maximum&quot;: max_v, &quot;minimum&quot;: min_v, &quot;tolerance_range&quot;: range_v, &quot;mean&quot;: mean_v}
+
+def _inputs_phrase(inp):
+    return (f&quot;nominal {_fmt(inp.get(&#x27;nominal&#x27;))} with a plus tolerance of {_fmt(inp.get(&#x27;tolerance_plus&#x27;))} &quot;
+            f&quot;and a minus tolerance of {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The maximum is the nominal plus the plus tolerance, which is {_fmt(res[&#x27;nominal&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;tolerance_plus&#x27;])}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The maximum is {_fmt(inp.get(&#x27;nominal&#x27;))} plus {_fmt(inp.get(&#x27;tolerance_plus&#x27;))}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;,
+            f&quot;The minimum is {_fmt(inp.get(&#x27;nominal&#x27;))} minus {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}, which is {_fmt(res[&#x27;minimum&#x27;])}.&quot;,
+            f&quot;The mean is {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two, which is {_fmt(res[&#x27;mean&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it from the ends: {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two &quot;
+            f&quot;is {_fmt(res[&#x27;mean&#x27;])}, the mean.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5((res[&quot;maximum&quot;] + res[&quot;minimum&quot;]) / 2) == res[&quot;mean&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;maximum {_fmt(res[&#x27;maximum&#x27;])}&quot;,
+            f&quot;minimum {_fmt(res[&#x27;minimum&#x27;])}&quot;,
+            f&quot;tolerance range {_fmt(res[&#x27;tolerance_range&#x27;])}&quot;,
+            f&quot;mean {_fmt(res[&#x27;mean&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        nominal = rng.randrange(10, 101)
+        tp = rng.randrange(0, 11) / 10.0
+        tm = rng.randrange(0, 11) / 10.0
+        if _r5(tp + tm) &gt; 1:
+            over += 1
+    return f&quot;100 seeded dimensions: {over} with a tolerance range over one and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nominal&#x27;: 100, &#x27;tolerance_plus&#x27;: 0.2, &#x27;tolerance_minus&#x27;: 0.1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: nominal 100 with a plus tolerance of 0.20000 and a minus tolerance of 0.10000 gives maximum 100.20000, minimum 99.90000, tolerance range 0.30000, mean 100.05000.
+Equation: The maximum is the nominal plus the plus tolerance, which is 100 plus 0.20000, which is 100.20000.
+Each input is twice the textbook input.</pre></li><li><h2>The Dimension Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. nominal 25 with a plus tolerance of 0.05000 and a minus tolerance of 0.02500 gives maximum 25.05000, minimum 24.97500, tolerance range 0.07500, mean 25.01250. Each input is half the textbook input.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre># cad-dimension-calculator-signature record 20: The Dimension Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    nominal = inp.get(&quot;nominal&quot;)
+    tp = inp.get(&quot;tolerance_plus&quot;)
+    tm = inp.get(&quot;tolerance_minus&quot;)
+    if not _is_num(nominal) or nominal &lt; 0 or nominal &gt; 10000:
+        return {&quot;error&quot;: &quot;The nominal must be a number from zero to ten thousand.&quot;}
+    if not _is_num(tp) or tp &lt; 0 or tp &gt; 100:
+        return {&quot;error&quot;: &quot;The plus tolerance must be a number from zero to one hundred.&quot;}
+    if not _is_num(tm) or tm &lt; 0 or tm &gt; 100:
+        return {&quot;error&quot;: &quot;The minus tolerance must be a number from zero to one hundred.&quot;}
+    max_v = _r5(nominal + tp)
+    min_v = _r5(nominal - tm)
+    range_v = _r5(tp + tm)
+    mean_v = _r5((max_v + min_v) / 2)
+    return {&quot;nominal&quot;: _r5(nominal), &quot;tolerance_plus&quot;: _r5(tp), &quot;tolerance_minus&quot;: _r5(tm),
+            &quot;maximum&quot;: max_v, &quot;minimum&quot;: min_v, &quot;tolerance_range&quot;: range_v, &quot;mean&quot;: mean_v}
+
+def _inputs_phrase(inp):
+    return (f&quot;nominal {_fmt(inp.get(&#x27;nominal&#x27;))} with a plus tolerance of {_fmt(inp.get(&#x27;tolerance_plus&#x27;))} &quot;
+            f&quot;and a minus tolerance of {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The maximum is the nominal plus the plus tolerance, which is {_fmt(res[&#x27;nominal&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;tolerance_plus&#x27;])}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The maximum is {_fmt(inp.get(&#x27;nominal&#x27;))} plus {_fmt(inp.get(&#x27;tolerance_plus&#x27;))}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;,
+            f&quot;The minimum is {_fmt(inp.get(&#x27;nominal&#x27;))} minus {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}, which is {_fmt(res[&#x27;minimum&#x27;])}.&quot;,
+            f&quot;The mean is {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two, which is {_fmt(res[&#x27;mean&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it from the ends: {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two &quot;
+            f&quot;is {_fmt(res[&#x27;mean&#x27;])}, the mean.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5((res[&quot;maximum&quot;] + res[&quot;minimum&quot;]) / 2) == res[&quot;mean&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;maximum {_fmt(res[&#x27;maximum&#x27;])}&quot;,
+            f&quot;minimum {_fmt(res[&#x27;minimum&#x27;])}&quot;,
+            f&quot;tolerance range {_fmt(res[&#x27;tolerance_range&#x27;])}&quot;,
+            f&quot;mean {_fmt(res[&#x27;mean&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        nominal = rng.randrange(10, 101)
+        tp = rng.randrange(0, 11) / 10.0
+        tm = rng.randrange(0, 11) / 10.0
+        if _r5(tp + tm) &gt; 1:
+            over += 1
+    return f&quot;100 seeded dimensions: {over} with a tolerance range over one and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nominal&#x27;: 25, &#x27;tolerance_plus&#x27;: 0.05, &#x27;tolerance_minus&#x27;: 0.025}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: nominal 25 with a plus tolerance of 0.05000 and a minus tolerance of 0.02500 gives maximum 25.05000, minimum 24.97500, tolerance range 0.07500, mean 25.01250.
+Equation: The maximum is the nominal plus the plus tolerance, which is 25 plus 0.05000, which is 25.05000.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Cad Dimension Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded cad dimension calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded dimensions: 44 with a tolerance range over one and 56 at or under it.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre># cad-dimension-calculator-signature record 21: A Hundred Cad Dimension Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    nominal = inp.get(&quot;nominal&quot;)
+    tp = inp.get(&quot;tolerance_plus&quot;)
+    tm = inp.get(&quot;tolerance_minus&quot;)
+    if not _is_num(nominal) or nominal &lt; 0 or nominal &gt; 10000:
+        return {&quot;error&quot;: &quot;The nominal must be a number from zero to ten thousand.&quot;}
+    if not _is_num(tp) or tp &lt; 0 or tp &gt; 100:
+        return {&quot;error&quot;: &quot;The plus tolerance must be a number from zero to one hundred.&quot;}
+    if not _is_num(tm) or tm &lt; 0 or tm &gt; 100:
+        return {&quot;error&quot;: &quot;The minus tolerance must be a number from zero to one hundred.&quot;}
+    max_v = _r5(nominal + tp)
+    min_v = _r5(nominal - tm)
+    range_v = _r5(tp + tm)
+    mean_v = _r5((max_v + min_v) / 2)
+    return {&quot;nominal&quot;: _r5(nominal), &quot;tolerance_plus&quot;: _r5(tp), &quot;tolerance_minus&quot;: _r5(tm),
+            &quot;maximum&quot;: max_v, &quot;minimum&quot;: min_v, &quot;tolerance_range&quot;: range_v, &quot;mean&quot;: mean_v}
+
+def _inputs_phrase(inp):
+    return (f&quot;nominal {_fmt(inp.get(&#x27;nominal&#x27;))} with a plus tolerance of {_fmt(inp.get(&#x27;tolerance_plus&#x27;))} &quot;
+            f&quot;and a minus tolerance of {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The maximum is the nominal plus the plus tolerance, which is {_fmt(res[&#x27;nominal&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;tolerance_plus&#x27;])}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The maximum is {_fmt(inp.get(&#x27;nominal&#x27;))} plus {_fmt(inp.get(&#x27;tolerance_plus&#x27;))}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;,
+            f&quot;The minimum is {_fmt(inp.get(&#x27;nominal&#x27;))} minus {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}, which is {_fmt(res[&#x27;minimum&#x27;])}.&quot;,
+            f&quot;The mean is {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two, which is {_fmt(res[&#x27;mean&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it from the ends: {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two &quot;
+            f&quot;is {_fmt(res[&#x27;mean&#x27;])}, the mean.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5((res[&quot;maximum&quot;] + res[&quot;minimum&quot;]) / 2) == res[&quot;mean&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;maximum {_fmt(res[&#x27;maximum&#x27;])}&quot;,
+            f&quot;minimum {_fmt(res[&#x27;minimum&#x27;])}&quot;,
+            f&quot;tolerance range {_fmt(res[&#x27;tolerance_range&#x27;])}&quot;,
+            f&quot;mean {_fmt(res[&#x27;mean&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        nominal = rng.randrange(10, 101)
+        tp = rng.randrange(0, 11) / 10.0
+        tm = rng.randrange(0, 11) / 10.0
+        if _r5(tp + tm) &gt; 1:
+            over += 1
+    return f&quot;100 seeded dimensions: {over} with a tolerance range over one and {100 - over} at or under it.&quot;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded dimensions: 44 with a tolerance range over one and 56 at or under it.</pre></li><li><h2>A Final Cad Dimension Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final cad dimension calculator gathers every measure at once, so the whole calculator can be seen in one worked example. nominal 50 with a plus tolerance of 0.10000 and a minus tolerance of 0.05000 gives maximum 50.10000, minimum 49.95000, tolerance range 0.15000, mean 50.02500. All measures above come from the same inputs.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre># cad-dimension-calculator-signature record 22: A Final Cad Dimension Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    nominal = inp.get(&quot;nominal&quot;)
+    tp = inp.get(&quot;tolerance_plus&quot;)
+    tm = inp.get(&quot;tolerance_minus&quot;)
+    if not _is_num(nominal) or nominal &lt; 0 or nominal &gt; 10000:
+        return {&quot;error&quot;: &quot;The nominal must be a number from zero to ten thousand.&quot;}
+    if not _is_num(tp) or tp &lt; 0 or tp &gt; 100:
+        return {&quot;error&quot;: &quot;The plus tolerance must be a number from zero to one hundred.&quot;}
+    if not _is_num(tm) or tm &lt; 0 or tm &gt; 100:
+        return {&quot;error&quot;: &quot;The minus tolerance must be a number from zero to one hundred.&quot;}
+    max_v = _r5(nominal + tp)
+    min_v = _r5(nominal - tm)
+    range_v = _r5(tp + tm)
+    mean_v = _r5((max_v + min_v) / 2)
+    return {&quot;nominal&quot;: _r5(nominal), &quot;tolerance_plus&quot;: _r5(tp), &quot;tolerance_minus&quot;: _r5(tm),
+            &quot;maximum&quot;: max_v, &quot;minimum&quot;: min_v, &quot;tolerance_range&quot;: range_v, &quot;mean&quot;: mean_v}
+
+def _inputs_phrase(inp):
+    return (f&quot;nominal {_fmt(inp.get(&#x27;nominal&#x27;))} with a plus tolerance of {_fmt(inp.get(&#x27;tolerance_plus&#x27;))} &quot;
+            f&quot;and a minus tolerance of {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The maximum is the nominal plus the plus tolerance, which is {_fmt(res[&#x27;nominal&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;tolerance_plus&#x27;])}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The maximum is {_fmt(inp.get(&#x27;nominal&#x27;))} plus {_fmt(inp.get(&#x27;tolerance_plus&#x27;))}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;,
+            f&quot;The minimum is {_fmt(inp.get(&#x27;nominal&#x27;))} minus {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}, which is {_fmt(res[&#x27;minimum&#x27;])}.&quot;,
+            f&quot;The mean is {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two, which is {_fmt(res[&#x27;mean&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it from the ends: {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two &quot;
+            f&quot;is {_fmt(res[&#x27;mean&#x27;])}, the mean.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5((res[&quot;maximum&quot;] + res[&quot;minimum&quot;]) / 2) == res[&quot;mean&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;maximum {_fmt(res[&#x27;maximum&#x27;])}&quot;,
+            f&quot;minimum {_fmt(res[&#x27;minimum&#x27;])}&quot;,
+            f&quot;tolerance range {_fmt(res[&#x27;tolerance_range&#x27;])}&quot;,
+            f&quot;mean {_fmt(res[&#x27;mean&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        nominal = rng.randrange(10, 101)
+        tp = rng.randrange(0, 11) / 10.0
+        tm = rng.randrange(0, 11) / 10.0
+        if _r5(tp + tm) &gt; 1:
+            over += 1
+    return f&quot;100 seeded dimensions: {over} with a tolerance range over one and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nominal&#x27;: 50, &#x27;tolerance_plus&#x27;: 0.1, &#x27;tolerance_minus&#x27;: 0.05}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: nominal 50 with a plus tolerance of 0.10000 and a minus tolerance of 0.05000 gives maximum 50.10000, minimum 49.95000, tolerance range 0.15000, mean 50.02500.
+Equation: The maximum is the nominal plus the plus tolerance, which is 50 plus 0.10000, which is 50.10000.
+All measures above come from the same inputs.</pre></li><li><h2>The Cad Dimension Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. nominal 50 with a plus tolerance of 0.10000 and a minus tolerance of 0.05000 gives maximum 50.10000, minimum 49.95000, tolerance range 0.15000, mean 50.02500. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre># cad-dimension-calculator-signature record 23: The Cad Dimension Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    nominal = inp.get(&quot;nominal&quot;)
+    tp = inp.get(&quot;tolerance_plus&quot;)
+    tm = inp.get(&quot;tolerance_minus&quot;)
+    if not _is_num(nominal) or nominal &lt; 0 or nominal &gt; 10000:
+        return {&quot;error&quot;: &quot;The nominal must be a number from zero to ten thousand.&quot;}
+    if not _is_num(tp) or tp &lt; 0 or tp &gt; 100:
+        return {&quot;error&quot;: &quot;The plus tolerance must be a number from zero to one hundred.&quot;}
+    if not _is_num(tm) or tm &lt; 0 or tm &gt; 100:
+        return {&quot;error&quot;: &quot;The minus tolerance must be a number from zero to one hundred.&quot;}
+    max_v = _r5(nominal + tp)
+    min_v = _r5(nominal - tm)
+    range_v = _r5(tp + tm)
+    mean_v = _r5((max_v + min_v) / 2)
+    return {&quot;nominal&quot;: _r5(nominal), &quot;tolerance_plus&quot;: _r5(tp), &quot;tolerance_minus&quot;: _r5(tm),
+            &quot;maximum&quot;: max_v, &quot;minimum&quot;: min_v, &quot;tolerance_range&quot;: range_v, &quot;mean&quot;: mean_v}
+
+def _inputs_phrase(inp):
+    return (f&quot;nominal {_fmt(inp.get(&#x27;nominal&#x27;))} with a plus tolerance of {_fmt(inp.get(&#x27;tolerance_plus&#x27;))} &quot;
+            f&quot;and a minus tolerance of {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The maximum is the nominal plus the plus tolerance, which is {_fmt(res[&#x27;nominal&#x27;])} plus &quot;
+            f&quot;{_fmt(res[&#x27;tolerance_plus&#x27;])}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The maximum is {_fmt(inp.get(&#x27;nominal&#x27;))} plus {_fmt(inp.get(&#x27;tolerance_plus&#x27;))}, which is {_fmt(res[&#x27;maximum&#x27;])}.&quot;,
+            f&quot;The minimum is {_fmt(inp.get(&#x27;nominal&#x27;))} minus {_fmt(inp.get(&#x27;tolerance_minus&#x27;))}, which is {_fmt(res[&#x27;minimum&#x27;])}.&quot;,
+            f&quot;The mean is {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two, which is {_fmt(res[&#x27;mean&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it from the ends: {_fmt(res[&#x27;maximum&#x27;])} plus {_fmt(res[&#x27;minimum&#x27;])} over two &quot;
+            f&quot;is {_fmt(res[&#x27;mean&#x27;])}, the mean.&quot;)
+
+def alt_agrees(inp, res):
+    return _r5((res[&quot;maximum&quot;] + res[&quot;minimum&quot;]) / 2) == res[&quot;mean&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;maximum {_fmt(res[&#x27;maximum&#x27;])}&quot;,
+            f&quot;minimum {_fmt(res[&#x27;minimum&#x27;])}&quot;,
+            f&quot;tolerance range {_fmt(res[&#x27;tolerance_range&#x27;])}&quot;,
+            f&quot;mean {_fmt(res[&#x27;mean&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        nominal = rng.randrange(10, 101)
+        tp = rng.randrange(0, 11) / 10.0
+        tm = rng.randrange(0, 11) / 10.0
+        if _r5(tp + tm) &gt; 1:
+            over += 1
+    return f&quot;100 seeded dimensions: {over} with a tolerance range over one and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nominal&#x27;: 50, &#x27;tolerance_plus&#x27;: 0.1, &#x27;tolerance_minus&#x27;: 0.05}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: nominal 50 with a plus tolerance of 0.10000 and a minus tolerance of 0.05000 gives maximum 50.10000, minimum 49.95000, tolerance range 0.15000, mean 50.02500.
+Equation: The maximum is the nominal plus the plus tolerance, which is 50 plus 0.10000, which is 50.10000.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>CAD Dimension Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole cad dimension calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A CAD Dimension Calculator Is; The Maximum; The Minimum; The Tolerance Range; A Dimension Of Nothing; A Rejected Input; The Largest Dimension; A Large Cad Dimension Calculator; A Small Cad Dimension Calculator; A Whole-Number Cad Dimension Calculator; A Second Dimension; The Mean; The Maximum, Again; Checking by Hand; Two Ways to the Same Answer; A Cad Dimension Calculator in the Workshop; The Mean, Once More; A Longer Dimension; The Dimension Doubled; The Dimension Halved; A Hundred Cad Dimension Calculators; A Final Cad Dimension Calculator; The Cad Dimension Calculator&#x27;s Limit.</p><p><b>Math proof:</b> A dimension is a size with room to be wrong, and the room has two sides. The maximum is the nominal plus the plus tolerance. The minimum is the nominal minus the minus tolerance. The range is the plus tolerance plus the minus tolerance. The mean is the maximum plus the minimum over two. Working the mean from the two ends returns the same mean, which is how the answers are checked.</p><p><b>Science proof:</b> No part is ever made exactly to size, so every size carries its own allowed error. The two ends of the error tell the maker how far off the part may be and still fit, and the mean tells where the middle of that room sits.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A CAD Dimension Calculator Is; last: The Cad Dimension Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A CAD Dimension Calculator Is; last: The Cad Dimension Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

@@ -1,0 +1,3256 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Additive Manufacturing Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The Additive Manufacturing Calculator Database (Public)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. An additive manufacturing calculator takes the height, the layer thickness, and the time per layer and returns the layers, the print time, and the printed height. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/additive-manufacturing-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What An Additive Manufacturing Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One additive manufacturing calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. 50 millimetres high at 0.20000 a layer, 30 seconds a layer gives layers 250, print time 2.08333, printed height 50.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre># additive-manufacturing-calculator record 1: What An Additive Manufacturing Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    h = inp.get(&quot;height_mm&quot;)
+    layer = inp.get(&quot;layer_mm&quot;)
+    t = inp.get(&quot;time_per_layer&quot;)
+    if not _is_num(h) or h &lt; 0.01 or h &gt; 10000:
+        return {&quot;error&quot;: &quot;The height must be a number from one hundredth to ten thousand millimetres.&quot;}
+    if not _is_num(layer) or layer &lt; 0.01 or layer &gt; 10:
+        return {&quot;error&quot;: &quot;The layer thickness must be a number from one hundredth to ten millimetres.&quot;}
+    if not _is_num(t) or t &lt; 0.01 or t &gt; 1000000:
+        return {&quot;error&quot;: &quot;The time per layer must be a number from one hundredth to one million seconds.&quot;}
+    layers = math.ceil(h / layer)
+    return {&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t,
+            &quot;layers&quot;: layers,
+            &quot;print_time_hours&quot;: _r5(layers * t / 3600),
+            &quot;printed_height&quot;: _r5(layers * layer)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;height_mm&#x27;))} millimetres high at {_fmt(inp.get(&#x27;layer_mm&#x27;))} a layer, &quot;
+            f&quot;{_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds a layer&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, &quot;
+            f&quot;which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;,
+            f&quot;The print time is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds, over thirty-six hundred, which is {_fmt(res[&#x27;print_time_hours&#x27;])} hours.&quot;,
+            f&quot;The printed height is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;layer_mm&#x27;))}, which is {_fmt(res[&#x27;printed_height&#x27;])} millimetres.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the print the other way, by taking the layers times the layer thickness, &quot;
+            &quot;and the printed height agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;printed_height&quot;] - res[&quot;layers&quot;] * float(inp.get(&quot;layer_mm&quot;))) &lt; 0.001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;layers {_fmt(res[&#x27;layers&#x27;])}&quot;,
+            f&quot;print time {_fmt(res[&#x27;print_time_hours&#x27;])}&quot;,
+            f&quot;printed height {_fmt(res[&#x27;printed_height&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        h = (1 + rng.randrange(1000000)) / 100
+        layer = (1 + rng.randrange(1000)) / 100
+        t = (1 + rng.randrange(100000000)) / 100
+        res = calc_compute({&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t})
+        if &quot;error&quot; not in res and res[&quot;print_time_hours&quot;] &gt; 10:
+            over += 1
+    return f&quot;100 seeded prints: {over} with a print time over ten hours and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;height_mm&#x27;: 50, &#x27;layer_mm&#x27;: 0.2, &#x27;time_per_layer&#x27;: 30}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 50 millimetres high at 0.20000 a layer, 30 seconds a layer gives layers 250, print time 2.08333, printed height 50.
+Equation: The layers are 50 over 0.20000, rounded up, which is 250 layers.</pre></li><li><h2>The Layers</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the layers of an additive manufacturing calculator: the inputs below give the layers step by step. 100 millimetres high at 0.40000 a layer, 60 seconds a layer gives layers 250, print time 4.16667, printed height 100. The focus here is the layers: 250.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre># additive-manufacturing-calculator record 2: The Layers
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    h = inp.get(&quot;height_mm&quot;)
+    layer = inp.get(&quot;layer_mm&quot;)
+    t = inp.get(&quot;time_per_layer&quot;)
+    if not _is_num(h) or h &lt; 0.01 or h &gt; 10000:
+        return {&quot;error&quot;: &quot;The height must be a number from one hundredth to ten thousand millimetres.&quot;}
+    if not _is_num(layer) or layer &lt; 0.01 or layer &gt; 10:
+        return {&quot;error&quot;: &quot;The layer thickness must be a number from one hundredth to ten millimetres.&quot;}
+    if not _is_num(t) or t &lt; 0.01 or t &gt; 1000000:
+        return {&quot;error&quot;: &quot;The time per layer must be a number from one hundredth to one million seconds.&quot;}
+    layers = math.ceil(h / layer)
+    return {&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t,
+            &quot;layers&quot;: layers,
+            &quot;print_time_hours&quot;: _r5(layers * t / 3600),
+            &quot;printed_height&quot;: _r5(layers * layer)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;height_mm&#x27;))} millimetres high at {_fmt(inp.get(&#x27;layer_mm&#x27;))} a layer, &quot;
+            f&quot;{_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds a layer&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, &quot;
+            f&quot;which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;,
+            f&quot;The print time is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds, over thirty-six hundred, which is {_fmt(res[&#x27;print_time_hours&#x27;])} hours.&quot;,
+            f&quot;The printed height is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;layer_mm&#x27;))}, which is {_fmt(res[&#x27;printed_height&#x27;])} millimetres.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the print the other way, by taking the layers times the layer thickness, &quot;
+            &quot;and the printed height agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;printed_height&quot;] - res[&quot;layers&quot;] * float(inp.get(&quot;layer_mm&quot;))) &lt; 0.001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;layers {_fmt(res[&#x27;layers&#x27;])}&quot;,
+            f&quot;print time {_fmt(res[&#x27;print_time_hours&#x27;])}&quot;,
+            f&quot;printed height {_fmt(res[&#x27;printed_height&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        h = (1 + rng.randrange(1000000)) / 100
+        layer = (1 + rng.randrange(1000)) / 100
+        t = (1 + rng.randrange(100000000)) / 100
+        res = calc_compute({&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t})
+        if &quot;error&quot; not in res and res[&quot;print_time_hours&quot;] &gt; 10:
+            over += 1
+    return f&quot;100 seeded prints: {over} with a print time over ten hours and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;height_mm&#x27;: 100, &#x27;layer_mm&#x27;: 0.4, &#x27;time_per_layer&#x27;: 60}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;layers&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;layers&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 100 millimetres high at 0.40000 a layer, 60 seconds a layer gives layers 250, print time 4.16667, printed height 100.
+Equation: The layers are 100 over 0.40000, rounded up, which is 250 layers.
+Focus: The focus here is the layers: 250.</pre></li><li><h2>The Print Time</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the print time of an additive manufacturing calculator: the inputs below give the print time step by step. 25 millimetres high at 0.10000 a layer, 15 seconds a layer gives layers 250, print time 1.04167, printed height 25. The focus here is the print time: 1.04167.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre># additive-manufacturing-calculator record 3: The Print Time
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    h = inp.get(&quot;height_mm&quot;)
+    layer = inp.get(&quot;layer_mm&quot;)
+    t = inp.get(&quot;time_per_layer&quot;)
+    if not _is_num(h) or h &lt; 0.01 or h &gt; 10000:
+        return {&quot;error&quot;: &quot;The height must be a number from one hundredth to ten thousand millimetres.&quot;}
+    if not _is_num(layer) or layer &lt; 0.01 or layer &gt; 10:
+        return {&quot;error&quot;: &quot;The layer thickness must be a number from one hundredth to ten millimetres.&quot;}
+    if not _is_num(t) or t &lt; 0.01 or t &gt; 1000000:
+        return {&quot;error&quot;: &quot;The time per layer must be a number from one hundredth to one million seconds.&quot;}
+    layers = math.ceil(h / layer)
+    return {&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t,
+            &quot;layers&quot;: layers,
+            &quot;print_time_hours&quot;: _r5(layers * t / 3600),
+            &quot;printed_height&quot;: _r5(layers * layer)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;height_mm&#x27;))} millimetres high at {_fmt(inp.get(&#x27;layer_mm&#x27;))} a layer, &quot;
+            f&quot;{_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds a layer&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, &quot;
+            f&quot;which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;,
+            f&quot;The print time is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds, over thirty-six hundred, which is {_fmt(res[&#x27;print_time_hours&#x27;])} hours.&quot;,
+            f&quot;The printed height is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;layer_mm&#x27;))}, which is {_fmt(res[&#x27;printed_height&#x27;])} millimetres.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the print the other way, by taking the layers times the layer thickness, &quot;
+            &quot;and the printed height agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;printed_height&quot;] - res[&quot;layers&quot;] * float(inp.get(&quot;layer_mm&quot;))) &lt; 0.001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;layers {_fmt(res[&#x27;layers&#x27;])}&quot;,
+            f&quot;print time {_fmt(res[&#x27;print_time_hours&#x27;])}&quot;,
+            f&quot;printed height {_fmt(res[&#x27;printed_height&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        h = (1 + rng.randrange(1000000)) / 100
+        layer = (1 + rng.randrange(1000)) / 100
+        t = (1 + rng.randrange(100000000)) / 100
+        res = calc_compute({&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t})
+        if &quot;error&quot; not in res and res[&quot;print_time_hours&quot;] &gt; 10:
+            over += 1
+    return f&quot;100 seeded prints: {over} with a print time over ten hours and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;height_mm&#x27;: 25, &#x27;layer_mm&#x27;: 0.1, &#x27;time_per_layer&#x27;: 15}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;print time&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;print_time_hours&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 25 millimetres high at 0.10000 a layer, 15 seconds a layer gives layers 250, print time 1.04167, printed height 25.
+Equation: The layers are 25 over 0.10000, rounded up, which is 250 layers.
+Focus: The focus here is the print time: 1.04167.</pre></li><li><h2>The Printed Height</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the printed height of an additive manufacturing calculator: the inputs below give the printed height step by step. 10 millimetres high at 0.30000 a layer, 45 seconds a layer gives layers 34, print time 0.42500, printed height 10.20000. The focus here is the printed height: 10.20000.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre># additive-manufacturing-calculator record 4: The Printed Height
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    h = inp.get(&quot;height_mm&quot;)
+    layer = inp.get(&quot;layer_mm&quot;)
+    t = inp.get(&quot;time_per_layer&quot;)
+    if not _is_num(h) or h &lt; 0.01 or h &gt; 10000:
+        return {&quot;error&quot;: &quot;The height must be a number from one hundredth to ten thousand millimetres.&quot;}
+    if not _is_num(layer) or layer &lt; 0.01 or layer &gt; 10:
+        return {&quot;error&quot;: &quot;The layer thickness must be a number from one hundredth to ten millimetres.&quot;}
+    if not _is_num(t) or t &lt; 0.01 or t &gt; 1000000:
+        return {&quot;error&quot;: &quot;The time per layer must be a number from one hundredth to one million seconds.&quot;}
+    layers = math.ceil(h / layer)
+    return {&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t,
+            &quot;layers&quot;: layers,
+            &quot;print_time_hours&quot;: _r5(layers * t / 3600),
+            &quot;printed_height&quot;: _r5(layers * layer)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;height_mm&#x27;))} millimetres high at {_fmt(inp.get(&#x27;layer_mm&#x27;))} a layer, &quot;
+            f&quot;{_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds a layer&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, &quot;
+            f&quot;which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;,
+            f&quot;The print time is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds, over thirty-six hundred, which is {_fmt(res[&#x27;print_time_hours&#x27;])} hours.&quot;,
+            f&quot;The printed height is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;layer_mm&#x27;))}, which is {_fmt(res[&#x27;printed_height&#x27;])} millimetres.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the print the other way, by taking the layers times the layer thickness, &quot;
+            &quot;and the printed height agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;printed_height&quot;] - res[&quot;layers&quot;] * float(inp.get(&quot;layer_mm&quot;))) &lt; 0.001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;layers {_fmt(res[&#x27;layers&#x27;])}&quot;,
+            f&quot;print time {_fmt(res[&#x27;print_time_hours&#x27;])}&quot;,
+            f&quot;printed height {_fmt(res[&#x27;printed_height&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        h = (1 + rng.randrange(1000000)) / 100
+        layer = (1 + rng.randrange(1000)) / 100
+        t = (1 + rng.randrange(100000000)) / 100
+        res = calc_compute({&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t})
+        if &quot;error&quot; not in res and res[&quot;print_time_hours&quot;] &gt; 10:
+            over += 1
+    return f&quot;100 seeded prints: {over} with a print time over ten hours and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;height_mm&#x27;: 10, &#x27;layer_mm&#x27;: 0.3, &#x27;time_per_layer&#x27;: 45}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;printed height&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;printed_height&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 10 millimetres high at 0.30000 a layer, 45 seconds a layer gives layers 34, print time 0.42500, printed height 10.20000.
+Equation: The layers are 10 over 0.30000, rounded up, which is 34 layers.
+Focus: The focus here is the printed height: 10.20000.</pre></li><li><h2>The Thinnest Print</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. 0.01000 millimetres high at 0.01000 a layer, 0.01000 seconds a layer gives layers 1, print time 0, printed height 0.01000.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre># additive-manufacturing-calculator record 5: The Thinnest Print
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    h = inp.get(&quot;height_mm&quot;)
+    layer = inp.get(&quot;layer_mm&quot;)
+    t = inp.get(&quot;time_per_layer&quot;)
+    if not _is_num(h) or h &lt; 0.01 or h &gt; 10000:
+        return {&quot;error&quot;: &quot;The height must be a number from one hundredth to ten thousand millimetres.&quot;}
+    if not _is_num(layer) or layer &lt; 0.01 or layer &gt; 10:
+        return {&quot;error&quot;: &quot;The layer thickness must be a number from one hundredth to ten millimetres.&quot;}
+    if not _is_num(t) or t &lt; 0.01 or t &gt; 1000000:
+        return {&quot;error&quot;: &quot;The time per layer must be a number from one hundredth to one million seconds.&quot;}
+    layers = math.ceil(h / layer)
+    return {&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t,
+            &quot;layers&quot;: layers,
+            &quot;print_time_hours&quot;: _r5(layers * t / 3600),
+            &quot;printed_height&quot;: _r5(layers * layer)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;height_mm&#x27;))} millimetres high at {_fmt(inp.get(&#x27;layer_mm&#x27;))} a layer, &quot;
+            f&quot;{_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds a layer&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, &quot;
+            f&quot;which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;,
+            f&quot;The print time is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds, over thirty-six hundred, which is {_fmt(res[&#x27;print_time_hours&#x27;])} hours.&quot;,
+            f&quot;The printed height is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;layer_mm&#x27;))}, which is {_fmt(res[&#x27;printed_height&#x27;])} millimetres.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the print the other way, by taking the layers times the layer thickness, &quot;
+            &quot;and the printed height agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;printed_height&quot;] - res[&quot;layers&quot;] * float(inp.get(&quot;layer_mm&quot;))) &lt; 0.001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;layers {_fmt(res[&#x27;layers&#x27;])}&quot;,
+            f&quot;print time {_fmt(res[&#x27;print_time_hours&#x27;])}&quot;,
+            f&quot;printed height {_fmt(res[&#x27;printed_height&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        h = (1 + rng.randrange(1000000)) / 100
+        layer = (1 + rng.randrange(1000)) / 100
+        t = (1 + rng.randrange(100000000)) / 100
+        res = calc_compute({&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t})
+        if &quot;error&quot; not in res and res[&quot;print_time_hours&quot;] &gt; 10:
+            over += 1
+    return f&quot;100 seeded prints: {over} with a print time over ten hours and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;height_mm&#x27;: 0.01, &#x27;layer_mm&#x27;: 0.01, &#x27;time_per_layer&#x27;: 0.01}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 0.01000 millimetres high at 0.01000 a layer, 0.01000 seconds a layer gives layers 1, print time 0, printed height 0.01000.
+Equation: The layers are 0.01000 over 0.01000, rounded up, which is 1 layers.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. 50 millimetres high at 0 a layer, 30 seconds a layer is rejected: The layer thickness must be a number from one hundredth to ten millimetres.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre># additive-manufacturing-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    h = inp.get(&quot;height_mm&quot;)
+    layer = inp.get(&quot;layer_mm&quot;)
+    t = inp.get(&quot;time_per_layer&quot;)
+    if not _is_num(h) or h &lt; 0.01 or h &gt; 10000:
+        return {&quot;error&quot;: &quot;The height must be a number from one hundredth to ten thousand millimetres.&quot;}
+    if not _is_num(layer) or layer &lt; 0.01 or layer &gt; 10:
+        return {&quot;error&quot;: &quot;The layer thickness must be a number from one hundredth to ten millimetres.&quot;}
+    if not _is_num(t) or t &lt; 0.01 or t &gt; 1000000:
+        return {&quot;error&quot;: &quot;The time per layer must be a number from one hundredth to one million seconds.&quot;}
+    layers = math.ceil(h / layer)
+    return {&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t,
+            &quot;layers&quot;: layers,
+            &quot;print_time_hours&quot;: _r5(layers * t / 3600),
+            &quot;printed_height&quot;: _r5(layers * layer)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;height_mm&#x27;))} millimetres high at {_fmt(inp.get(&#x27;layer_mm&#x27;))} a layer, &quot;
+            f&quot;{_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds a layer&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, &quot;
+            f&quot;which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;,
+            f&quot;The print time is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds, over thirty-six hundred, which is {_fmt(res[&#x27;print_time_hours&#x27;])} hours.&quot;,
+            f&quot;The printed height is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;layer_mm&#x27;))}, which is {_fmt(res[&#x27;printed_height&#x27;])} millimetres.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the print the other way, by taking the layers times the layer thickness, &quot;
+            &quot;and the printed height agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;printed_height&quot;] - res[&quot;layers&quot;] * float(inp.get(&quot;layer_mm&quot;))) &lt; 0.001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;layers {_fmt(res[&#x27;layers&#x27;])}&quot;,
+            f&quot;print time {_fmt(res[&#x27;print_time_hours&#x27;])}&quot;,
+            f&quot;printed height {_fmt(res[&#x27;printed_height&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        h = (1 + rng.randrange(1000000)) / 100
+        layer = (1 + rng.randrange(1000)) / 100
+        t = (1 + rng.randrange(100000000)) / 100
+        res = calc_compute({&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t})
+        if &quot;error&quot; not in res and res[&quot;print_time_hours&quot;] &gt; 10:
+            over += 1
+    return f&quot;100 seeded prints: {over} with a print time over ten hours and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;height_mm&#x27;: 50, &#x27;layer_mm&#x27;: 0, &#x27;time_per_layer&#x27;: 30}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 50 millimetres high at 0 a layer, 30 seconds a layer is rejected: The layer thickness must be a number from one hundredth to ten millimetres.</pre></li><li><h2>The Largest Print</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. 10000 millimetres high at 10 a layer, 1000000 seconds a layer gives layers 1000, print time 277777.77778, printed height 10000.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre># additive-manufacturing-calculator record 7: The Largest Print
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    h = inp.get(&quot;height_mm&quot;)
+    layer = inp.get(&quot;layer_mm&quot;)
+    t = inp.get(&quot;time_per_layer&quot;)
+    if not _is_num(h) or h &lt; 0.01 or h &gt; 10000:
+        return {&quot;error&quot;: &quot;The height must be a number from one hundredth to ten thousand millimetres.&quot;}
+    if not _is_num(layer) or layer &lt; 0.01 or layer &gt; 10:
+        return {&quot;error&quot;: &quot;The layer thickness must be a number from one hundredth to ten millimetres.&quot;}
+    if not _is_num(t) or t &lt; 0.01 or t &gt; 1000000:
+        return {&quot;error&quot;: &quot;The time per layer must be a number from one hundredth to one million seconds.&quot;}
+    layers = math.ceil(h / layer)
+    return {&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t,
+            &quot;layers&quot;: layers,
+            &quot;print_time_hours&quot;: _r5(layers * t / 3600),
+            &quot;printed_height&quot;: _r5(layers * layer)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;height_mm&#x27;))} millimetres high at {_fmt(inp.get(&#x27;layer_mm&#x27;))} a layer, &quot;
+            f&quot;{_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds a layer&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, &quot;
+            f&quot;which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;,
+            f&quot;The print time is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds, over thirty-six hundred, which is {_fmt(res[&#x27;print_time_hours&#x27;])} hours.&quot;,
+            f&quot;The printed height is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;layer_mm&#x27;))}, which is {_fmt(res[&#x27;printed_height&#x27;])} millimetres.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the print the other way, by taking the layers times the layer thickness, &quot;
+            &quot;and the printed height agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;printed_height&quot;] - res[&quot;layers&quot;] * float(inp.get(&quot;layer_mm&quot;))) &lt; 0.001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;layers {_fmt(res[&#x27;layers&#x27;])}&quot;,
+            f&quot;print time {_fmt(res[&#x27;print_time_hours&#x27;])}&quot;,
+            f&quot;printed height {_fmt(res[&#x27;printed_height&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        h = (1 + rng.randrange(1000000)) / 100
+        layer = (1 + rng.randrange(1000)) / 100
+        t = (1 + rng.randrange(100000000)) / 100
+        res = calc_compute({&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t})
+        if &quot;error&quot; not in res and res[&quot;print_time_hours&quot;] &gt; 10:
+            over += 1
+    return f&quot;100 seeded prints: {over} with a print time over ten hours and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;height_mm&#x27;: 10000, &#x27;layer_mm&#x27;: 10, &#x27;time_per_layer&#x27;: 1000000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 10000 millimetres high at 10 a layer, 1000000 seconds a layer gives layers 1000, print time 277777.77778, printed height 10000.
+Equation: The layers are 10000 over 10, rounded up, which is 1000 layers.</pre></li><li><h2>A Large Additive Manufacturing Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large additive manufacturing calculator follows the same rules as a small one: only the size changes. 1000 millimetres high at 0.50000 a layer, 120 seconds a layer gives layers 2000, print time 66.66667, printed height 1000.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre># additive-manufacturing-calculator record 8: A Large Additive Manufacturing Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    h = inp.get(&quot;height_mm&quot;)
+    layer = inp.get(&quot;layer_mm&quot;)
+    t = inp.get(&quot;time_per_layer&quot;)
+    if not _is_num(h) or h &lt; 0.01 or h &gt; 10000:
+        return {&quot;error&quot;: &quot;The height must be a number from one hundredth to ten thousand millimetres.&quot;}
+    if not _is_num(layer) or layer &lt; 0.01 or layer &gt; 10:
+        return {&quot;error&quot;: &quot;The layer thickness must be a number from one hundredth to ten millimetres.&quot;}
+    if not _is_num(t) or t &lt; 0.01 or t &gt; 1000000:
+        return {&quot;error&quot;: &quot;The time per layer must be a number from one hundredth to one million seconds.&quot;}
+    layers = math.ceil(h / layer)
+    return {&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t,
+            &quot;layers&quot;: layers,
+            &quot;print_time_hours&quot;: _r5(layers * t / 3600),
+            &quot;printed_height&quot;: _r5(layers * layer)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;height_mm&#x27;))} millimetres high at {_fmt(inp.get(&#x27;layer_mm&#x27;))} a layer, &quot;
+            f&quot;{_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds a layer&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, &quot;
+            f&quot;which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;,
+            f&quot;The print time is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds, over thirty-six hundred, which is {_fmt(res[&#x27;print_time_hours&#x27;])} hours.&quot;,
+            f&quot;The printed height is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;layer_mm&#x27;))}, which is {_fmt(res[&#x27;printed_height&#x27;])} millimetres.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the print the other way, by taking the layers times the layer thickness, &quot;
+            &quot;and the printed height agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;printed_height&quot;] - res[&quot;layers&quot;] * float(inp.get(&quot;layer_mm&quot;))) &lt; 0.001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;layers {_fmt(res[&#x27;layers&#x27;])}&quot;,
+            f&quot;print time {_fmt(res[&#x27;print_time_hours&#x27;])}&quot;,
+            f&quot;printed height {_fmt(res[&#x27;printed_height&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        h = (1 + rng.randrange(1000000)) / 100
+        layer = (1 + rng.randrange(1000)) / 100
+        t = (1 + rng.randrange(100000000)) / 100
+        res = calc_compute({&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t})
+        if &quot;error&quot; not in res and res[&quot;print_time_hours&quot;] &gt; 10:
+            over += 1
+    return f&quot;100 seeded prints: {over} with a print time over ten hours and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;height_mm&#x27;: 1000, &#x27;layer_mm&#x27;: 0.5, &#x27;time_per_layer&#x27;: 120}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 1000 millimetres high at 0.50000 a layer, 120 seconds a layer gives layers 2000, print time 66.66667, printed height 1000.
+Equation: The layers are 1000 over 0.50000, rounded up, which is 2000 layers.</pre></li><li><h2>A Small Additive Manufacturing Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small additive manufacturing calculator follows the same rules as a large one: only the size changes. 1 millimetres high at 0.05000 a layer, 10 seconds a layer gives layers 20, print time 0.05556, printed height 1.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre># additive-manufacturing-calculator record 9: A Small Additive Manufacturing Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    h = inp.get(&quot;height_mm&quot;)
+    layer = inp.get(&quot;layer_mm&quot;)
+    t = inp.get(&quot;time_per_layer&quot;)
+    if not _is_num(h) or h &lt; 0.01 or h &gt; 10000:
+        return {&quot;error&quot;: &quot;The height must be a number from one hundredth to ten thousand millimetres.&quot;}
+    if not _is_num(layer) or layer &lt; 0.01 or layer &gt; 10:
+        return {&quot;error&quot;: &quot;The layer thickness must be a number from one hundredth to ten millimetres.&quot;}
+    if not _is_num(t) or t &lt; 0.01 or t &gt; 1000000:
+        return {&quot;error&quot;: &quot;The time per layer must be a number from one hundredth to one million seconds.&quot;}
+    layers = math.ceil(h / layer)
+    return {&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t,
+            &quot;layers&quot;: layers,
+            &quot;print_time_hours&quot;: _r5(layers * t / 3600),
+            &quot;printed_height&quot;: _r5(layers * layer)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;height_mm&#x27;))} millimetres high at {_fmt(inp.get(&#x27;layer_mm&#x27;))} a layer, &quot;
+            f&quot;{_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds a layer&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, &quot;
+            f&quot;which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;,
+            f&quot;The print time is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds, over thirty-six hundred, which is {_fmt(res[&#x27;print_time_hours&#x27;])} hours.&quot;,
+            f&quot;The printed height is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;layer_mm&#x27;))}, which is {_fmt(res[&#x27;printed_height&#x27;])} millimetres.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the print the other way, by taking the layers times the layer thickness, &quot;
+            &quot;and the printed height agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;printed_height&quot;] - res[&quot;layers&quot;] * float(inp.get(&quot;layer_mm&quot;))) &lt; 0.001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;layers {_fmt(res[&#x27;layers&#x27;])}&quot;,
+            f&quot;print time {_fmt(res[&#x27;print_time_hours&#x27;])}&quot;,
+            f&quot;printed height {_fmt(res[&#x27;printed_height&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        h = (1 + rng.randrange(1000000)) / 100
+        layer = (1 + rng.randrange(1000)) / 100
+        t = (1 + rng.randrange(100000000)) / 100
+        res = calc_compute({&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t})
+        if &quot;error&quot; not in res and res[&quot;print_time_hours&quot;] &gt; 10:
+            over += 1
+    return f&quot;100 seeded prints: {over} with a print time over ten hours and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;height_mm&#x27;: 1, &#x27;layer_mm&#x27;: 0.05, &#x27;time_per_layer&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 1 millimetres high at 0.05000 a layer, 10 seconds a layer gives layers 20, print time 0.05556, printed height 1.
+Equation: The layers are 1 over 0.05000, rounded up, which is 20 layers.</pre></li><li><h2>A Whole-Number Additive Manufacturing Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. 60 millimetres high at 0.30000 a layer, 20 seconds a layer gives layers 200, print time 1.11111, printed height 60.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre># additive-manufacturing-calculator record 10: A Whole-Number Additive Manufacturing Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    h = inp.get(&quot;height_mm&quot;)
+    layer = inp.get(&quot;layer_mm&quot;)
+    t = inp.get(&quot;time_per_layer&quot;)
+    if not _is_num(h) or h &lt; 0.01 or h &gt; 10000:
+        return {&quot;error&quot;: &quot;The height must be a number from one hundredth to ten thousand millimetres.&quot;}
+    if not _is_num(layer) or layer &lt; 0.01 or layer &gt; 10:
+        return {&quot;error&quot;: &quot;The layer thickness must be a number from one hundredth to ten millimetres.&quot;}
+    if not _is_num(t) or t &lt; 0.01 or t &gt; 1000000:
+        return {&quot;error&quot;: &quot;The time per layer must be a number from one hundredth to one million seconds.&quot;}
+    layers = math.ceil(h / layer)
+    return {&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t,
+            &quot;layers&quot;: layers,
+            &quot;print_time_hours&quot;: _r5(layers * t / 3600),
+            &quot;printed_height&quot;: _r5(layers * layer)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;height_mm&#x27;))} millimetres high at {_fmt(inp.get(&#x27;layer_mm&#x27;))} a layer, &quot;
+            f&quot;{_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds a layer&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, &quot;
+            f&quot;which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;,
+            f&quot;The print time is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds, over thirty-six hundred, which is {_fmt(res[&#x27;print_time_hours&#x27;])} hours.&quot;,
+            f&quot;The printed height is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;layer_mm&#x27;))}, which is {_fmt(res[&#x27;printed_height&#x27;])} millimetres.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the print the other way, by taking the layers times the layer thickness, &quot;
+            &quot;and the printed height agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;printed_height&quot;] - res[&quot;layers&quot;] * float(inp.get(&quot;layer_mm&quot;))) &lt; 0.001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;layers {_fmt(res[&#x27;layers&#x27;])}&quot;,
+            f&quot;print time {_fmt(res[&#x27;print_time_hours&#x27;])}&quot;,
+            f&quot;printed height {_fmt(res[&#x27;printed_height&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        h = (1 + rng.randrange(1000000)) / 100
+        layer = (1 + rng.randrange(1000)) / 100
+        t = (1 + rng.randrange(100000000)) / 100
+        res = calc_compute({&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t})
+        if &quot;error&quot; not in res and res[&quot;print_time_hours&quot;] &gt; 10:
+            over += 1
+    return f&quot;100 seeded prints: {over} with a print time over ten hours and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;height_mm&#x27;: 60, &#x27;layer_mm&#x27;: 0.3, &#x27;time_per_layer&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 60 millimetres high at 0.30000 a layer, 20 seconds a layer gives layers 200, print time 1.11111, printed height 60.
+Equation: The layers are 60 over 0.30000, rounded up, which is 200 layers.</pre></li><li><h2>A Second Print</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. 50 millimetres high at 0.20000 a layer, 30 seconds a layer gives layers 250, print time 2.08333, printed height 50.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre># additive-manufacturing-calculator record 11: A Second Print
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    h = inp.get(&quot;height_mm&quot;)
+    layer = inp.get(&quot;layer_mm&quot;)
+    t = inp.get(&quot;time_per_layer&quot;)
+    if not _is_num(h) or h &lt; 0.01 or h &gt; 10000:
+        return {&quot;error&quot;: &quot;The height must be a number from one hundredth to ten thousand millimetres.&quot;}
+    if not _is_num(layer) or layer &lt; 0.01 or layer &gt; 10:
+        return {&quot;error&quot;: &quot;The layer thickness must be a number from one hundredth to ten millimetres.&quot;}
+    if not _is_num(t) or t &lt; 0.01 or t &gt; 1000000:
+        return {&quot;error&quot;: &quot;The time per layer must be a number from one hundredth to one million seconds.&quot;}
+    layers = math.ceil(h / layer)
+    return {&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t,
+            &quot;layers&quot;: layers,
+            &quot;print_time_hours&quot;: _r5(layers * t / 3600),
+            &quot;printed_height&quot;: _r5(layers * layer)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;height_mm&#x27;))} millimetres high at {_fmt(inp.get(&#x27;layer_mm&#x27;))} a layer, &quot;
+            f&quot;{_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds a layer&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, &quot;
+            f&quot;which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;,
+            f&quot;The print time is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds, over thirty-six hundred, which is {_fmt(res[&#x27;print_time_hours&#x27;])} hours.&quot;,
+            f&quot;The printed height is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;layer_mm&#x27;))}, which is {_fmt(res[&#x27;printed_height&#x27;])} millimetres.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the print the other way, by taking the layers times the layer thickness, &quot;
+            &quot;and the printed height agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;printed_height&quot;] - res[&quot;layers&quot;] * float(inp.get(&quot;layer_mm&quot;))) &lt; 0.001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;layers {_fmt(res[&#x27;layers&#x27;])}&quot;,
+            f&quot;print time {_fmt(res[&#x27;print_time_hours&#x27;])}&quot;,
+            f&quot;printed height {_fmt(res[&#x27;printed_height&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        h = (1 + rng.randrange(1000000)) / 100
+        layer = (1 + rng.randrange(1000)) / 100
+        t = (1 + rng.randrange(100000000)) / 100
+        res = calc_compute({&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t})
+        if &quot;error&quot; not in res and res[&quot;print_time_hours&quot;] &gt; 10:
+            over += 1
+    return f&quot;100 seeded prints: {over} with a print time over ten hours and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;height_mm&#x27;: 50, &#x27;layer_mm&#x27;: 0.2, &#x27;time_per_layer&#x27;: 30}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 50 millimetres high at 0.20000 a layer, 30 seconds a layer gives layers 250, print time 2.08333, printed height 50.
+Equation: The layers are 50 over 0.20000, rounded up, which is 250 layers.</pre></li><li><h2>The Layers, Again</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the layers, again of an additive manufacturing calculator: the inputs below give the layers, again step by step. 100 millimetres high at 0.40000 a layer, 60 seconds a layer gives layers 250, print time 4.16667, printed height 100. The focus here is the layers, again: 250.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre># additive-manufacturing-calculator record 12: The Layers, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    h = inp.get(&quot;height_mm&quot;)
+    layer = inp.get(&quot;layer_mm&quot;)
+    t = inp.get(&quot;time_per_layer&quot;)
+    if not _is_num(h) or h &lt; 0.01 or h &gt; 10000:
+        return {&quot;error&quot;: &quot;The height must be a number from one hundredth to ten thousand millimetres.&quot;}
+    if not _is_num(layer) or layer &lt; 0.01 or layer &gt; 10:
+        return {&quot;error&quot;: &quot;The layer thickness must be a number from one hundredth to ten millimetres.&quot;}
+    if not _is_num(t) or t &lt; 0.01 or t &gt; 1000000:
+        return {&quot;error&quot;: &quot;The time per layer must be a number from one hundredth to one million seconds.&quot;}
+    layers = math.ceil(h / layer)
+    return {&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t,
+            &quot;layers&quot;: layers,
+            &quot;print_time_hours&quot;: _r5(layers * t / 3600),
+            &quot;printed_height&quot;: _r5(layers * layer)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;height_mm&#x27;))} millimetres high at {_fmt(inp.get(&#x27;layer_mm&#x27;))} a layer, &quot;
+            f&quot;{_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds a layer&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, &quot;
+            f&quot;which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;,
+            f&quot;The print time is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds, over thirty-six hundred, which is {_fmt(res[&#x27;print_time_hours&#x27;])} hours.&quot;,
+            f&quot;The printed height is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;layer_mm&#x27;))}, which is {_fmt(res[&#x27;printed_height&#x27;])} millimetres.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the print the other way, by taking the layers times the layer thickness, &quot;
+            &quot;and the printed height agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;printed_height&quot;] - res[&quot;layers&quot;] * float(inp.get(&quot;layer_mm&quot;))) &lt; 0.001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;layers {_fmt(res[&#x27;layers&#x27;])}&quot;,
+            f&quot;print time {_fmt(res[&#x27;print_time_hours&#x27;])}&quot;,
+            f&quot;printed height {_fmt(res[&#x27;printed_height&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        h = (1 + rng.randrange(1000000)) / 100
+        layer = (1 + rng.randrange(1000)) / 100
+        t = (1 + rng.randrange(100000000)) / 100
+        res = calc_compute({&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t})
+        if &quot;error&quot; not in res and res[&quot;print_time_hours&quot;] &gt; 10:
+            over += 1
+    return f&quot;100 seeded prints: {over} with a print time over ten hours and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;height_mm&#x27;: 100, &#x27;layer_mm&#x27;: 0.4, &#x27;time_per_layer&#x27;: 60}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;layers, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;layers&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 100 millimetres high at 0.40000 a layer, 60 seconds a layer gives layers 250, print time 4.16667, printed height 100.
+Equation: The layers are 100 over 0.40000, rounded up, which is 250 layers.
+Focus: The focus here is the layers, again: 250.</pre></li><li><h2>The Print Time, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the print time, again of an additive manufacturing calculator: the inputs below give the print time, again step by step. 25 millimetres high at 0.10000 a layer, 15 seconds a layer gives layers 250, print time 1.04167, printed height 25. The focus here is the print time, again: 1.04167.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre># additive-manufacturing-calculator record 13: The Print Time, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    h = inp.get(&quot;height_mm&quot;)
+    layer = inp.get(&quot;layer_mm&quot;)
+    t = inp.get(&quot;time_per_layer&quot;)
+    if not _is_num(h) or h &lt; 0.01 or h &gt; 10000:
+        return {&quot;error&quot;: &quot;The height must be a number from one hundredth to ten thousand millimetres.&quot;}
+    if not _is_num(layer) or layer &lt; 0.01 or layer &gt; 10:
+        return {&quot;error&quot;: &quot;The layer thickness must be a number from one hundredth to ten millimetres.&quot;}
+    if not _is_num(t) or t &lt; 0.01 or t &gt; 1000000:
+        return {&quot;error&quot;: &quot;The time per layer must be a number from one hundredth to one million seconds.&quot;}
+    layers = math.ceil(h / layer)
+    return {&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t,
+            &quot;layers&quot;: layers,
+            &quot;print_time_hours&quot;: _r5(layers * t / 3600),
+            &quot;printed_height&quot;: _r5(layers * layer)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;height_mm&#x27;))} millimetres high at {_fmt(inp.get(&#x27;layer_mm&#x27;))} a layer, &quot;
+            f&quot;{_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds a layer&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, &quot;
+            f&quot;which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;,
+            f&quot;The print time is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds, over thirty-six hundred, which is {_fmt(res[&#x27;print_time_hours&#x27;])} hours.&quot;,
+            f&quot;The printed height is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;layer_mm&#x27;))}, which is {_fmt(res[&#x27;printed_height&#x27;])} millimetres.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the print the other way, by taking the layers times the layer thickness, &quot;
+            &quot;and the printed height agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;printed_height&quot;] - res[&quot;layers&quot;] * float(inp.get(&quot;layer_mm&quot;))) &lt; 0.001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;layers {_fmt(res[&#x27;layers&#x27;])}&quot;,
+            f&quot;print time {_fmt(res[&#x27;print_time_hours&#x27;])}&quot;,
+            f&quot;printed height {_fmt(res[&#x27;printed_height&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        h = (1 + rng.randrange(1000000)) / 100
+        layer = (1 + rng.randrange(1000)) / 100
+        t = (1 + rng.randrange(100000000)) / 100
+        res = calc_compute({&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t})
+        if &quot;error&quot; not in res and res[&quot;print_time_hours&quot;] &gt; 10:
+            over += 1
+    return f&quot;100 seeded prints: {over} with a print time over ten hours and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;height_mm&#x27;: 25, &#x27;layer_mm&#x27;: 0.1, &#x27;time_per_layer&#x27;: 15}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;print time, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;print_time_hours&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 25 millimetres high at 0.10000 a layer, 15 seconds a layer gives layers 250, print time 1.04167, printed height 25.
+Equation: The layers are 25 over 0.10000, rounded up, which is 250 layers.
+Focus: The focus here is the print time, again: 1.04167.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. 50 millimetres high at 0.20000 a layer, 30 seconds a layer gives layers 250, print time 2.08333, printed height 50.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre># additive-manufacturing-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    h = inp.get(&quot;height_mm&quot;)
+    layer = inp.get(&quot;layer_mm&quot;)
+    t = inp.get(&quot;time_per_layer&quot;)
+    if not _is_num(h) or h &lt; 0.01 or h &gt; 10000:
+        return {&quot;error&quot;: &quot;The height must be a number from one hundredth to ten thousand millimetres.&quot;}
+    if not _is_num(layer) or layer &lt; 0.01 or layer &gt; 10:
+        return {&quot;error&quot;: &quot;The layer thickness must be a number from one hundredth to ten millimetres.&quot;}
+    if not _is_num(t) or t &lt; 0.01 or t &gt; 1000000:
+        return {&quot;error&quot;: &quot;The time per layer must be a number from one hundredth to one million seconds.&quot;}
+    layers = math.ceil(h / layer)
+    return {&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t,
+            &quot;layers&quot;: layers,
+            &quot;print_time_hours&quot;: _r5(layers * t / 3600),
+            &quot;printed_height&quot;: _r5(layers * layer)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;height_mm&#x27;))} millimetres high at {_fmt(inp.get(&#x27;layer_mm&#x27;))} a layer, &quot;
+            f&quot;{_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds a layer&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, &quot;
+            f&quot;which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;,
+            f&quot;The print time is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds, over thirty-six hundred, which is {_fmt(res[&#x27;print_time_hours&#x27;])} hours.&quot;,
+            f&quot;The printed height is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;layer_mm&#x27;))}, which is {_fmt(res[&#x27;printed_height&#x27;])} millimetres.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the print the other way, by taking the layers times the layer thickness, &quot;
+            &quot;and the printed height agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;printed_height&quot;] - res[&quot;layers&quot;] * float(inp.get(&quot;layer_mm&quot;))) &lt; 0.001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;layers {_fmt(res[&#x27;layers&#x27;])}&quot;,
+            f&quot;print time {_fmt(res[&#x27;print_time_hours&#x27;])}&quot;,
+            f&quot;printed height {_fmt(res[&#x27;printed_height&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        h = (1 + rng.randrange(1000000)) / 100
+        layer = (1 + rng.randrange(1000)) / 100
+        t = (1 + rng.randrange(100000000)) / 100
+        res = calc_compute({&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t})
+        if &quot;error&quot; not in res and res[&quot;print_time_hours&quot;] &gt; 10:
+            over += 1
+    return f&quot;100 seeded prints: {over} with a print time over ten hours and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;height_mm&#x27;: 50, &#x27;layer_mm&#x27;: 0.2, &#x27;time_per_layer&#x27;: 30}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: 50 millimetres high at 0.20000 a layer, 30 seconds a layer gives layers 250, print time 2.08333, printed height 50.
+Equation: The layers are 50 over 0.20000, rounded up, which is 250 layers.
+Step: The layers are 50 over 0.20000, rounded up, which is 250 layers.
+Step: The print time is 250 layers times 30 seconds, over thirty-six hundred, which is 2.08333 hours.
+Step: The printed height is 250 layers times 0.20000, which is 50 millimetres.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. 50 millimetres high at 0.20000 a layer, 30 seconds a layer gives layers 250, print time 2.08333, printed height 50.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre># additive-manufacturing-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    h = inp.get(&quot;height_mm&quot;)
+    layer = inp.get(&quot;layer_mm&quot;)
+    t = inp.get(&quot;time_per_layer&quot;)
+    if not _is_num(h) or h &lt; 0.01 or h &gt; 10000:
+        return {&quot;error&quot;: &quot;The height must be a number from one hundredth to ten thousand millimetres.&quot;}
+    if not _is_num(layer) or layer &lt; 0.01 or layer &gt; 10:
+        return {&quot;error&quot;: &quot;The layer thickness must be a number from one hundredth to ten millimetres.&quot;}
+    if not _is_num(t) or t &lt; 0.01 or t &gt; 1000000:
+        return {&quot;error&quot;: &quot;The time per layer must be a number from one hundredth to one million seconds.&quot;}
+    layers = math.ceil(h / layer)
+    return {&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t,
+            &quot;layers&quot;: layers,
+            &quot;print_time_hours&quot;: _r5(layers * t / 3600),
+            &quot;printed_height&quot;: _r5(layers * layer)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;height_mm&#x27;))} millimetres high at {_fmt(inp.get(&#x27;layer_mm&#x27;))} a layer, &quot;
+            f&quot;{_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds a layer&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, &quot;
+            f&quot;which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;,
+            f&quot;The print time is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds, over thirty-six hundred, which is {_fmt(res[&#x27;print_time_hours&#x27;])} hours.&quot;,
+            f&quot;The printed height is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;layer_mm&#x27;))}, which is {_fmt(res[&#x27;printed_height&#x27;])} millimetres.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the print the other way, by taking the layers times the layer thickness, &quot;
+            &quot;and the printed height agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;printed_height&quot;] - res[&quot;layers&quot;] * float(inp.get(&quot;layer_mm&quot;))) &lt; 0.001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;layers {_fmt(res[&#x27;layers&#x27;])}&quot;,
+            f&quot;print time {_fmt(res[&#x27;print_time_hours&#x27;])}&quot;,
+            f&quot;printed height {_fmt(res[&#x27;printed_height&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        h = (1 + rng.randrange(1000000)) / 100
+        layer = (1 + rng.randrange(1000)) / 100
+        t = (1 + rng.randrange(100000000)) / 100
+        res = calc_compute({&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t})
+        if &quot;error&quot; not in res and res[&quot;print_time_hours&quot;] &gt; 10:
+            over += 1
+    return f&quot;100 seeded prints: {over} with a print time over ten hours and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;height_mm&#x27;: 50, &#x27;layer_mm&#x27;: 0.2, &#x27;time_per_layer&#x27;: 30}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 50 millimetres high at 0.20000 a layer, 30 seconds a layer gives layers 250, print time 2.08333, printed height 50.
+Equation: The layers are 50 over 0.20000, rounded up, which is 250 layers.
+Second way: Work the print the other way, by taking the layers times the layer thickness, and the printed height agrees.
+The two ways agree: True.</pre></li><li><h2>An Additive Manufacturing Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A additive manufacturing calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. 80 millimetres high at 0.25000 a layer, 40 seconds a layer gives layers 320, print time 3.55556, printed height 80.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre># additive-manufacturing-calculator record 16: An Additive Manufacturing Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    h = inp.get(&quot;height_mm&quot;)
+    layer = inp.get(&quot;layer_mm&quot;)
+    t = inp.get(&quot;time_per_layer&quot;)
+    if not _is_num(h) or h &lt; 0.01 or h &gt; 10000:
+        return {&quot;error&quot;: &quot;The height must be a number from one hundredth to ten thousand millimetres.&quot;}
+    if not _is_num(layer) or layer &lt; 0.01 or layer &gt; 10:
+        return {&quot;error&quot;: &quot;The layer thickness must be a number from one hundredth to ten millimetres.&quot;}
+    if not _is_num(t) or t &lt; 0.01 or t &gt; 1000000:
+        return {&quot;error&quot;: &quot;The time per layer must be a number from one hundredth to one million seconds.&quot;}
+    layers = math.ceil(h / layer)
+    return {&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t,
+            &quot;layers&quot;: layers,
+            &quot;print_time_hours&quot;: _r5(layers * t / 3600),
+            &quot;printed_height&quot;: _r5(layers * layer)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;height_mm&#x27;))} millimetres high at {_fmt(inp.get(&#x27;layer_mm&#x27;))} a layer, &quot;
+            f&quot;{_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds a layer&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, &quot;
+            f&quot;which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;,
+            f&quot;The print time is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds, over thirty-six hundred, which is {_fmt(res[&#x27;print_time_hours&#x27;])} hours.&quot;,
+            f&quot;The printed height is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;layer_mm&#x27;))}, which is {_fmt(res[&#x27;printed_height&#x27;])} millimetres.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the print the other way, by taking the layers times the layer thickness, &quot;
+            &quot;and the printed height agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;printed_height&quot;] - res[&quot;layers&quot;] * float(inp.get(&quot;layer_mm&quot;))) &lt; 0.001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;layers {_fmt(res[&#x27;layers&#x27;])}&quot;,
+            f&quot;print time {_fmt(res[&#x27;print_time_hours&#x27;])}&quot;,
+            f&quot;printed height {_fmt(res[&#x27;printed_height&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        h = (1 + rng.randrange(1000000)) / 100
+        layer = (1 + rng.randrange(1000)) / 100
+        t = (1 + rng.randrange(100000000)) / 100
+        res = calc_compute({&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t})
+        if &quot;error&quot; not in res and res[&quot;print_time_hours&quot;] &gt; 10:
+            over += 1
+    return f&quot;100 seeded prints: {over} with a print time over ten hours and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;height_mm&#x27;: 80, &#x27;layer_mm&#x27;: 0.25, &#x27;time_per_layer&#x27;: 40}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 80 millimetres high at 0.25000 a layer, 40 seconds a layer gives layers 320, print time 3.55556, printed height 80.
+Equation: The layers are 80 over 0.25000, rounded up, which is 320 layers.</pre></li><li><h2>The Printed Height, Again</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the printed height, again of an additive manufacturing calculator: the inputs below give the printed height, again step by step. 10 millimetres high at 0.30000 a layer, 45 seconds a layer gives layers 34, print time 0.42500, printed height 10.20000. The focus here is the printed height, again: 10.20000.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre># additive-manufacturing-calculator record 17: The Printed Height, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    h = inp.get(&quot;height_mm&quot;)
+    layer = inp.get(&quot;layer_mm&quot;)
+    t = inp.get(&quot;time_per_layer&quot;)
+    if not _is_num(h) or h &lt; 0.01 or h &gt; 10000:
+        return {&quot;error&quot;: &quot;The height must be a number from one hundredth to ten thousand millimetres.&quot;}
+    if not _is_num(layer) or layer &lt; 0.01 or layer &gt; 10:
+        return {&quot;error&quot;: &quot;The layer thickness must be a number from one hundredth to ten millimetres.&quot;}
+    if not _is_num(t) or t &lt; 0.01 or t &gt; 1000000:
+        return {&quot;error&quot;: &quot;The time per layer must be a number from one hundredth to one million seconds.&quot;}
+    layers = math.ceil(h / layer)
+    return {&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t,
+            &quot;layers&quot;: layers,
+            &quot;print_time_hours&quot;: _r5(layers * t / 3600),
+            &quot;printed_height&quot;: _r5(layers * layer)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;height_mm&#x27;))} millimetres high at {_fmt(inp.get(&#x27;layer_mm&#x27;))} a layer, &quot;
+            f&quot;{_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds a layer&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, &quot;
+            f&quot;which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;,
+            f&quot;The print time is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds, over thirty-six hundred, which is {_fmt(res[&#x27;print_time_hours&#x27;])} hours.&quot;,
+            f&quot;The printed height is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;layer_mm&#x27;))}, which is {_fmt(res[&#x27;printed_height&#x27;])} millimetres.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the print the other way, by taking the layers times the layer thickness, &quot;
+            &quot;and the printed height agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;printed_height&quot;] - res[&quot;layers&quot;] * float(inp.get(&quot;layer_mm&quot;))) &lt; 0.001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;layers {_fmt(res[&#x27;layers&#x27;])}&quot;,
+            f&quot;print time {_fmt(res[&#x27;print_time_hours&#x27;])}&quot;,
+            f&quot;printed height {_fmt(res[&#x27;printed_height&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        h = (1 + rng.randrange(1000000)) / 100
+        layer = (1 + rng.randrange(1000)) / 100
+        t = (1 + rng.randrange(100000000)) / 100
+        res = calc_compute({&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t})
+        if &quot;error&quot; not in res and res[&quot;print_time_hours&quot;] &gt; 10:
+            over += 1
+    return f&quot;100 seeded prints: {over} with a print time over ten hours and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;height_mm&#x27;: 10, &#x27;layer_mm&#x27;: 0.3, &#x27;time_per_layer&#x27;: 45}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;printed height, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;printed_height&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 10 millimetres high at 0.30000 a layer, 45 seconds a layer gives layers 34, print time 0.42500, printed height 10.20000.
+Equation: The layers are 10 over 0.30000, rounded up, which is 34 layers.
+Focus: The focus here is the printed height, again: 10.20000.</pre></li><li><h2>A Longer Print</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. 10000 millimetres high at 10 a layer, 1000000 seconds a layer gives layers 1000, print time 277777.77778, printed height 10000.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre># additive-manufacturing-calculator record 18: A Longer Print
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    h = inp.get(&quot;height_mm&quot;)
+    layer = inp.get(&quot;layer_mm&quot;)
+    t = inp.get(&quot;time_per_layer&quot;)
+    if not _is_num(h) or h &lt; 0.01 or h &gt; 10000:
+        return {&quot;error&quot;: &quot;The height must be a number from one hundredth to ten thousand millimetres.&quot;}
+    if not _is_num(layer) or layer &lt; 0.01 or layer &gt; 10:
+        return {&quot;error&quot;: &quot;The layer thickness must be a number from one hundredth to ten millimetres.&quot;}
+    if not _is_num(t) or t &lt; 0.01 or t &gt; 1000000:
+        return {&quot;error&quot;: &quot;The time per layer must be a number from one hundredth to one million seconds.&quot;}
+    layers = math.ceil(h / layer)
+    return {&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t,
+            &quot;layers&quot;: layers,
+            &quot;print_time_hours&quot;: _r5(layers * t / 3600),
+            &quot;printed_height&quot;: _r5(layers * layer)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;height_mm&#x27;))} millimetres high at {_fmt(inp.get(&#x27;layer_mm&#x27;))} a layer, &quot;
+            f&quot;{_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds a layer&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, &quot;
+            f&quot;which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;,
+            f&quot;The print time is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds, over thirty-six hundred, which is {_fmt(res[&#x27;print_time_hours&#x27;])} hours.&quot;,
+            f&quot;The printed height is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;layer_mm&#x27;))}, which is {_fmt(res[&#x27;printed_height&#x27;])} millimetres.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the print the other way, by taking the layers times the layer thickness, &quot;
+            &quot;and the printed height agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;printed_height&quot;] - res[&quot;layers&quot;] * float(inp.get(&quot;layer_mm&quot;))) &lt; 0.001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;layers {_fmt(res[&#x27;layers&#x27;])}&quot;,
+            f&quot;print time {_fmt(res[&#x27;print_time_hours&#x27;])}&quot;,
+            f&quot;printed height {_fmt(res[&#x27;printed_height&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        h = (1 + rng.randrange(1000000)) / 100
+        layer = (1 + rng.randrange(1000)) / 100
+        t = (1 + rng.randrange(100000000)) / 100
+        res = calc_compute({&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t})
+        if &quot;error&quot; not in res and res[&quot;print_time_hours&quot;] &gt; 10:
+            over += 1
+    return f&quot;100 seeded prints: {over} with a print time over ten hours and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;height_mm&#x27;: 10000, &#x27;layer_mm&#x27;: 10, &#x27;time_per_layer&#x27;: 1000000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 10000 millimetres high at 10 a layer, 1000000 seconds a layer gives layers 1000, print time 277777.77778, printed height 10000.
+Equation: The layers are 10000 over 10, rounded up, which is 1000 layers.</pre></li><li><h2>The Print Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. 100 millimetres high at 0.40000 a layer, 60 seconds a layer gives layers 250, print time 4.16667, printed height 100. Each input is twice the textbook input.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre># additive-manufacturing-calculator record 19: The Print Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    h = inp.get(&quot;height_mm&quot;)
+    layer = inp.get(&quot;layer_mm&quot;)
+    t = inp.get(&quot;time_per_layer&quot;)
+    if not _is_num(h) or h &lt; 0.01 or h &gt; 10000:
+        return {&quot;error&quot;: &quot;The height must be a number from one hundredth to ten thousand millimetres.&quot;}
+    if not _is_num(layer) or layer &lt; 0.01 or layer &gt; 10:
+        return {&quot;error&quot;: &quot;The layer thickness must be a number from one hundredth to ten millimetres.&quot;}
+    if not _is_num(t) or t &lt; 0.01 or t &gt; 1000000:
+        return {&quot;error&quot;: &quot;The time per layer must be a number from one hundredth to one million seconds.&quot;}
+    layers = math.ceil(h / layer)
+    return {&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t,
+            &quot;layers&quot;: layers,
+            &quot;print_time_hours&quot;: _r5(layers * t / 3600),
+            &quot;printed_height&quot;: _r5(layers * layer)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;height_mm&#x27;))} millimetres high at {_fmt(inp.get(&#x27;layer_mm&#x27;))} a layer, &quot;
+            f&quot;{_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds a layer&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, &quot;
+            f&quot;which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;,
+            f&quot;The print time is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds, over thirty-six hundred, which is {_fmt(res[&#x27;print_time_hours&#x27;])} hours.&quot;,
+            f&quot;The printed height is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;layer_mm&#x27;))}, which is {_fmt(res[&#x27;printed_height&#x27;])} millimetres.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the print the other way, by taking the layers times the layer thickness, &quot;
+            &quot;and the printed height agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;printed_height&quot;] - res[&quot;layers&quot;] * float(inp.get(&quot;layer_mm&quot;))) &lt; 0.001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;layers {_fmt(res[&#x27;layers&#x27;])}&quot;,
+            f&quot;print time {_fmt(res[&#x27;print_time_hours&#x27;])}&quot;,
+            f&quot;printed height {_fmt(res[&#x27;printed_height&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        h = (1 + rng.randrange(1000000)) / 100
+        layer = (1 + rng.randrange(1000)) / 100
+        t = (1 + rng.randrange(100000000)) / 100
+        res = calc_compute({&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t})
+        if &quot;error&quot; not in res and res[&quot;print_time_hours&quot;] &gt; 10:
+            over += 1
+    return f&quot;100 seeded prints: {over} with a print time over ten hours and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;height_mm&#x27;: 100, &#x27;layer_mm&#x27;: 0.4, &#x27;time_per_layer&#x27;: 60}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 100 millimetres high at 0.40000 a layer, 60 seconds a layer gives layers 250, print time 4.16667, printed height 100.
+Equation: The layers are 100 over 0.40000, rounded up, which is 250 layers.
+Each input is twice the textbook input.</pre></li><li><h2>The Print Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. 25 millimetres high at 0.10000 a layer, 15 seconds a layer gives layers 250, print time 1.04167, printed height 25. Each input is half the textbook input.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre># additive-manufacturing-calculator record 20: The Print Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    h = inp.get(&quot;height_mm&quot;)
+    layer = inp.get(&quot;layer_mm&quot;)
+    t = inp.get(&quot;time_per_layer&quot;)
+    if not _is_num(h) or h &lt; 0.01 or h &gt; 10000:
+        return {&quot;error&quot;: &quot;The height must be a number from one hundredth to ten thousand millimetres.&quot;}
+    if not _is_num(layer) or layer &lt; 0.01 or layer &gt; 10:
+        return {&quot;error&quot;: &quot;The layer thickness must be a number from one hundredth to ten millimetres.&quot;}
+    if not _is_num(t) or t &lt; 0.01 or t &gt; 1000000:
+        return {&quot;error&quot;: &quot;The time per layer must be a number from one hundredth to one million seconds.&quot;}
+    layers = math.ceil(h / layer)
+    return {&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t,
+            &quot;layers&quot;: layers,
+            &quot;print_time_hours&quot;: _r5(layers * t / 3600),
+            &quot;printed_height&quot;: _r5(layers * layer)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;height_mm&#x27;))} millimetres high at {_fmt(inp.get(&#x27;layer_mm&#x27;))} a layer, &quot;
+            f&quot;{_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds a layer&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, &quot;
+            f&quot;which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;,
+            f&quot;The print time is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds, over thirty-six hundred, which is {_fmt(res[&#x27;print_time_hours&#x27;])} hours.&quot;,
+            f&quot;The printed height is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;layer_mm&#x27;))}, which is {_fmt(res[&#x27;printed_height&#x27;])} millimetres.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the print the other way, by taking the layers times the layer thickness, &quot;
+            &quot;and the printed height agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;printed_height&quot;] - res[&quot;layers&quot;] * float(inp.get(&quot;layer_mm&quot;))) &lt; 0.001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;layers {_fmt(res[&#x27;layers&#x27;])}&quot;,
+            f&quot;print time {_fmt(res[&#x27;print_time_hours&#x27;])}&quot;,
+            f&quot;printed height {_fmt(res[&#x27;printed_height&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        h = (1 + rng.randrange(1000000)) / 100
+        layer = (1 + rng.randrange(1000)) / 100
+        t = (1 + rng.randrange(100000000)) / 100
+        res = calc_compute({&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t})
+        if &quot;error&quot; not in res and res[&quot;print_time_hours&quot;] &gt; 10:
+            over += 1
+    return f&quot;100 seeded prints: {over} with a print time over ten hours and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;height_mm&#x27;: 25, &#x27;layer_mm&#x27;: 0.1, &#x27;time_per_layer&#x27;: 15}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 25 millimetres high at 0.10000 a layer, 15 seconds a layer gives layers 250, print time 1.04167, printed height 25.
+Equation: The layers are 25 over 0.10000, rounded up, which is 250 layers.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Additive Manufacturing Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded additive manufacturing calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded prints: 100 with a print time over ten hours and 0 at or under it.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre># additive-manufacturing-calculator record 21: A Hundred Additive Manufacturing Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    h = inp.get(&quot;height_mm&quot;)
+    layer = inp.get(&quot;layer_mm&quot;)
+    t = inp.get(&quot;time_per_layer&quot;)
+    if not _is_num(h) or h &lt; 0.01 or h &gt; 10000:
+        return {&quot;error&quot;: &quot;The height must be a number from one hundredth to ten thousand millimetres.&quot;}
+    if not _is_num(layer) or layer &lt; 0.01 or layer &gt; 10:
+        return {&quot;error&quot;: &quot;The layer thickness must be a number from one hundredth to ten millimetres.&quot;}
+    if not _is_num(t) or t &lt; 0.01 or t &gt; 1000000:
+        return {&quot;error&quot;: &quot;The time per layer must be a number from one hundredth to one million seconds.&quot;}
+    layers = math.ceil(h / layer)
+    return {&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t,
+            &quot;layers&quot;: layers,
+            &quot;print_time_hours&quot;: _r5(layers * t / 3600),
+            &quot;printed_height&quot;: _r5(layers * layer)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;height_mm&#x27;))} millimetres high at {_fmt(inp.get(&#x27;layer_mm&#x27;))} a layer, &quot;
+            f&quot;{_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds a layer&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, &quot;
+            f&quot;which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;,
+            f&quot;The print time is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds, over thirty-six hundred, which is {_fmt(res[&#x27;print_time_hours&#x27;])} hours.&quot;,
+            f&quot;The printed height is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;layer_mm&#x27;))}, which is {_fmt(res[&#x27;printed_height&#x27;])} millimetres.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the print the other way, by taking the layers times the layer thickness, &quot;
+            &quot;and the printed height agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;printed_height&quot;] - res[&quot;layers&quot;] * float(inp.get(&quot;layer_mm&quot;))) &lt; 0.001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;layers {_fmt(res[&#x27;layers&#x27;])}&quot;,
+            f&quot;print time {_fmt(res[&#x27;print_time_hours&#x27;])}&quot;,
+            f&quot;printed height {_fmt(res[&#x27;printed_height&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        h = (1 + rng.randrange(1000000)) / 100
+        layer = (1 + rng.randrange(1000)) / 100
+        t = (1 + rng.randrange(100000000)) / 100
+        res = calc_compute({&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t})
+        if &quot;error&quot; not in res and res[&quot;print_time_hours&quot;] &gt; 10:
+            over += 1
+    return f&quot;100 seeded prints: {over} with a print time over ten hours and {100 - over} at or under it.&quot;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded prints: 100 with a print time over ten hours and 0 at or under it.</pre></li><li><h2>A Final Additive Manufacturing Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final additive manufacturing calculator gathers every measure at once, so the whole calculator can be seen in one worked example. 50 millimetres high at 0.20000 a layer, 30 seconds a layer gives layers 250, print time 2.08333, printed height 50. All measures above come from the same inputs.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre># additive-manufacturing-calculator record 22: A Final Additive Manufacturing Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    h = inp.get(&quot;height_mm&quot;)
+    layer = inp.get(&quot;layer_mm&quot;)
+    t = inp.get(&quot;time_per_layer&quot;)
+    if not _is_num(h) or h &lt; 0.01 or h &gt; 10000:
+        return {&quot;error&quot;: &quot;The height must be a number from one hundredth to ten thousand millimetres.&quot;}
+    if not _is_num(layer) or layer &lt; 0.01 or layer &gt; 10:
+        return {&quot;error&quot;: &quot;The layer thickness must be a number from one hundredth to ten millimetres.&quot;}
+    if not _is_num(t) or t &lt; 0.01 or t &gt; 1000000:
+        return {&quot;error&quot;: &quot;The time per layer must be a number from one hundredth to one million seconds.&quot;}
+    layers = math.ceil(h / layer)
+    return {&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t,
+            &quot;layers&quot;: layers,
+            &quot;print_time_hours&quot;: _r5(layers * t / 3600),
+            &quot;printed_height&quot;: _r5(layers * layer)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;height_mm&#x27;))} millimetres high at {_fmt(inp.get(&#x27;layer_mm&#x27;))} a layer, &quot;
+            f&quot;{_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds a layer&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, &quot;
+            f&quot;which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;,
+            f&quot;The print time is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds, over thirty-six hundred, which is {_fmt(res[&#x27;print_time_hours&#x27;])} hours.&quot;,
+            f&quot;The printed height is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;layer_mm&#x27;))}, which is {_fmt(res[&#x27;printed_height&#x27;])} millimetres.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the print the other way, by taking the layers times the layer thickness, &quot;
+            &quot;and the printed height agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;printed_height&quot;] - res[&quot;layers&quot;] * float(inp.get(&quot;layer_mm&quot;))) &lt; 0.001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;layers {_fmt(res[&#x27;layers&#x27;])}&quot;,
+            f&quot;print time {_fmt(res[&#x27;print_time_hours&#x27;])}&quot;,
+            f&quot;printed height {_fmt(res[&#x27;printed_height&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        h = (1 + rng.randrange(1000000)) / 100
+        layer = (1 + rng.randrange(1000)) / 100
+        t = (1 + rng.randrange(100000000)) / 100
+        res = calc_compute({&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t})
+        if &quot;error&quot; not in res and res[&quot;print_time_hours&quot;] &gt; 10:
+            over += 1
+    return f&quot;100 seeded prints: {over} with a print time over ten hours and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;height_mm&#x27;: 50, &#x27;layer_mm&#x27;: 0.2, &#x27;time_per_layer&#x27;: 30}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 50 millimetres high at 0.20000 a layer, 30 seconds a layer gives layers 250, print time 2.08333, printed height 50.
+Equation: The layers are 50 over 0.20000, rounded up, which is 250 layers.
+All measures above come from the same inputs.</pre></li><li><h2>The Additive Manufacturing Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. 50 millimetres high at 0.20000 a layer, 30 seconds a layer gives layers 250, print time 2.08333, printed height 50. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre># additive-manufacturing-calculator record 23: The Additive Manufacturing Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    h = inp.get(&quot;height_mm&quot;)
+    layer = inp.get(&quot;layer_mm&quot;)
+    t = inp.get(&quot;time_per_layer&quot;)
+    if not _is_num(h) or h &lt; 0.01 or h &gt; 10000:
+        return {&quot;error&quot;: &quot;The height must be a number from one hundredth to ten thousand millimetres.&quot;}
+    if not _is_num(layer) or layer &lt; 0.01 or layer &gt; 10:
+        return {&quot;error&quot;: &quot;The layer thickness must be a number from one hundredth to ten millimetres.&quot;}
+    if not _is_num(t) or t &lt; 0.01 or t &gt; 1000000:
+        return {&quot;error&quot;: &quot;The time per layer must be a number from one hundredth to one million seconds.&quot;}
+    layers = math.ceil(h / layer)
+    return {&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t,
+            &quot;layers&quot;: layers,
+            &quot;print_time_hours&quot;: _r5(layers * t / 3600),
+            &quot;printed_height&quot;: _r5(layers * layer)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;height_mm&#x27;))} millimetres high at {_fmt(inp.get(&#x27;layer_mm&#x27;))} a layer, &quot;
+            f&quot;{_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds a layer&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, &quot;
+            f&quot;which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The layers are {_fmt(inp.get(&#x27;height_mm&#x27;))} over {_fmt(inp.get(&#x27;layer_mm&#x27;))}, rounded up, which is {_fmt(res[&#x27;layers&#x27;])} layers.&quot;,
+            f&quot;The print time is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;time_per_layer&#x27;))} seconds, over thirty-six hundred, which is {_fmt(res[&#x27;print_time_hours&#x27;])} hours.&quot;,
+            f&quot;The printed height is {_fmt(res[&#x27;layers&#x27;])} layers times {_fmt(inp.get(&#x27;layer_mm&#x27;))}, which is {_fmt(res[&#x27;printed_height&#x27;])} millimetres.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the print the other way, by taking the layers times the layer thickness, &quot;
+            &quot;and the printed height agrees.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;printed_height&quot;] - res[&quot;layers&quot;] * float(inp.get(&quot;layer_mm&quot;))) &lt; 0.001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;layers {_fmt(res[&#x27;layers&#x27;])}&quot;,
+            f&quot;print time {_fmt(res[&#x27;print_time_hours&#x27;])}&quot;,
+            f&quot;printed height {_fmt(res[&#x27;printed_height&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        h = (1 + rng.randrange(1000000)) / 100
+        layer = (1 + rng.randrange(1000)) / 100
+        t = (1 + rng.randrange(100000000)) / 100
+        res = calc_compute({&quot;height_mm&quot;: h, &quot;layer_mm&quot;: layer, &quot;time_per_layer&quot;: t})
+        if &quot;error&quot; not in res and res[&quot;print_time_hours&quot;] &gt; 10:
+            over += 1
+    return f&quot;100 seeded prints: {over} with a print time over ten hours and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;height_mm&#x27;: 50, &#x27;layer_mm&#x27;: 0.2, &#x27;time_per_layer&#x27;: 30}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 50 millimetres high at 0.20000 a layer, 30 seconds a layer gives layers 250, print time 2.08333, printed height 50.
+Equation: The layers are 50 over 0.20000, rounded up, which is 250 layers.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Additive Manufacturing Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole additive manufacturing calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What An Additive Manufacturing Calculator Is; The Layers; The Print Time; The Printed Height; The Thinnest Print; A Rejected Input; The Largest Print; A Large Additive Manufacturing Calculator; A Small Additive Manufacturing Calculator; A Whole-Number Additive Manufacturing Calculator; A Second Print; The Layers, Again; The Print Time, Again; Checking by Hand; Two Ways to the Same Answer; An Additive Manufacturing Calculator in the Workshop; The Printed Height, Again; A Longer Print; The Print Doubled; The Print Halved; A Hundred Additive Manufacturing Calculators; A Final Additive Manufacturing Calculator; The Additive Manufacturing Calculator&#x27;s Limit.</p><p><b>Math proof:</b> Additive manufacturing builds a part one layer at a time: the layers are the height over the layer thickness, rounded up, since a part cannot end halfway through a layer. The print time is the layers times the seconds per layer, over thirty-six hundred, which is the hours the print will run. The printed height is the layers times the layer thickness, which is the height the finished part will actually have.</p><p><b>Science proof:</b> A print that promises a height the layers cannot reach will come out short, and one that guesses its time wrong will still be running at midnight: the rounded-up layers say how tall the part will really be, and the print time says when it will be done. Counting the layers before starting the printer is how a print finishes on time instead of surprising its maker.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What An Additive Manufacturing Calculator Is; last: The Additive Manufacturing Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What An Additive Manufacturing Calculator Is; last: The Additive Manufacturing Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

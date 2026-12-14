@@ -1,0 +1,2819 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Any Question Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The Any Question Calculator Database (Public)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. An any question calculator takes the questions, the answers, and the topics of a session, and returns the total pairs, the per topic, the answered, and the answer rate. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/any-question-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What An Any Question Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One any question calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. a session of 20 questions with 16 answers over 6 topics gives total pairs 36, per topic 6, answered 16, answer rate 80.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre># any-question-calculator record 1: What An Any Question Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    que = inp.get(&quot;questions&quot;)
+    ans = inp.get(&quot;answers&quot;)
+    top = inp.get(&quot;topics&quot;)
+    if not _is_whole(que) or que &lt; 1 or que &gt; 100:
+        return {&quot;error&quot;: &quot;The questions must be a whole number from one to one hundred.&quot;}
+    if not _is_whole(ans) or ans &lt; 0 or ans &gt; 100:
+        return {&quot;error&quot;: &quot;The answers must be a whole number from zero to one hundred.&quot;}
+    if not _is_whole(top) or top &lt; 1 or top &gt; 50:
+        return {&quot;error&quot;: &quot;The topics must be a whole number from one to fifty.&quot;}
+    total = que + ans
+    per_topic = _r5(total / top)
+    answered = min(ans, que)
+    rate = _r5(answered / que * 100)
+    return {&quot;questions&quot;: que, &quot;answers&quot;: ans, &quot;topics&quot;: top,
+            &quot;total_qa&quot;: total, &quot;per_topic&quot;: per_topic,
+            &quot;answered&quot;: answered, &quot;answer_rate_pct&quot;: rate}
+def _inputs_phrase(inp):
+    return f&quot;a session of {_fmt(inp.get(&#x27;questions&#x27;))} questions with {_fmt(inp.get(&#x27;answers&#x27;))} answers over {_fmt(inp.get(&#x27;topics&#x27;))} topics&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; , f&quot;The per topic is {_fmt(res[&#x27;total_qa&#x27;])} over {_fmt(inp.get(&#x27;topics&#x27;))}, which is {_fmt(res[&#x27;per_topic&#x27;])}.&quot; , f&quot;The rate is {_fmt(res[&#x27;answered&#x27;])} over {_fmt(inp.get(&#x27;questions&#x27;))} times one hundred, which is {_fmt(res[&#x27;answer_rate_pct&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the total pairs the other way: the per topic times the topics are {_fmt(_r5(res[&#x27;per_topic&#x27;] * res[&#x27;topics&#x27;]))}, which is the total pairs.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;total_qa&quot;] - res[&quot;per_topic&quot;] * res[&quot;topics&quot;]) &lt;= 0.01
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total pairs {_fmt(res[&#x27;total_qa&#x27;])}&quot;, f&quot;per topic {_fmt(res[&#x27;per_topic&#x27;])}&quot;, f&quot;answered {_fmt(res[&#x27;answered&#x27;])}&quot;, f&quot;answer rate {_fmt(res[&#x27;answer_rate_pct&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;questions&quot;: rng.randrange(1, 101), &quot;answers&quot;: rng.randrange(0, 101), &quot;topics&quot;: rng.randrange(1, 51)}
+        res = calc_compute(inp)
+        if res[&quot;total_qa&quot;] &gt; 30:
+            over += 1
+    return f&#x27;100 seeded any question calculators: {over} over thirty pairs in total and {100 - over} at or under thirty pairs in total.&#x27;
+
+inputs = {&#x27;questions&#x27;: 20, &#x27;answers&#x27;: 16, &#x27;topics&#x27;: 6}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a session of 20 questions with 16 answers over 6 topics gives total pairs 36, per topic 6, answered 16, answer rate 80.
+Equation: The total pairs are 20 plus 16, which is 36.</pre></li><li><h2>The Total Pairs</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the total pairs of an any question calculator: the inputs below give the total pairs step by step. a session of 40 questions with 32 answers over 12 topics gives total pairs 72, per topic 6, answered 32, answer rate 80. The focus here is the total pairs: 72.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre># any-question-calculator record 2: The Total Pairs
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    que = inp.get(&quot;questions&quot;)
+    ans = inp.get(&quot;answers&quot;)
+    top = inp.get(&quot;topics&quot;)
+    if not _is_whole(que) or que &lt; 1 or que &gt; 100:
+        return {&quot;error&quot;: &quot;The questions must be a whole number from one to one hundred.&quot;}
+    if not _is_whole(ans) or ans &lt; 0 or ans &gt; 100:
+        return {&quot;error&quot;: &quot;The answers must be a whole number from zero to one hundred.&quot;}
+    if not _is_whole(top) or top &lt; 1 or top &gt; 50:
+        return {&quot;error&quot;: &quot;The topics must be a whole number from one to fifty.&quot;}
+    total = que + ans
+    per_topic = _r5(total / top)
+    answered = min(ans, que)
+    rate = _r5(answered / que * 100)
+    return {&quot;questions&quot;: que, &quot;answers&quot;: ans, &quot;topics&quot;: top,
+            &quot;total_qa&quot;: total, &quot;per_topic&quot;: per_topic,
+            &quot;answered&quot;: answered, &quot;answer_rate_pct&quot;: rate}
+def _inputs_phrase(inp):
+    return f&quot;a session of {_fmt(inp.get(&#x27;questions&#x27;))} questions with {_fmt(inp.get(&#x27;answers&#x27;))} answers over {_fmt(inp.get(&#x27;topics&#x27;))} topics&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; , f&quot;The per topic is {_fmt(res[&#x27;total_qa&#x27;])} over {_fmt(inp.get(&#x27;topics&#x27;))}, which is {_fmt(res[&#x27;per_topic&#x27;])}.&quot; , f&quot;The rate is {_fmt(res[&#x27;answered&#x27;])} over {_fmt(inp.get(&#x27;questions&#x27;))} times one hundred, which is {_fmt(res[&#x27;answer_rate_pct&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the total pairs the other way: the per topic times the topics are {_fmt(_r5(res[&#x27;per_topic&#x27;] * res[&#x27;topics&#x27;]))}, which is the total pairs.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;total_qa&quot;] - res[&quot;per_topic&quot;] * res[&quot;topics&quot;]) &lt;= 0.01
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total pairs {_fmt(res[&#x27;total_qa&#x27;])}&quot;, f&quot;per topic {_fmt(res[&#x27;per_topic&#x27;])}&quot;, f&quot;answered {_fmt(res[&#x27;answered&#x27;])}&quot;, f&quot;answer rate {_fmt(res[&#x27;answer_rate_pct&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;questions&quot;: rng.randrange(1, 101), &quot;answers&quot;: rng.randrange(0, 101), &quot;topics&quot;: rng.randrange(1, 51)}
+        res = calc_compute(inp)
+        if res[&quot;total_qa&quot;] &gt; 30:
+            over += 1
+    return f&#x27;100 seeded any question calculators: {over} over thirty pairs in total and {100 - over} at or under thirty pairs in total.&#x27;
+
+inputs = {&#x27;questions&#x27;: 40, &#x27;answers&#x27;: 32, &#x27;topics&#x27;: 12}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;total pairs&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;total_qa&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a session of 40 questions with 32 answers over 12 topics gives total pairs 72, per topic 6, answered 32, answer rate 80.
+Equation: The total pairs are 40 plus 32, which is 72.
+Focus: The focus here is the total pairs: 72.</pre></li><li><h2>The Per Topic</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the per topic of an any question calculator: the inputs below give the per topic step by step. a session of 10 questions with 8 answers over 3 topics gives total pairs 18, per topic 6, answered 8, answer rate 80. The focus here is the per topic: 6.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre># any-question-calculator record 3: The Per Topic
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    que = inp.get(&quot;questions&quot;)
+    ans = inp.get(&quot;answers&quot;)
+    top = inp.get(&quot;topics&quot;)
+    if not _is_whole(que) or que &lt; 1 or que &gt; 100:
+        return {&quot;error&quot;: &quot;The questions must be a whole number from one to one hundred.&quot;}
+    if not _is_whole(ans) or ans &lt; 0 or ans &gt; 100:
+        return {&quot;error&quot;: &quot;The answers must be a whole number from zero to one hundred.&quot;}
+    if not _is_whole(top) or top &lt; 1 or top &gt; 50:
+        return {&quot;error&quot;: &quot;The topics must be a whole number from one to fifty.&quot;}
+    total = que + ans
+    per_topic = _r5(total / top)
+    answered = min(ans, que)
+    rate = _r5(answered / que * 100)
+    return {&quot;questions&quot;: que, &quot;answers&quot;: ans, &quot;topics&quot;: top,
+            &quot;total_qa&quot;: total, &quot;per_topic&quot;: per_topic,
+            &quot;answered&quot;: answered, &quot;answer_rate_pct&quot;: rate}
+def _inputs_phrase(inp):
+    return f&quot;a session of {_fmt(inp.get(&#x27;questions&#x27;))} questions with {_fmt(inp.get(&#x27;answers&#x27;))} answers over {_fmt(inp.get(&#x27;topics&#x27;))} topics&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; , f&quot;The per topic is {_fmt(res[&#x27;total_qa&#x27;])} over {_fmt(inp.get(&#x27;topics&#x27;))}, which is {_fmt(res[&#x27;per_topic&#x27;])}.&quot; , f&quot;The rate is {_fmt(res[&#x27;answered&#x27;])} over {_fmt(inp.get(&#x27;questions&#x27;))} times one hundred, which is {_fmt(res[&#x27;answer_rate_pct&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the total pairs the other way: the per topic times the topics are {_fmt(_r5(res[&#x27;per_topic&#x27;] * res[&#x27;topics&#x27;]))}, which is the total pairs.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;total_qa&quot;] - res[&quot;per_topic&quot;] * res[&quot;topics&quot;]) &lt;= 0.01
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total pairs {_fmt(res[&#x27;total_qa&#x27;])}&quot;, f&quot;per topic {_fmt(res[&#x27;per_topic&#x27;])}&quot;, f&quot;answered {_fmt(res[&#x27;answered&#x27;])}&quot;, f&quot;answer rate {_fmt(res[&#x27;answer_rate_pct&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;questions&quot;: rng.randrange(1, 101), &quot;answers&quot;: rng.randrange(0, 101), &quot;topics&quot;: rng.randrange(1, 51)}
+        res = calc_compute(inp)
+        if res[&quot;total_qa&quot;] &gt; 30:
+            over += 1
+    return f&#x27;100 seeded any question calculators: {over} over thirty pairs in total and {100 - over} at or under thirty pairs in total.&#x27;
+
+inputs = {&#x27;questions&#x27;: 10.0, &#x27;answers&#x27;: 8.0, &#x27;topics&#x27;: 3.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;per topic&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;per_topic&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a session of 10 questions with 8 answers over 3 topics gives total pairs 18, per topic 6, answered 8, answer rate 80.
+Equation: The total pairs are 10 plus 8, which is 18.
+Focus: The focus here is the per topic: 6.</pre></li><li><h2>The Answered</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the answered of an any question calculator: the inputs below give the answered step by step. a session of 24 questions with 20 answers over 6 topics gives total pairs 44, per topic 7.33333, answered 20, answer rate 83.33333. The focus here is the answered: 20.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre># any-question-calculator record 4: The Answered
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    que = inp.get(&quot;questions&quot;)
+    ans = inp.get(&quot;answers&quot;)
+    top = inp.get(&quot;topics&quot;)
+    if not _is_whole(que) or que &lt; 1 or que &gt; 100:
+        return {&quot;error&quot;: &quot;The questions must be a whole number from one to one hundred.&quot;}
+    if not _is_whole(ans) or ans &lt; 0 or ans &gt; 100:
+        return {&quot;error&quot;: &quot;The answers must be a whole number from zero to one hundred.&quot;}
+    if not _is_whole(top) or top &lt; 1 or top &gt; 50:
+        return {&quot;error&quot;: &quot;The topics must be a whole number from one to fifty.&quot;}
+    total = que + ans
+    per_topic = _r5(total / top)
+    answered = min(ans, que)
+    rate = _r5(answered / que * 100)
+    return {&quot;questions&quot;: que, &quot;answers&quot;: ans, &quot;topics&quot;: top,
+            &quot;total_qa&quot;: total, &quot;per_topic&quot;: per_topic,
+            &quot;answered&quot;: answered, &quot;answer_rate_pct&quot;: rate}
+def _inputs_phrase(inp):
+    return f&quot;a session of {_fmt(inp.get(&#x27;questions&#x27;))} questions with {_fmt(inp.get(&#x27;answers&#x27;))} answers over {_fmt(inp.get(&#x27;topics&#x27;))} topics&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; , f&quot;The per topic is {_fmt(res[&#x27;total_qa&#x27;])} over {_fmt(inp.get(&#x27;topics&#x27;))}, which is {_fmt(res[&#x27;per_topic&#x27;])}.&quot; , f&quot;The rate is {_fmt(res[&#x27;answered&#x27;])} over {_fmt(inp.get(&#x27;questions&#x27;))} times one hundred, which is {_fmt(res[&#x27;answer_rate_pct&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the total pairs the other way: the per topic times the topics are {_fmt(_r5(res[&#x27;per_topic&#x27;] * res[&#x27;topics&#x27;]))}, which is the total pairs.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;total_qa&quot;] - res[&quot;per_topic&quot;] * res[&quot;topics&quot;]) &lt;= 0.01
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total pairs {_fmt(res[&#x27;total_qa&#x27;])}&quot;, f&quot;per topic {_fmt(res[&#x27;per_topic&#x27;])}&quot;, f&quot;answered {_fmt(res[&#x27;answered&#x27;])}&quot;, f&quot;answer rate {_fmt(res[&#x27;answer_rate_pct&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;questions&quot;: rng.randrange(1, 101), &quot;answers&quot;: rng.randrange(0, 101), &quot;topics&quot;: rng.randrange(1, 51)}
+        res = calc_compute(inp)
+        if res[&quot;total_qa&quot;] &gt; 30:
+            over += 1
+    return f&#x27;100 seeded any question calculators: {over} over thirty pairs in total and {100 - over} at or under thirty pairs in total.&#x27;
+
+inputs = {&#x27;questions&#x27;: 24, &#x27;answers&#x27;: 20, &#x27;topics&#x27;: 6}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;answered&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;answered&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a session of 24 questions with 20 answers over 6 topics gives total pairs 44, per topic 7.33333, answered 20, answer rate 83.33333.
+Equation: The total pairs are 24 plus 20, which is 44.
+Focus: The focus here is the answered: 20.</pre></li><li><h2>A Quiet Session</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. a session of 1 questions with 0 answers over 1 topics gives total pairs 1, per topic 1, answered 0, answer rate 0.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre># any-question-calculator record 5: A Quiet Session
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    que = inp.get(&quot;questions&quot;)
+    ans = inp.get(&quot;answers&quot;)
+    top = inp.get(&quot;topics&quot;)
+    if not _is_whole(que) or que &lt; 1 or que &gt; 100:
+        return {&quot;error&quot;: &quot;The questions must be a whole number from one to one hundred.&quot;}
+    if not _is_whole(ans) or ans &lt; 0 or ans &gt; 100:
+        return {&quot;error&quot;: &quot;The answers must be a whole number from zero to one hundred.&quot;}
+    if not _is_whole(top) or top &lt; 1 or top &gt; 50:
+        return {&quot;error&quot;: &quot;The topics must be a whole number from one to fifty.&quot;}
+    total = que + ans
+    per_topic = _r5(total / top)
+    answered = min(ans, que)
+    rate = _r5(answered / que * 100)
+    return {&quot;questions&quot;: que, &quot;answers&quot;: ans, &quot;topics&quot;: top,
+            &quot;total_qa&quot;: total, &quot;per_topic&quot;: per_topic,
+            &quot;answered&quot;: answered, &quot;answer_rate_pct&quot;: rate}
+def _inputs_phrase(inp):
+    return f&quot;a session of {_fmt(inp.get(&#x27;questions&#x27;))} questions with {_fmt(inp.get(&#x27;answers&#x27;))} answers over {_fmt(inp.get(&#x27;topics&#x27;))} topics&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; , f&quot;The per topic is {_fmt(res[&#x27;total_qa&#x27;])} over {_fmt(inp.get(&#x27;topics&#x27;))}, which is {_fmt(res[&#x27;per_topic&#x27;])}.&quot; , f&quot;The rate is {_fmt(res[&#x27;answered&#x27;])} over {_fmt(inp.get(&#x27;questions&#x27;))} times one hundred, which is {_fmt(res[&#x27;answer_rate_pct&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the total pairs the other way: the per topic times the topics are {_fmt(_r5(res[&#x27;per_topic&#x27;] * res[&#x27;topics&#x27;]))}, which is the total pairs.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;total_qa&quot;] - res[&quot;per_topic&quot;] * res[&quot;topics&quot;]) &lt;= 0.01
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total pairs {_fmt(res[&#x27;total_qa&#x27;])}&quot;, f&quot;per topic {_fmt(res[&#x27;per_topic&#x27;])}&quot;, f&quot;answered {_fmt(res[&#x27;answered&#x27;])}&quot;, f&quot;answer rate {_fmt(res[&#x27;answer_rate_pct&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;questions&quot;: rng.randrange(1, 101), &quot;answers&quot;: rng.randrange(0, 101), &quot;topics&quot;: rng.randrange(1, 51)}
+        res = calc_compute(inp)
+        if res[&quot;total_qa&quot;] &gt; 30:
+            over += 1
+    return f&#x27;100 seeded any question calculators: {over} over thirty pairs in total and {100 - over} at or under thirty pairs in total.&#x27;
+
+inputs = {&#x27;questions&#x27;: 1, &#x27;answers&#x27;: 0, &#x27;topics&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a session of 1 questions with 0 answers over 1 topics gives total pairs 1, per topic 1, answered 0, answer rate 0.
+Equation: The total pairs are 1 plus 0, which is 1.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. a session of 0 questions with 16 answers over 5 topics is rejected: The questions must be a whole number from one to one hundred.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre># any-question-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    que = inp.get(&quot;questions&quot;)
+    ans = inp.get(&quot;answers&quot;)
+    top = inp.get(&quot;topics&quot;)
+    if not _is_whole(que) or que &lt; 1 or que &gt; 100:
+        return {&quot;error&quot;: &quot;The questions must be a whole number from one to one hundred.&quot;}
+    if not _is_whole(ans) or ans &lt; 0 or ans &gt; 100:
+        return {&quot;error&quot;: &quot;The answers must be a whole number from zero to one hundred.&quot;}
+    if not _is_whole(top) or top &lt; 1 or top &gt; 50:
+        return {&quot;error&quot;: &quot;The topics must be a whole number from one to fifty.&quot;}
+    total = que + ans
+    per_topic = _r5(total / top)
+    answered = min(ans, que)
+    rate = _r5(answered / que * 100)
+    return {&quot;questions&quot;: que, &quot;answers&quot;: ans, &quot;topics&quot;: top,
+            &quot;total_qa&quot;: total, &quot;per_topic&quot;: per_topic,
+            &quot;answered&quot;: answered, &quot;answer_rate_pct&quot;: rate}
+def _inputs_phrase(inp):
+    return f&quot;a session of {_fmt(inp.get(&#x27;questions&#x27;))} questions with {_fmt(inp.get(&#x27;answers&#x27;))} answers over {_fmt(inp.get(&#x27;topics&#x27;))} topics&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; , f&quot;The per topic is {_fmt(res[&#x27;total_qa&#x27;])} over {_fmt(inp.get(&#x27;topics&#x27;))}, which is {_fmt(res[&#x27;per_topic&#x27;])}.&quot; , f&quot;The rate is {_fmt(res[&#x27;answered&#x27;])} over {_fmt(inp.get(&#x27;questions&#x27;))} times one hundred, which is {_fmt(res[&#x27;answer_rate_pct&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the total pairs the other way: the per topic times the topics are {_fmt(_r5(res[&#x27;per_topic&#x27;] * res[&#x27;topics&#x27;]))}, which is the total pairs.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;total_qa&quot;] - res[&quot;per_topic&quot;] * res[&quot;topics&quot;]) &lt;= 0.01
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total pairs {_fmt(res[&#x27;total_qa&#x27;])}&quot;, f&quot;per topic {_fmt(res[&#x27;per_topic&#x27;])}&quot;, f&quot;answered {_fmt(res[&#x27;answered&#x27;])}&quot;, f&quot;answer rate {_fmt(res[&#x27;answer_rate_pct&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;questions&quot;: rng.randrange(1, 101), &quot;answers&quot;: rng.randrange(0, 101), &quot;topics&quot;: rng.randrange(1, 51)}
+        res = calc_compute(inp)
+        if res[&quot;total_qa&quot;] &gt; 30:
+            over += 1
+    return f&#x27;100 seeded any question calculators: {over} over thirty pairs in total and {100 - over} at or under thirty pairs in total.&#x27;
+
+inputs = {&#x27;questions&#x27;: 0, &#x27;answers&#x27;: 16, &#x27;topics&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a session of 0 questions with 16 answers over 5 topics is rejected: The questions must be a whole number from one to one hundred.</pre></li><li><h2>The Widest Session</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. a session of 100 questions with 100 answers over 50 topics gives total pairs 200, per topic 4, answered 100, answer rate 100.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre># any-question-calculator record 7: The Widest Session
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    que = inp.get(&quot;questions&quot;)
+    ans = inp.get(&quot;answers&quot;)
+    top = inp.get(&quot;topics&quot;)
+    if not _is_whole(que) or que &lt; 1 or que &gt; 100:
+        return {&quot;error&quot;: &quot;The questions must be a whole number from one to one hundred.&quot;}
+    if not _is_whole(ans) or ans &lt; 0 or ans &gt; 100:
+        return {&quot;error&quot;: &quot;The answers must be a whole number from zero to one hundred.&quot;}
+    if not _is_whole(top) or top &lt; 1 or top &gt; 50:
+        return {&quot;error&quot;: &quot;The topics must be a whole number from one to fifty.&quot;}
+    total = que + ans
+    per_topic = _r5(total / top)
+    answered = min(ans, que)
+    rate = _r5(answered / que * 100)
+    return {&quot;questions&quot;: que, &quot;answers&quot;: ans, &quot;topics&quot;: top,
+            &quot;total_qa&quot;: total, &quot;per_topic&quot;: per_topic,
+            &quot;answered&quot;: answered, &quot;answer_rate_pct&quot;: rate}
+def _inputs_phrase(inp):
+    return f&quot;a session of {_fmt(inp.get(&#x27;questions&#x27;))} questions with {_fmt(inp.get(&#x27;answers&#x27;))} answers over {_fmt(inp.get(&#x27;topics&#x27;))} topics&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; , f&quot;The per topic is {_fmt(res[&#x27;total_qa&#x27;])} over {_fmt(inp.get(&#x27;topics&#x27;))}, which is {_fmt(res[&#x27;per_topic&#x27;])}.&quot; , f&quot;The rate is {_fmt(res[&#x27;answered&#x27;])} over {_fmt(inp.get(&#x27;questions&#x27;))} times one hundred, which is {_fmt(res[&#x27;answer_rate_pct&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the total pairs the other way: the per topic times the topics are {_fmt(_r5(res[&#x27;per_topic&#x27;] * res[&#x27;topics&#x27;]))}, which is the total pairs.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;total_qa&quot;] - res[&quot;per_topic&quot;] * res[&quot;topics&quot;]) &lt;= 0.01
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total pairs {_fmt(res[&#x27;total_qa&#x27;])}&quot;, f&quot;per topic {_fmt(res[&#x27;per_topic&#x27;])}&quot;, f&quot;answered {_fmt(res[&#x27;answered&#x27;])}&quot;, f&quot;answer rate {_fmt(res[&#x27;answer_rate_pct&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;questions&quot;: rng.randrange(1, 101), &quot;answers&quot;: rng.randrange(0, 101), &quot;topics&quot;: rng.randrange(1, 51)}
+        res = calc_compute(inp)
+        if res[&quot;total_qa&quot;] &gt; 30:
+            over += 1
+    return f&#x27;100 seeded any question calculators: {over} over thirty pairs in total and {100 - over} at or under thirty pairs in total.&#x27;
+
+inputs = {&#x27;questions&#x27;: 100, &#x27;answers&#x27;: 100, &#x27;topics&#x27;: 50}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a session of 100 questions with 100 answers over 50 topics gives total pairs 200, per topic 4, answered 100, answer rate 100.
+Equation: The total pairs are 100 plus 100, which is 200.</pre></li><li><h2>A Large Any Question Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large any question calculator follows the same rules as a small one: only the size changes. a session of 50 questions with 40 answers over 25 topics gives total pairs 90, per topic 3.60000, answered 40, answer rate 80.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre># any-question-calculator record 8: A Large Any Question Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    que = inp.get(&quot;questions&quot;)
+    ans = inp.get(&quot;answers&quot;)
+    top = inp.get(&quot;topics&quot;)
+    if not _is_whole(que) or que &lt; 1 or que &gt; 100:
+        return {&quot;error&quot;: &quot;The questions must be a whole number from one to one hundred.&quot;}
+    if not _is_whole(ans) or ans &lt; 0 or ans &gt; 100:
+        return {&quot;error&quot;: &quot;The answers must be a whole number from zero to one hundred.&quot;}
+    if not _is_whole(top) or top &lt; 1 or top &gt; 50:
+        return {&quot;error&quot;: &quot;The topics must be a whole number from one to fifty.&quot;}
+    total = que + ans
+    per_topic = _r5(total / top)
+    answered = min(ans, que)
+    rate = _r5(answered / que * 100)
+    return {&quot;questions&quot;: que, &quot;answers&quot;: ans, &quot;topics&quot;: top,
+            &quot;total_qa&quot;: total, &quot;per_topic&quot;: per_topic,
+            &quot;answered&quot;: answered, &quot;answer_rate_pct&quot;: rate}
+def _inputs_phrase(inp):
+    return f&quot;a session of {_fmt(inp.get(&#x27;questions&#x27;))} questions with {_fmt(inp.get(&#x27;answers&#x27;))} answers over {_fmt(inp.get(&#x27;topics&#x27;))} topics&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; , f&quot;The per topic is {_fmt(res[&#x27;total_qa&#x27;])} over {_fmt(inp.get(&#x27;topics&#x27;))}, which is {_fmt(res[&#x27;per_topic&#x27;])}.&quot; , f&quot;The rate is {_fmt(res[&#x27;answered&#x27;])} over {_fmt(inp.get(&#x27;questions&#x27;))} times one hundred, which is {_fmt(res[&#x27;answer_rate_pct&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the total pairs the other way: the per topic times the topics are {_fmt(_r5(res[&#x27;per_topic&#x27;] * res[&#x27;topics&#x27;]))}, which is the total pairs.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;total_qa&quot;] - res[&quot;per_topic&quot;] * res[&quot;topics&quot;]) &lt;= 0.01
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total pairs {_fmt(res[&#x27;total_qa&#x27;])}&quot;, f&quot;per topic {_fmt(res[&#x27;per_topic&#x27;])}&quot;, f&quot;answered {_fmt(res[&#x27;answered&#x27;])}&quot;, f&quot;answer rate {_fmt(res[&#x27;answer_rate_pct&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;questions&quot;: rng.randrange(1, 101), &quot;answers&quot;: rng.randrange(0, 101), &quot;topics&quot;: rng.randrange(1, 51)}
+        res = calc_compute(inp)
+        if res[&quot;total_qa&quot;] &gt; 30:
+            over += 1
+    return f&#x27;100 seeded any question calculators: {over} over thirty pairs in total and {100 - over} at or under thirty pairs in total.&#x27;
+
+inputs = {&#x27;questions&#x27;: 50, &#x27;answers&#x27;: 40, &#x27;topics&#x27;: 25}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a session of 50 questions with 40 answers over 25 topics gives total pairs 90, per topic 3.60000, answered 40, answer rate 80.
+Equation: The total pairs are 50 plus 40, which is 90.</pre></li><li><h2>A Small Any Question Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small any question calculator follows the same rules as a large one: only the size changes. a session of 2 questions with 2 answers over 2 topics gives total pairs 4, per topic 2, answered 2, answer rate 100.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre># any-question-calculator record 9: A Small Any Question Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    que = inp.get(&quot;questions&quot;)
+    ans = inp.get(&quot;answers&quot;)
+    top = inp.get(&quot;topics&quot;)
+    if not _is_whole(que) or que &lt; 1 or que &gt; 100:
+        return {&quot;error&quot;: &quot;The questions must be a whole number from one to one hundred.&quot;}
+    if not _is_whole(ans) or ans &lt; 0 or ans &gt; 100:
+        return {&quot;error&quot;: &quot;The answers must be a whole number from zero to one hundred.&quot;}
+    if not _is_whole(top) or top &lt; 1 or top &gt; 50:
+        return {&quot;error&quot;: &quot;The topics must be a whole number from one to fifty.&quot;}
+    total = que + ans
+    per_topic = _r5(total / top)
+    answered = min(ans, que)
+    rate = _r5(answered / que * 100)
+    return {&quot;questions&quot;: que, &quot;answers&quot;: ans, &quot;topics&quot;: top,
+            &quot;total_qa&quot;: total, &quot;per_topic&quot;: per_topic,
+            &quot;answered&quot;: answered, &quot;answer_rate_pct&quot;: rate}
+def _inputs_phrase(inp):
+    return f&quot;a session of {_fmt(inp.get(&#x27;questions&#x27;))} questions with {_fmt(inp.get(&#x27;answers&#x27;))} answers over {_fmt(inp.get(&#x27;topics&#x27;))} topics&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; , f&quot;The per topic is {_fmt(res[&#x27;total_qa&#x27;])} over {_fmt(inp.get(&#x27;topics&#x27;))}, which is {_fmt(res[&#x27;per_topic&#x27;])}.&quot; , f&quot;The rate is {_fmt(res[&#x27;answered&#x27;])} over {_fmt(inp.get(&#x27;questions&#x27;))} times one hundred, which is {_fmt(res[&#x27;answer_rate_pct&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the total pairs the other way: the per topic times the topics are {_fmt(_r5(res[&#x27;per_topic&#x27;] * res[&#x27;topics&#x27;]))}, which is the total pairs.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;total_qa&quot;] - res[&quot;per_topic&quot;] * res[&quot;topics&quot;]) &lt;= 0.01
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total pairs {_fmt(res[&#x27;total_qa&#x27;])}&quot;, f&quot;per topic {_fmt(res[&#x27;per_topic&#x27;])}&quot;, f&quot;answered {_fmt(res[&#x27;answered&#x27;])}&quot;, f&quot;answer rate {_fmt(res[&#x27;answer_rate_pct&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;questions&quot;: rng.randrange(1, 101), &quot;answers&quot;: rng.randrange(0, 101), &quot;topics&quot;: rng.randrange(1, 51)}
+        res = calc_compute(inp)
+        if res[&quot;total_qa&quot;] &gt; 30:
+            over += 1
+    return f&#x27;100 seeded any question calculators: {over} over thirty pairs in total and {100 - over} at or under thirty pairs in total.&#x27;
+
+inputs = {&#x27;questions&#x27;: 2, &#x27;answers&#x27;: 2, &#x27;topics&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a session of 2 questions with 2 answers over 2 topics gives total pairs 4, per topic 2, answered 2, answer rate 100.
+Equation: The total pairs are 2 plus 2, which is 4.</pre></li><li><h2>A Whole-Number Any Question Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. a session of 40 questions with 32 answers over 10 topics gives total pairs 72, per topic 7.20000, answered 32, answer rate 80.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre># any-question-calculator record 10: A Whole-Number Any Question Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    que = inp.get(&quot;questions&quot;)
+    ans = inp.get(&quot;answers&quot;)
+    top = inp.get(&quot;topics&quot;)
+    if not _is_whole(que) or que &lt; 1 or que &gt; 100:
+        return {&quot;error&quot;: &quot;The questions must be a whole number from one to one hundred.&quot;}
+    if not _is_whole(ans) or ans &lt; 0 or ans &gt; 100:
+        return {&quot;error&quot;: &quot;The answers must be a whole number from zero to one hundred.&quot;}
+    if not _is_whole(top) or top &lt; 1 or top &gt; 50:
+        return {&quot;error&quot;: &quot;The topics must be a whole number from one to fifty.&quot;}
+    total = que + ans
+    per_topic = _r5(total / top)
+    answered = min(ans, que)
+    rate = _r5(answered / que * 100)
+    return {&quot;questions&quot;: que, &quot;answers&quot;: ans, &quot;topics&quot;: top,
+            &quot;total_qa&quot;: total, &quot;per_topic&quot;: per_topic,
+            &quot;answered&quot;: answered, &quot;answer_rate_pct&quot;: rate}
+def _inputs_phrase(inp):
+    return f&quot;a session of {_fmt(inp.get(&#x27;questions&#x27;))} questions with {_fmt(inp.get(&#x27;answers&#x27;))} answers over {_fmt(inp.get(&#x27;topics&#x27;))} topics&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; , f&quot;The per topic is {_fmt(res[&#x27;total_qa&#x27;])} over {_fmt(inp.get(&#x27;topics&#x27;))}, which is {_fmt(res[&#x27;per_topic&#x27;])}.&quot; , f&quot;The rate is {_fmt(res[&#x27;answered&#x27;])} over {_fmt(inp.get(&#x27;questions&#x27;))} times one hundred, which is {_fmt(res[&#x27;answer_rate_pct&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the total pairs the other way: the per topic times the topics are {_fmt(_r5(res[&#x27;per_topic&#x27;] * res[&#x27;topics&#x27;]))}, which is the total pairs.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;total_qa&quot;] - res[&quot;per_topic&quot;] * res[&quot;topics&quot;]) &lt;= 0.01
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total pairs {_fmt(res[&#x27;total_qa&#x27;])}&quot;, f&quot;per topic {_fmt(res[&#x27;per_topic&#x27;])}&quot;, f&quot;answered {_fmt(res[&#x27;answered&#x27;])}&quot;, f&quot;answer rate {_fmt(res[&#x27;answer_rate_pct&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;questions&quot;: rng.randrange(1, 101), &quot;answers&quot;: rng.randrange(0, 101), &quot;topics&quot;: rng.randrange(1, 51)}
+        res = calc_compute(inp)
+        if res[&quot;total_qa&quot;] &gt; 30:
+            over += 1
+    return f&#x27;100 seeded any question calculators: {over} over thirty pairs in total and {100 - over} at or under thirty pairs in total.&#x27;
+
+inputs = {&#x27;questions&#x27;: 40, &#x27;answers&#x27;: 32, &#x27;topics&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a session of 40 questions with 32 answers over 10 topics gives total pairs 72, per topic 7.20000, answered 32, answer rate 80.
+Equation: The total pairs are 40 plus 32, which is 72.</pre></li><li><h2>A Steady Session</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. a session of 10 questions with 8 answers over 4 topics gives total pairs 18, per topic 4.50000, answered 8, answer rate 80.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre># any-question-calculator record 11: A Steady Session
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    que = inp.get(&quot;questions&quot;)
+    ans = inp.get(&quot;answers&quot;)
+    top = inp.get(&quot;topics&quot;)
+    if not _is_whole(que) or que &lt; 1 or que &gt; 100:
+        return {&quot;error&quot;: &quot;The questions must be a whole number from one to one hundred.&quot;}
+    if not _is_whole(ans) or ans &lt; 0 or ans &gt; 100:
+        return {&quot;error&quot;: &quot;The answers must be a whole number from zero to one hundred.&quot;}
+    if not _is_whole(top) or top &lt; 1 or top &gt; 50:
+        return {&quot;error&quot;: &quot;The topics must be a whole number from one to fifty.&quot;}
+    total = que + ans
+    per_topic = _r5(total / top)
+    answered = min(ans, que)
+    rate = _r5(answered / que * 100)
+    return {&quot;questions&quot;: que, &quot;answers&quot;: ans, &quot;topics&quot;: top,
+            &quot;total_qa&quot;: total, &quot;per_topic&quot;: per_topic,
+            &quot;answered&quot;: answered, &quot;answer_rate_pct&quot;: rate}
+def _inputs_phrase(inp):
+    return f&quot;a session of {_fmt(inp.get(&#x27;questions&#x27;))} questions with {_fmt(inp.get(&#x27;answers&#x27;))} answers over {_fmt(inp.get(&#x27;topics&#x27;))} topics&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; , f&quot;The per topic is {_fmt(res[&#x27;total_qa&#x27;])} over {_fmt(inp.get(&#x27;topics&#x27;))}, which is {_fmt(res[&#x27;per_topic&#x27;])}.&quot; , f&quot;The rate is {_fmt(res[&#x27;answered&#x27;])} over {_fmt(inp.get(&#x27;questions&#x27;))} times one hundred, which is {_fmt(res[&#x27;answer_rate_pct&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the total pairs the other way: the per topic times the topics are {_fmt(_r5(res[&#x27;per_topic&#x27;] * res[&#x27;topics&#x27;]))}, which is the total pairs.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;total_qa&quot;] - res[&quot;per_topic&quot;] * res[&quot;topics&quot;]) &lt;= 0.01
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total pairs {_fmt(res[&#x27;total_qa&#x27;])}&quot;, f&quot;per topic {_fmt(res[&#x27;per_topic&#x27;])}&quot;, f&quot;answered {_fmt(res[&#x27;answered&#x27;])}&quot;, f&quot;answer rate {_fmt(res[&#x27;answer_rate_pct&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;questions&quot;: rng.randrange(1, 101), &quot;answers&quot;: rng.randrange(0, 101), &quot;topics&quot;: rng.randrange(1, 51)}
+        res = calc_compute(inp)
+        if res[&quot;total_qa&quot;] &gt; 30:
+            over += 1
+    return f&#x27;100 seeded any question calculators: {over} over thirty pairs in total and {100 - over} at or under thirty pairs in total.&#x27;
+
+inputs = {&#x27;questions&#x27;: 10, &#x27;answers&#x27;: 8, &#x27;topics&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a session of 10 questions with 8 answers over 4 topics gives total pairs 18, per topic 4.50000, answered 8, answer rate 80.
+Equation: The total pairs are 10 plus 8, which is 18.</pre></li><li><h2>The Answer Rate</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the answer rate of an any question calculator: the inputs below give the answer rate step by step. a session of 40 questions with 32 answers over 12 topics gives total pairs 72, per topic 6, answered 32, answer rate 80. The focus here is the answer rate: 80.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre># any-question-calculator record 12: The Answer Rate
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    que = inp.get(&quot;questions&quot;)
+    ans = inp.get(&quot;answers&quot;)
+    top = inp.get(&quot;topics&quot;)
+    if not _is_whole(que) or que &lt; 1 or que &gt; 100:
+        return {&quot;error&quot;: &quot;The questions must be a whole number from one to one hundred.&quot;}
+    if not _is_whole(ans) or ans &lt; 0 or ans &gt; 100:
+        return {&quot;error&quot;: &quot;The answers must be a whole number from zero to one hundred.&quot;}
+    if not _is_whole(top) or top &lt; 1 or top &gt; 50:
+        return {&quot;error&quot;: &quot;The topics must be a whole number from one to fifty.&quot;}
+    total = que + ans
+    per_topic = _r5(total / top)
+    answered = min(ans, que)
+    rate = _r5(answered / que * 100)
+    return {&quot;questions&quot;: que, &quot;answers&quot;: ans, &quot;topics&quot;: top,
+            &quot;total_qa&quot;: total, &quot;per_topic&quot;: per_topic,
+            &quot;answered&quot;: answered, &quot;answer_rate_pct&quot;: rate}
+def _inputs_phrase(inp):
+    return f&quot;a session of {_fmt(inp.get(&#x27;questions&#x27;))} questions with {_fmt(inp.get(&#x27;answers&#x27;))} answers over {_fmt(inp.get(&#x27;topics&#x27;))} topics&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; , f&quot;The per topic is {_fmt(res[&#x27;total_qa&#x27;])} over {_fmt(inp.get(&#x27;topics&#x27;))}, which is {_fmt(res[&#x27;per_topic&#x27;])}.&quot; , f&quot;The rate is {_fmt(res[&#x27;answered&#x27;])} over {_fmt(inp.get(&#x27;questions&#x27;))} times one hundred, which is {_fmt(res[&#x27;answer_rate_pct&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the total pairs the other way: the per topic times the topics are {_fmt(_r5(res[&#x27;per_topic&#x27;] * res[&#x27;topics&#x27;]))}, which is the total pairs.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;total_qa&quot;] - res[&quot;per_topic&quot;] * res[&quot;topics&quot;]) &lt;= 0.01
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total pairs {_fmt(res[&#x27;total_qa&#x27;])}&quot;, f&quot;per topic {_fmt(res[&#x27;per_topic&#x27;])}&quot;, f&quot;answered {_fmt(res[&#x27;answered&#x27;])}&quot;, f&quot;answer rate {_fmt(res[&#x27;answer_rate_pct&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;questions&quot;: rng.randrange(1, 101), &quot;answers&quot;: rng.randrange(0, 101), &quot;topics&quot;: rng.randrange(1, 51)}
+        res = calc_compute(inp)
+        if res[&quot;total_qa&quot;] &gt; 30:
+            over += 1
+    return f&#x27;100 seeded any question calculators: {over} over thirty pairs in total and {100 - over} at or under thirty pairs in total.&#x27;
+
+inputs = {&#x27;questions&#x27;: 40, &#x27;answers&#x27;: 32, &#x27;topics&#x27;: 12}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;answer rate&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;answer_rate_pct&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a session of 40 questions with 32 answers over 12 topics gives total pairs 72, per topic 6, answered 32, answer rate 80.
+Equation: The total pairs are 40 plus 32, which is 72.
+Focus: The focus here is the answer rate: 80.</pre></li><li><h2>The Total Pairs, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the total pairs, again of an any question calculator: the inputs below give the total pairs, again step by step. a session of 10 questions with 8 answers over 3 topics gives total pairs 18, per topic 6, answered 8, answer rate 80. The focus here is the total pairs, again: 18.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre># any-question-calculator record 13: The Total Pairs, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    que = inp.get(&quot;questions&quot;)
+    ans = inp.get(&quot;answers&quot;)
+    top = inp.get(&quot;topics&quot;)
+    if not _is_whole(que) or que &lt; 1 or que &gt; 100:
+        return {&quot;error&quot;: &quot;The questions must be a whole number from one to one hundred.&quot;}
+    if not _is_whole(ans) or ans &lt; 0 or ans &gt; 100:
+        return {&quot;error&quot;: &quot;The answers must be a whole number from zero to one hundred.&quot;}
+    if not _is_whole(top) or top &lt; 1 or top &gt; 50:
+        return {&quot;error&quot;: &quot;The topics must be a whole number from one to fifty.&quot;}
+    total = que + ans
+    per_topic = _r5(total / top)
+    answered = min(ans, que)
+    rate = _r5(answered / que * 100)
+    return {&quot;questions&quot;: que, &quot;answers&quot;: ans, &quot;topics&quot;: top,
+            &quot;total_qa&quot;: total, &quot;per_topic&quot;: per_topic,
+            &quot;answered&quot;: answered, &quot;answer_rate_pct&quot;: rate}
+def _inputs_phrase(inp):
+    return f&quot;a session of {_fmt(inp.get(&#x27;questions&#x27;))} questions with {_fmt(inp.get(&#x27;answers&#x27;))} answers over {_fmt(inp.get(&#x27;topics&#x27;))} topics&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; , f&quot;The per topic is {_fmt(res[&#x27;total_qa&#x27;])} over {_fmt(inp.get(&#x27;topics&#x27;))}, which is {_fmt(res[&#x27;per_topic&#x27;])}.&quot; , f&quot;The rate is {_fmt(res[&#x27;answered&#x27;])} over {_fmt(inp.get(&#x27;questions&#x27;))} times one hundred, which is {_fmt(res[&#x27;answer_rate_pct&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the total pairs the other way: the per topic times the topics are {_fmt(_r5(res[&#x27;per_topic&#x27;] * res[&#x27;topics&#x27;]))}, which is the total pairs.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;total_qa&quot;] - res[&quot;per_topic&quot;] * res[&quot;topics&quot;]) &lt;= 0.01
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total pairs {_fmt(res[&#x27;total_qa&#x27;])}&quot;, f&quot;per topic {_fmt(res[&#x27;per_topic&#x27;])}&quot;, f&quot;answered {_fmt(res[&#x27;answered&#x27;])}&quot;, f&quot;answer rate {_fmt(res[&#x27;answer_rate_pct&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;questions&quot;: rng.randrange(1, 101), &quot;answers&quot;: rng.randrange(0, 101), &quot;topics&quot;: rng.randrange(1, 51)}
+        res = calc_compute(inp)
+        if res[&quot;total_qa&quot;] &gt; 30:
+            over += 1
+    return f&#x27;100 seeded any question calculators: {over} over thirty pairs in total and {100 - over} at or under thirty pairs in total.&#x27;
+
+inputs = {&#x27;questions&#x27;: 10.0, &#x27;answers&#x27;: 8.0, &#x27;topics&#x27;: 3.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;total pairs, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;total_qa&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a session of 10 questions with 8 answers over 3 topics gives total pairs 18, per topic 6, answered 8, answer rate 80.
+Equation: The total pairs are 10 plus 8, which is 18.
+Focus: The focus here is the total pairs, again: 18.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. a session of 20 questions with 16 answers over 6 topics gives total pairs 36, per topic 6, answered 16, answer rate 80.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre># any-question-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    que = inp.get(&quot;questions&quot;)
+    ans = inp.get(&quot;answers&quot;)
+    top = inp.get(&quot;topics&quot;)
+    if not _is_whole(que) or que &lt; 1 or que &gt; 100:
+        return {&quot;error&quot;: &quot;The questions must be a whole number from one to one hundred.&quot;}
+    if not _is_whole(ans) or ans &lt; 0 or ans &gt; 100:
+        return {&quot;error&quot;: &quot;The answers must be a whole number from zero to one hundred.&quot;}
+    if not _is_whole(top) or top &lt; 1 or top &gt; 50:
+        return {&quot;error&quot;: &quot;The topics must be a whole number from one to fifty.&quot;}
+    total = que + ans
+    per_topic = _r5(total / top)
+    answered = min(ans, que)
+    rate = _r5(answered / que * 100)
+    return {&quot;questions&quot;: que, &quot;answers&quot;: ans, &quot;topics&quot;: top,
+            &quot;total_qa&quot;: total, &quot;per_topic&quot;: per_topic,
+            &quot;answered&quot;: answered, &quot;answer_rate_pct&quot;: rate}
+def _inputs_phrase(inp):
+    return f&quot;a session of {_fmt(inp.get(&#x27;questions&#x27;))} questions with {_fmt(inp.get(&#x27;answers&#x27;))} answers over {_fmt(inp.get(&#x27;topics&#x27;))} topics&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; , f&quot;The per topic is {_fmt(res[&#x27;total_qa&#x27;])} over {_fmt(inp.get(&#x27;topics&#x27;))}, which is {_fmt(res[&#x27;per_topic&#x27;])}.&quot; , f&quot;The rate is {_fmt(res[&#x27;answered&#x27;])} over {_fmt(inp.get(&#x27;questions&#x27;))} times one hundred, which is {_fmt(res[&#x27;answer_rate_pct&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the total pairs the other way: the per topic times the topics are {_fmt(_r5(res[&#x27;per_topic&#x27;] * res[&#x27;topics&#x27;]))}, which is the total pairs.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;total_qa&quot;] - res[&quot;per_topic&quot;] * res[&quot;topics&quot;]) &lt;= 0.01
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total pairs {_fmt(res[&#x27;total_qa&#x27;])}&quot;, f&quot;per topic {_fmt(res[&#x27;per_topic&#x27;])}&quot;, f&quot;answered {_fmt(res[&#x27;answered&#x27;])}&quot;, f&quot;answer rate {_fmt(res[&#x27;answer_rate_pct&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;questions&quot;: rng.randrange(1, 101), &quot;answers&quot;: rng.randrange(0, 101), &quot;topics&quot;: rng.randrange(1, 51)}
+        res = calc_compute(inp)
+        if res[&quot;total_qa&quot;] &gt; 30:
+            over += 1
+    return f&#x27;100 seeded any question calculators: {over} over thirty pairs in total and {100 - over} at or under thirty pairs in total.&#x27;
+
+inputs = {&#x27;questions&#x27;: 20, &#x27;answers&#x27;: 16, &#x27;topics&#x27;: 6}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: a session of 20 questions with 16 answers over 6 topics gives total pairs 36, per topic 6, answered 16, answer rate 80.
+Equation: The total pairs are 20 plus 16, which is 36.
+Step: The total pairs are 20 plus 16, which is 36.
+Step: The per topic is 36 over 6, which is 6.
+Step: The rate is 16 over 20 times one hundred, which is 80.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. a session of 20 questions with 16 answers over 6 topics gives total pairs 36, per topic 6, answered 16, answer rate 80.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre># any-question-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    que = inp.get(&quot;questions&quot;)
+    ans = inp.get(&quot;answers&quot;)
+    top = inp.get(&quot;topics&quot;)
+    if not _is_whole(que) or que &lt; 1 or que &gt; 100:
+        return {&quot;error&quot;: &quot;The questions must be a whole number from one to one hundred.&quot;}
+    if not _is_whole(ans) or ans &lt; 0 or ans &gt; 100:
+        return {&quot;error&quot;: &quot;The answers must be a whole number from zero to one hundred.&quot;}
+    if not _is_whole(top) or top &lt; 1 or top &gt; 50:
+        return {&quot;error&quot;: &quot;The topics must be a whole number from one to fifty.&quot;}
+    total = que + ans
+    per_topic = _r5(total / top)
+    answered = min(ans, que)
+    rate = _r5(answered / que * 100)
+    return {&quot;questions&quot;: que, &quot;answers&quot;: ans, &quot;topics&quot;: top,
+            &quot;total_qa&quot;: total, &quot;per_topic&quot;: per_topic,
+            &quot;answered&quot;: answered, &quot;answer_rate_pct&quot;: rate}
+def _inputs_phrase(inp):
+    return f&quot;a session of {_fmt(inp.get(&#x27;questions&#x27;))} questions with {_fmt(inp.get(&#x27;answers&#x27;))} answers over {_fmt(inp.get(&#x27;topics&#x27;))} topics&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; , f&quot;The per topic is {_fmt(res[&#x27;total_qa&#x27;])} over {_fmt(inp.get(&#x27;topics&#x27;))}, which is {_fmt(res[&#x27;per_topic&#x27;])}.&quot; , f&quot;The rate is {_fmt(res[&#x27;answered&#x27;])} over {_fmt(inp.get(&#x27;questions&#x27;))} times one hundred, which is {_fmt(res[&#x27;answer_rate_pct&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the total pairs the other way: the per topic times the topics are {_fmt(_r5(res[&#x27;per_topic&#x27;] * res[&#x27;topics&#x27;]))}, which is the total pairs.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;total_qa&quot;] - res[&quot;per_topic&quot;] * res[&quot;topics&quot;]) &lt;= 0.01
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total pairs {_fmt(res[&#x27;total_qa&#x27;])}&quot;, f&quot;per topic {_fmt(res[&#x27;per_topic&#x27;])}&quot;, f&quot;answered {_fmt(res[&#x27;answered&#x27;])}&quot;, f&quot;answer rate {_fmt(res[&#x27;answer_rate_pct&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;questions&quot;: rng.randrange(1, 101), &quot;answers&quot;: rng.randrange(0, 101), &quot;topics&quot;: rng.randrange(1, 51)}
+        res = calc_compute(inp)
+        if res[&quot;total_qa&quot;] &gt; 30:
+            over += 1
+    return f&#x27;100 seeded any question calculators: {over} over thirty pairs in total and {100 - over} at or under thirty pairs in total.&#x27;
+
+inputs = {&#x27;questions&#x27;: 20, &#x27;answers&#x27;: 16, &#x27;topics&#x27;: 6}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a session of 20 questions with 16 answers over 6 topics gives total pairs 36, per topic 6, answered 16, answer rate 80.
+Equation: The total pairs are 20 plus 16, which is 36.
+Second way: Check the total pairs the other way: the per topic times the topics are 36, which is the total pairs.
+The two ways agree: True.</pre></li><li><h2>An Any Question Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A any question calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. a session of 30 questions with 24 answers over 8 topics gives total pairs 54, per topic 6.75000, answered 24, answer rate 80.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre># any-question-calculator record 16: An Any Question Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    que = inp.get(&quot;questions&quot;)
+    ans = inp.get(&quot;answers&quot;)
+    top = inp.get(&quot;topics&quot;)
+    if not _is_whole(que) or que &lt; 1 or que &gt; 100:
+        return {&quot;error&quot;: &quot;The questions must be a whole number from one to one hundred.&quot;}
+    if not _is_whole(ans) or ans &lt; 0 or ans &gt; 100:
+        return {&quot;error&quot;: &quot;The answers must be a whole number from zero to one hundred.&quot;}
+    if not _is_whole(top) or top &lt; 1 or top &gt; 50:
+        return {&quot;error&quot;: &quot;The topics must be a whole number from one to fifty.&quot;}
+    total = que + ans
+    per_topic = _r5(total / top)
+    answered = min(ans, que)
+    rate = _r5(answered / que * 100)
+    return {&quot;questions&quot;: que, &quot;answers&quot;: ans, &quot;topics&quot;: top,
+            &quot;total_qa&quot;: total, &quot;per_topic&quot;: per_topic,
+            &quot;answered&quot;: answered, &quot;answer_rate_pct&quot;: rate}
+def _inputs_phrase(inp):
+    return f&quot;a session of {_fmt(inp.get(&#x27;questions&#x27;))} questions with {_fmt(inp.get(&#x27;answers&#x27;))} answers over {_fmt(inp.get(&#x27;topics&#x27;))} topics&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; , f&quot;The per topic is {_fmt(res[&#x27;total_qa&#x27;])} over {_fmt(inp.get(&#x27;topics&#x27;))}, which is {_fmt(res[&#x27;per_topic&#x27;])}.&quot; , f&quot;The rate is {_fmt(res[&#x27;answered&#x27;])} over {_fmt(inp.get(&#x27;questions&#x27;))} times one hundred, which is {_fmt(res[&#x27;answer_rate_pct&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the total pairs the other way: the per topic times the topics are {_fmt(_r5(res[&#x27;per_topic&#x27;] * res[&#x27;topics&#x27;]))}, which is the total pairs.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;total_qa&quot;] - res[&quot;per_topic&quot;] * res[&quot;topics&quot;]) &lt;= 0.01
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total pairs {_fmt(res[&#x27;total_qa&#x27;])}&quot;, f&quot;per topic {_fmt(res[&#x27;per_topic&#x27;])}&quot;, f&quot;answered {_fmt(res[&#x27;answered&#x27;])}&quot;, f&quot;answer rate {_fmt(res[&#x27;answer_rate_pct&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;questions&quot;: rng.randrange(1, 101), &quot;answers&quot;: rng.randrange(0, 101), &quot;topics&quot;: rng.randrange(1, 51)}
+        res = calc_compute(inp)
+        if res[&quot;total_qa&quot;] &gt; 30:
+            over += 1
+    return f&#x27;100 seeded any question calculators: {over} over thirty pairs in total and {100 - over} at or under thirty pairs in total.&#x27;
+
+inputs = {&#x27;questions&#x27;: 30, &#x27;answers&#x27;: 24, &#x27;topics&#x27;: 8}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a session of 30 questions with 24 answers over 8 topics gives total pairs 54, per topic 6.75000, answered 24, answer rate 80.
+Equation: The total pairs are 30 plus 24, which is 54.</pre></li><li><h2>The Per Topic, Once More</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the per topic, once more of an any question calculator: the inputs below give the per topic, once more step by step. a session of 24 questions with 20 answers over 6 topics gives total pairs 44, per topic 7.33333, answered 20, answer rate 83.33333. The focus here is the per topic, once more: 7.33333.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre># any-question-calculator record 17: The Per Topic, Once More
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    que = inp.get(&quot;questions&quot;)
+    ans = inp.get(&quot;answers&quot;)
+    top = inp.get(&quot;topics&quot;)
+    if not _is_whole(que) or que &lt; 1 or que &gt; 100:
+        return {&quot;error&quot;: &quot;The questions must be a whole number from one to one hundred.&quot;}
+    if not _is_whole(ans) or ans &lt; 0 or ans &gt; 100:
+        return {&quot;error&quot;: &quot;The answers must be a whole number from zero to one hundred.&quot;}
+    if not _is_whole(top) or top &lt; 1 or top &gt; 50:
+        return {&quot;error&quot;: &quot;The topics must be a whole number from one to fifty.&quot;}
+    total = que + ans
+    per_topic = _r5(total / top)
+    answered = min(ans, que)
+    rate = _r5(answered / que * 100)
+    return {&quot;questions&quot;: que, &quot;answers&quot;: ans, &quot;topics&quot;: top,
+            &quot;total_qa&quot;: total, &quot;per_topic&quot;: per_topic,
+            &quot;answered&quot;: answered, &quot;answer_rate_pct&quot;: rate}
+def _inputs_phrase(inp):
+    return f&quot;a session of {_fmt(inp.get(&#x27;questions&#x27;))} questions with {_fmt(inp.get(&#x27;answers&#x27;))} answers over {_fmt(inp.get(&#x27;topics&#x27;))} topics&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; , f&quot;The per topic is {_fmt(res[&#x27;total_qa&#x27;])} over {_fmt(inp.get(&#x27;topics&#x27;))}, which is {_fmt(res[&#x27;per_topic&#x27;])}.&quot; , f&quot;The rate is {_fmt(res[&#x27;answered&#x27;])} over {_fmt(inp.get(&#x27;questions&#x27;))} times one hundred, which is {_fmt(res[&#x27;answer_rate_pct&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the total pairs the other way: the per topic times the topics are {_fmt(_r5(res[&#x27;per_topic&#x27;] * res[&#x27;topics&#x27;]))}, which is the total pairs.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;total_qa&quot;] - res[&quot;per_topic&quot;] * res[&quot;topics&quot;]) &lt;= 0.01
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total pairs {_fmt(res[&#x27;total_qa&#x27;])}&quot;, f&quot;per topic {_fmt(res[&#x27;per_topic&#x27;])}&quot;, f&quot;answered {_fmt(res[&#x27;answered&#x27;])}&quot;, f&quot;answer rate {_fmt(res[&#x27;answer_rate_pct&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;questions&quot;: rng.randrange(1, 101), &quot;answers&quot;: rng.randrange(0, 101), &quot;topics&quot;: rng.randrange(1, 51)}
+        res = calc_compute(inp)
+        if res[&quot;total_qa&quot;] &gt; 30:
+            over += 1
+    return f&#x27;100 seeded any question calculators: {over} over thirty pairs in total and {100 - over} at or under thirty pairs in total.&#x27;
+
+inputs = {&#x27;questions&#x27;: 24, &#x27;answers&#x27;: 20, &#x27;topics&#x27;: 6}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;per topic, once more&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;per_topic&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a session of 24 questions with 20 answers over 6 topics gives total pairs 44, per topic 7.33333, answered 20, answer rate 83.33333.
+Equation: The total pairs are 24 plus 20, which is 44.
+Focus: The focus here is the per topic, once more: 7.33333.</pre></li><li><h2>A Longer Session</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. a session of 60 questions with 48 answers over 12 topics gives total pairs 108, per topic 9, answered 48, answer rate 80.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre># any-question-calculator record 18: A Longer Session
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    que = inp.get(&quot;questions&quot;)
+    ans = inp.get(&quot;answers&quot;)
+    top = inp.get(&quot;topics&quot;)
+    if not _is_whole(que) or que &lt; 1 or que &gt; 100:
+        return {&quot;error&quot;: &quot;The questions must be a whole number from one to one hundred.&quot;}
+    if not _is_whole(ans) or ans &lt; 0 or ans &gt; 100:
+        return {&quot;error&quot;: &quot;The answers must be a whole number from zero to one hundred.&quot;}
+    if not _is_whole(top) or top &lt; 1 or top &gt; 50:
+        return {&quot;error&quot;: &quot;The topics must be a whole number from one to fifty.&quot;}
+    total = que + ans
+    per_topic = _r5(total / top)
+    answered = min(ans, que)
+    rate = _r5(answered / que * 100)
+    return {&quot;questions&quot;: que, &quot;answers&quot;: ans, &quot;topics&quot;: top,
+            &quot;total_qa&quot;: total, &quot;per_topic&quot;: per_topic,
+            &quot;answered&quot;: answered, &quot;answer_rate_pct&quot;: rate}
+def _inputs_phrase(inp):
+    return f&quot;a session of {_fmt(inp.get(&#x27;questions&#x27;))} questions with {_fmt(inp.get(&#x27;answers&#x27;))} answers over {_fmt(inp.get(&#x27;topics&#x27;))} topics&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; , f&quot;The per topic is {_fmt(res[&#x27;total_qa&#x27;])} over {_fmt(inp.get(&#x27;topics&#x27;))}, which is {_fmt(res[&#x27;per_topic&#x27;])}.&quot; , f&quot;The rate is {_fmt(res[&#x27;answered&#x27;])} over {_fmt(inp.get(&#x27;questions&#x27;))} times one hundred, which is {_fmt(res[&#x27;answer_rate_pct&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the total pairs the other way: the per topic times the topics are {_fmt(_r5(res[&#x27;per_topic&#x27;] * res[&#x27;topics&#x27;]))}, which is the total pairs.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;total_qa&quot;] - res[&quot;per_topic&quot;] * res[&quot;topics&quot;]) &lt;= 0.01
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total pairs {_fmt(res[&#x27;total_qa&#x27;])}&quot;, f&quot;per topic {_fmt(res[&#x27;per_topic&#x27;])}&quot;, f&quot;answered {_fmt(res[&#x27;answered&#x27;])}&quot;, f&quot;answer rate {_fmt(res[&#x27;answer_rate_pct&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;questions&quot;: rng.randrange(1, 101), &quot;answers&quot;: rng.randrange(0, 101), &quot;topics&quot;: rng.randrange(1, 51)}
+        res = calc_compute(inp)
+        if res[&quot;total_qa&quot;] &gt; 30:
+            over += 1
+    return f&#x27;100 seeded any question calculators: {over} over thirty pairs in total and {100 - over} at or under thirty pairs in total.&#x27;
+
+inputs = {&#x27;questions&#x27;: 60, &#x27;answers&#x27;: 48, &#x27;topics&#x27;: 12}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a session of 60 questions with 48 answers over 12 topics gives total pairs 108, per topic 9, answered 48, answer rate 80.
+Equation: The total pairs are 60 plus 48, which is 108.</pre></li><li><h2>The Session Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. a session of 40 questions with 32 answers over 12 topics gives total pairs 72, per topic 6, answered 32, answer rate 80. Each input is twice the textbook input.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre># any-question-calculator record 19: The Session Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    que = inp.get(&quot;questions&quot;)
+    ans = inp.get(&quot;answers&quot;)
+    top = inp.get(&quot;topics&quot;)
+    if not _is_whole(que) or que &lt; 1 or que &gt; 100:
+        return {&quot;error&quot;: &quot;The questions must be a whole number from one to one hundred.&quot;}
+    if not _is_whole(ans) or ans &lt; 0 or ans &gt; 100:
+        return {&quot;error&quot;: &quot;The answers must be a whole number from zero to one hundred.&quot;}
+    if not _is_whole(top) or top &lt; 1 or top &gt; 50:
+        return {&quot;error&quot;: &quot;The topics must be a whole number from one to fifty.&quot;}
+    total = que + ans
+    per_topic = _r5(total / top)
+    answered = min(ans, que)
+    rate = _r5(answered / que * 100)
+    return {&quot;questions&quot;: que, &quot;answers&quot;: ans, &quot;topics&quot;: top,
+            &quot;total_qa&quot;: total, &quot;per_topic&quot;: per_topic,
+            &quot;answered&quot;: answered, &quot;answer_rate_pct&quot;: rate}
+def _inputs_phrase(inp):
+    return f&quot;a session of {_fmt(inp.get(&#x27;questions&#x27;))} questions with {_fmt(inp.get(&#x27;answers&#x27;))} answers over {_fmt(inp.get(&#x27;topics&#x27;))} topics&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; , f&quot;The per topic is {_fmt(res[&#x27;total_qa&#x27;])} over {_fmt(inp.get(&#x27;topics&#x27;))}, which is {_fmt(res[&#x27;per_topic&#x27;])}.&quot; , f&quot;The rate is {_fmt(res[&#x27;answered&#x27;])} over {_fmt(inp.get(&#x27;questions&#x27;))} times one hundred, which is {_fmt(res[&#x27;answer_rate_pct&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the total pairs the other way: the per topic times the topics are {_fmt(_r5(res[&#x27;per_topic&#x27;] * res[&#x27;topics&#x27;]))}, which is the total pairs.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;total_qa&quot;] - res[&quot;per_topic&quot;] * res[&quot;topics&quot;]) &lt;= 0.01
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total pairs {_fmt(res[&#x27;total_qa&#x27;])}&quot;, f&quot;per topic {_fmt(res[&#x27;per_topic&#x27;])}&quot;, f&quot;answered {_fmt(res[&#x27;answered&#x27;])}&quot;, f&quot;answer rate {_fmt(res[&#x27;answer_rate_pct&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;questions&quot;: rng.randrange(1, 101), &quot;answers&quot;: rng.randrange(0, 101), &quot;topics&quot;: rng.randrange(1, 51)}
+        res = calc_compute(inp)
+        if res[&quot;total_qa&quot;] &gt; 30:
+            over += 1
+    return f&#x27;100 seeded any question calculators: {over} over thirty pairs in total and {100 - over} at or under thirty pairs in total.&#x27;
+
+inputs = {&#x27;questions&#x27;: 40, &#x27;answers&#x27;: 32, &#x27;topics&#x27;: 12}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a session of 40 questions with 32 answers over 12 topics gives total pairs 72, per topic 6, answered 32, answer rate 80.
+Equation: The total pairs are 40 plus 32, which is 72.
+Each input is twice the textbook input.</pre></li><li><h2>The Session Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. a session of 10 questions with 8 answers over 3 topics gives total pairs 18, per topic 6, answered 8, answer rate 80. Each input is half the textbook input.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre># any-question-calculator record 20: The Session Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    que = inp.get(&quot;questions&quot;)
+    ans = inp.get(&quot;answers&quot;)
+    top = inp.get(&quot;topics&quot;)
+    if not _is_whole(que) or que &lt; 1 or que &gt; 100:
+        return {&quot;error&quot;: &quot;The questions must be a whole number from one to one hundred.&quot;}
+    if not _is_whole(ans) or ans &lt; 0 or ans &gt; 100:
+        return {&quot;error&quot;: &quot;The answers must be a whole number from zero to one hundred.&quot;}
+    if not _is_whole(top) or top &lt; 1 or top &gt; 50:
+        return {&quot;error&quot;: &quot;The topics must be a whole number from one to fifty.&quot;}
+    total = que + ans
+    per_topic = _r5(total / top)
+    answered = min(ans, que)
+    rate = _r5(answered / que * 100)
+    return {&quot;questions&quot;: que, &quot;answers&quot;: ans, &quot;topics&quot;: top,
+            &quot;total_qa&quot;: total, &quot;per_topic&quot;: per_topic,
+            &quot;answered&quot;: answered, &quot;answer_rate_pct&quot;: rate}
+def _inputs_phrase(inp):
+    return f&quot;a session of {_fmt(inp.get(&#x27;questions&#x27;))} questions with {_fmt(inp.get(&#x27;answers&#x27;))} answers over {_fmt(inp.get(&#x27;topics&#x27;))} topics&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; , f&quot;The per topic is {_fmt(res[&#x27;total_qa&#x27;])} over {_fmt(inp.get(&#x27;topics&#x27;))}, which is {_fmt(res[&#x27;per_topic&#x27;])}.&quot; , f&quot;The rate is {_fmt(res[&#x27;answered&#x27;])} over {_fmt(inp.get(&#x27;questions&#x27;))} times one hundred, which is {_fmt(res[&#x27;answer_rate_pct&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the total pairs the other way: the per topic times the topics are {_fmt(_r5(res[&#x27;per_topic&#x27;] * res[&#x27;topics&#x27;]))}, which is the total pairs.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;total_qa&quot;] - res[&quot;per_topic&quot;] * res[&quot;topics&quot;]) &lt;= 0.01
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total pairs {_fmt(res[&#x27;total_qa&#x27;])}&quot;, f&quot;per topic {_fmt(res[&#x27;per_topic&#x27;])}&quot;, f&quot;answered {_fmt(res[&#x27;answered&#x27;])}&quot;, f&quot;answer rate {_fmt(res[&#x27;answer_rate_pct&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;questions&quot;: rng.randrange(1, 101), &quot;answers&quot;: rng.randrange(0, 101), &quot;topics&quot;: rng.randrange(1, 51)}
+        res = calc_compute(inp)
+        if res[&quot;total_qa&quot;] &gt; 30:
+            over += 1
+    return f&#x27;100 seeded any question calculators: {over} over thirty pairs in total and {100 - over} at or under thirty pairs in total.&#x27;
+
+inputs = {&#x27;questions&#x27;: 10.0, &#x27;answers&#x27;: 8.0, &#x27;topics&#x27;: 3.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a session of 10 questions with 8 answers over 3 topics gives total pairs 18, per topic 6, answered 8, answer rate 80.
+Equation: The total pairs are 10 plus 8, which is 18.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Any Question Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded any question calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded any question calculators: 97 over thirty pairs in total and 3 at or under thirty pairs in total.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre># any-question-calculator record 21: A Hundred Any Question Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    que = inp.get(&quot;questions&quot;)
+    ans = inp.get(&quot;answers&quot;)
+    top = inp.get(&quot;topics&quot;)
+    if not _is_whole(que) or que &lt; 1 or que &gt; 100:
+        return {&quot;error&quot;: &quot;The questions must be a whole number from one to one hundred.&quot;}
+    if not _is_whole(ans) or ans &lt; 0 or ans &gt; 100:
+        return {&quot;error&quot;: &quot;The answers must be a whole number from zero to one hundred.&quot;}
+    if not _is_whole(top) or top &lt; 1 or top &gt; 50:
+        return {&quot;error&quot;: &quot;The topics must be a whole number from one to fifty.&quot;}
+    total = que + ans
+    per_topic = _r5(total / top)
+    answered = min(ans, que)
+    rate = _r5(answered / que * 100)
+    return {&quot;questions&quot;: que, &quot;answers&quot;: ans, &quot;topics&quot;: top,
+            &quot;total_qa&quot;: total, &quot;per_topic&quot;: per_topic,
+            &quot;answered&quot;: answered, &quot;answer_rate_pct&quot;: rate}
+def _inputs_phrase(inp):
+    return f&quot;a session of {_fmt(inp.get(&#x27;questions&#x27;))} questions with {_fmt(inp.get(&#x27;answers&#x27;))} answers over {_fmt(inp.get(&#x27;topics&#x27;))} topics&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; , f&quot;The per topic is {_fmt(res[&#x27;total_qa&#x27;])} over {_fmt(inp.get(&#x27;topics&#x27;))}, which is {_fmt(res[&#x27;per_topic&#x27;])}.&quot; , f&quot;The rate is {_fmt(res[&#x27;answered&#x27;])} over {_fmt(inp.get(&#x27;questions&#x27;))} times one hundred, which is {_fmt(res[&#x27;answer_rate_pct&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the total pairs the other way: the per topic times the topics are {_fmt(_r5(res[&#x27;per_topic&#x27;] * res[&#x27;topics&#x27;]))}, which is the total pairs.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;total_qa&quot;] - res[&quot;per_topic&quot;] * res[&quot;topics&quot;]) &lt;= 0.01
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total pairs {_fmt(res[&#x27;total_qa&#x27;])}&quot;, f&quot;per topic {_fmt(res[&#x27;per_topic&#x27;])}&quot;, f&quot;answered {_fmt(res[&#x27;answered&#x27;])}&quot;, f&quot;answer rate {_fmt(res[&#x27;answer_rate_pct&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;questions&quot;: rng.randrange(1, 101), &quot;answers&quot;: rng.randrange(0, 101), &quot;topics&quot;: rng.randrange(1, 51)}
+        res = calc_compute(inp)
+        if res[&quot;total_qa&quot;] &gt; 30:
+            over += 1
+    return f&#x27;100 seeded any question calculators: {over} over thirty pairs in total and {100 - over} at or under thirty pairs in total.&#x27;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded any question calculators: 97 over thirty pairs in total and 3 at or under thirty pairs in total.</pre></li><li><h2>A Final Any Question Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final any question calculator gathers every measure at once, so the whole calculator can be seen in one worked example. a session of 20 questions with 16 answers over 6 topics gives total pairs 36, per topic 6, answered 16, answer rate 80. All measures above come from the same inputs.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre># any-question-calculator record 22: A Final Any Question Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    que = inp.get(&quot;questions&quot;)
+    ans = inp.get(&quot;answers&quot;)
+    top = inp.get(&quot;topics&quot;)
+    if not _is_whole(que) or que &lt; 1 or que &gt; 100:
+        return {&quot;error&quot;: &quot;The questions must be a whole number from one to one hundred.&quot;}
+    if not _is_whole(ans) or ans &lt; 0 or ans &gt; 100:
+        return {&quot;error&quot;: &quot;The answers must be a whole number from zero to one hundred.&quot;}
+    if not _is_whole(top) or top &lt; 1 or top &gt; 50:
+        return {&quot;error&quot;: &quot;The topics must be a whole number from one to fifty.&quot;}
+    total = que + ans
+    per_topic = _r5(total / top)
+    answered = min(ans, que)
+    rate = _r5(answered / que * 100)
+    return {&quot;questions&quot;: que, &quot;answers&quot;: ans, &quot;topics&quot;: top,
+            &quot;total_qa&quot;: total, &quot;per_topic&quot;: per_topic,
+            &quot;answered&quot;: answered, &quot;answer_rate_pct&quot;: rate}
+def _inputs_phrase(inp):
+    return f&quot;a session of {_fmt(inp.get(&#x27;questions&#x27;))} questions with {_fmt(inp.get(&#x27;answers&#x27;))} answers over {_fmt(inp.get(&#x27;topics&#x27;))} topics&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; , f&quot;The per topic is {_fmt(res[&#x27;total_qa&#x27;])} over {_fmt(inp.get(&#x27;topics&#x27;))}, which is {_fmt(res[&#x27;per_topic&#x27;])}.&quot; , f&quot;The rate is {_fmt(res[&#x27;answered&#x27;])} over {_fmt(inp.get(&#x27;questions&#x27;))} times one hundred, which is {_fmt(res[&#x27;answer_rate_pct&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the total pairs the other way: the per topic times the topics are {_fmt(_r5(res[&#x27;per_topic&#x27;] * res[&#x27;topics&#x27;]))}, which is the total pairs.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;total_qa&quot;] - res[&quot;per_topic&quot;] * res[&quot;topics&quot;]) &lt;= 0.01
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total pairs {_fmt(res[&#x27;total_qa&#x27;])}&quot;, f&quot;per topic {_fmt(res[&#x27;per_topic&#x27;])}&quot;, f&quot;answered {_fmt(res[&#x27;answered&#x27;])}&quot;, f&quot;answer rate {_fmt(res[&#x27;answer_rate_pct&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;questions&quot;: rng.randrange(1, 101), &quot;answers&quot;: rng.randrange(0, 101), &quot;topics&quot;: rng.randrange(1, 51)}
+        res = calc_compute(inp)
+        if res[&quot;total_qa&quot;] &gt; 30:
+            over += 1
+    return f&#x27;100 seeded any question calculators: {over} over thirty pairs in total and {100 - over} at or under thirty pairs in total.&#x27;
+
+inputs = {&#x27;questions&#x27;: 20, &#x27;answers&#x27;: 16, &#x27;topics&#x27;: 6}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a session of 20 questions with 16 answers over 6 topics gives total pairs 36, per topic 6, answered 16, answer rate 80.
+Equation: The total pairs are 20 plus 16, which is 36.
+All measures above come from the same inputs.</pre></li><li><h2>The Any Question Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. a session of 20 questions with 16 answers over 6 topics gives total pairs 36, per topic 6, answered 16, answer rate 80. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre># any-question-calculator record 23: The Any Question Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    que = inp.get(&quot;questions&quot;)
+    ans = inp.get(&quot;answers&quot;)
+    top = inp.get(&quot;topics&quot;)
+    if not _is_whole(que) or que &lt; 1 or que &gt; 100:
+        return {&quot;error&quot;: &quot;The questions must be a whole number from one to one hundred.&quot;}
+    if not _is_whole(ans) or ans &lt; 0 or ans &gt; 100:
+        return {&quot;error&quot;: &quot;The answers must be a whole number from zero to one hundred.&quot;}
+    if not _is_whole(top) or top &lt; 1 or top &gt; 50:
+        return {&quot;error&quot;: &quot;The topics must be a whole number from one to fifty.&quot;}
+    total = que + ans
+    per_topic = _r5(total / top)
+    answered = min(ans, que)
+    rate = _r5(answered / que * 100)
+    return {&quot;questions&quot;: que, &quot;answers&quot;: ans, &quot;topics&quot;: top,
+            &quot;total_qa&quot;: total, &quot;per_topic&quot;: per_topic,
+            &quot;answered&quot;: answered, &quot;answer_rate_pct&quot;: rate}
+def _inputs_phrase(inp):
+    return f&quot;a session of {_fmt(inp.get(&#x27;questions&#x27;))} questions with {_fmt(inp.get(&#x27;answers&#x27;))} answers over {_fmt(inp.get(&#x27;topics&#x27;))} topics&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total pairs are {_fmt(inp.get(&#x27;questions&#x27;))} plus {_fmt(inp.get(&#x27;answers&#x27;))}, which is {_fmt(res[&#x27;total_qa&#x27;])}.&quot; , f&quot;The per topic is {_fmt(res[&#x27;total_qa&#x27;])} over {_fmt(inp.get(&#x27;topics&#x27;))}, which is {_fmt(res[&#x27;per_topic&#x27;])}.&quot; , f&quot;The rate is {_fmt(res[&#x27;answered&#x27;])} over {_fmt(inp.get(&#x27;questions&#x27;))} times one hundred, which is {_fmt(res[&#x27;answer_rate_pct&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the total pairs the other way: the per topic times the topics are {_fmt(_r5(res[&#x27;per_topic&#x27;] * res[&#x27;topics&#x27;]))}, which is the total pairs.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;total_qa&quot;] - res[&quot;per_topic&quot;] * res[&quot;topics&quot;]) &lt;= 0.01
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total pairs {_fmt(res[&#x27;total_qa&#x27;])}&quot;, f&quot;per topic {_fmt(res[&#x27;per_topic&#x27;])}&quot;, f&quot;answered {_fmt(res[&#x27;answered&#x27;])}&quot;, f&quot;answer rate {_fmt(res[&#x27;answer_rate_pct&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;questions&quot;: rng.randrange(1, 101), &quot;answers&quot;: rng.randrange(0, 101), &quot;topics&quot;: rng.randrange(1, 51)}
+        res = calc_compute(inp)
+        if res[&quot;total_qa&quot;] &gt; 30:
+            over += 1
+    return f&#x27;100 seeded any question calculators: {over} over thirty pairs in total and {100 - over} at or under thirty pairs in total.&#x27;
+
+inputs = {&#x27;questions&#x27;: 20, &#x27;answers&#x27;: 16, &#x27;topics&#x27;: 6}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a session of 20 questions with 16 answers over 6 topics gives total pairs 36, per topic 6, answered 16, answer rate 80.
+Equation: The total pairs are 20 plus 16, which is 36.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Any Question Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole any question calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What An Any Question Calculator Is; The Total Pairs; The Per Topic; The Answered; A Quiet Session; A Rejected Input; The Widest Session; A Large Any Question Calculator; A Small Any Question Calculator; A Whole-Number Any Question Calculator; A Steady Session; The Answer Rate; The Total Pairs, Again; Checking by Hand; Two Ways to the Same Answer; An Any Question Calculator in the Workshop; The Per Topic, Once More; A Longer Session; The Session Doubled; The Session Halved; A Hundred Any Question Calculators; A Final Any Question Calculator; The Any Question Calculator&#x27;s Limit.</p><p><b>Math proof:</b> The total pairs are the questions plus the answers. The per topic is the total pairs over the topics. The answered is the smaller of the answers and the questions. The answer rate is the answered over the questions times one hundred. The per topic times the topics return the total pairs, which is how the answers are checked.</p><p><b>Science proof:</b> A question session is a conversation counted in pairs: each question waits for an answer, each topic holds its own share, and the answered counts the questions that found one. More questions widen the session, while the answer rate shows how many found their answer.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What An Any Question Calculator Is; last: The Any Question Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What An Any Question Calculator Is; last: The Any Question Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>
