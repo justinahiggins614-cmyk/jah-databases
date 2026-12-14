@@ -1,0 +1,9 @@
+# Algorithm Analysis Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-algorithm-analysis-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CN117834134A — A Fault Analysis Method for Ascon Algorithm
+
+Spec: JAH-SPEC-966818 — The Algorithm discovery and optimization Advanced Capability Database — Database Specification
+
+GAP: the linked patent is 'A Fault Analysis Method for Ascon Algorithm', not an algorithm analysis generator, and the phrase 'algorithm analysis' appears zero times in the patent catalog; the word 'algorithm' appears twenty two times in the patent catalog, in records about fault analysis of algorithms and analysis methods using algorithms; the word 'analysis' appears two hundred twenty one times in the patent catalog, in records about analysis methods and analyzers. The linked record is a fault analysis method for an algorithm, the closest complete record to an algorithm analysis generator, because analyzing an algorithm means studying how it behaves, and fault analysis studies how an algorithm behaves when it fails. The linked spec is 'The Algorithm discovery and optimization Advanced Capability Database — Database Specification', not an algorithm analysis generator spec; the phrase 'algorithm analysis' appears zero times in the spec index; the word 'algorithm' appears one hundred eight times in the spec index, in algorithm discovery specs and algorithm word records; the word 'analysis' appears two thousand four hundred sixty nine times in the spec index, in analysis specs. The linked spec is an algorithm discovery and optimization database, the closest spec to an algorithm analysis generator, because discovering an algorithm's properties is analysis of that algorithm.

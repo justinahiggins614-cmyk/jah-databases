@@ -1,0 +1,9 @@
+# Backpropagation Mathematics Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-backpropagation-mathematics-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CA3164908A1 — Adaptive search method and apparatus for neural network
+
+Spec: JAH-SPEC-961517 — Signature Neural Network Operator Database — Database Specification
+
+GAP: the linked patent is 'Adaptive search method and apparatus for neural network', not a backpropagation mathematics generator, and the phrase 'backpropagation mathematics' appears zero times in the patent catalog; the phrase 'backpropagation' appears zero times in the patent catalog; the word 'backpropagation' appears zero times in the patent catalog; the word 'back' appears in 49 records in the patent catalog; the word 'propagation' appears in 17 records in the patent catalog; the phrase 'neural network' appears in 17 records in the patent catalog. The linked record is a neural network method and apparatus, the closest complete record to a backpropagation mathematics generator, because backpropagation is the training algorithm of a neural network. The linked spec is 'Signature Neural Network Operator Database — Database Specification', not a backpropagation mathematics generator spec; the phrase 'backpropagation mathematics' appears zero times in the spec index; the phrase 'backpropagation' appears zero times in the spec index; the word 'back' appears in 8 specs in the spec index; the word 'propagation' appears in 10 specs in the spec index; the phrase 'neural network' appears in 12 specs in the spec index. The linked spec is a neural network operator database, the closest spec to a backpropagation mathematics generator, because backpropagation computes neural network operators, the gradients.

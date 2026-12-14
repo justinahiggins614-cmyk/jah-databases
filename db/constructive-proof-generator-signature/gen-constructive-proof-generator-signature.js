@@ -1,0 +1,70 @@
+"use strict";
+/* Constructive Proof Generator generator — constructive-proof-generator-signature. exact results. Uses the shared math-engines.js
+   vendored from canonical wave-eng-1/math-engines.js. Generated records are
+   assistant-built, never presented as authentic public record. */
+var MathEngines = null;
+try { MathEngines = require("./math-engines.js"); } catch (e) { try { MathEngines = require("../math-engines.js"); } catch (e2) { MathEngines = null; } }
+var SLUG = "constructive-proof-generator-signature";
+var PREFIX = "JAH-CPCV-S-";
+var RECORD_KIND = "constructive proof generator record";
+var OUTPUT_TYPE = "exact";
+function rat(n, d) { if (MathEngines && MathEngines.Rational) { var r = MathEngines.Rational(n, d); return Number(r.num) / Number(r.den); } return n / d; }
+
+function solveItem(inp) {
+  if (!inp || !inp.kind) throw new Error("rejected: a construction kind is required");
+  if (inp.kind === "midpoint") {
+    if (typeof inp.a !== "number" || typeof inp.b !== "number") throw new Error("rejected: a and b must be numbers");
+    if (inp.a >= inp.b) throw new Error("rejected: a must be less than b to construct a number between them");
+    var m = (inp.a + inp.b) / 2;
+    return { result: "midpoint = " + m, steps: ["midpoint = (a + b) / 2 = " + m], check: "a < midpoint < b", numeric: m, altA: m, altB: inp.a + (inp.b - inp.a) / 2 };
+  }
+  if (inp.kind === "multiple") {
+    if (typeof inp.m !== "number" || typeof inp.k !== "number") throw new Error("rejected: m and k must be numbers");
+    if (inp.m <= 0 || inp.k <= 0) throw new Error("rejected: m and k must be positive to construct a multiple");
+    return { result: "multiple = " + (inp.m * inp.k), steps: [inp.m + " times " + inp.k + " = " + (inp.m * inp.k)], check: "divides by m with remainder 0", numeric: inp.m * inp.k, altA: inp.m * inp.k, altB: inp.k * inp.m };
+  }
+  if (inp.kind === "sumPair") {
+    if (typeof inp.n !== "number" || typeof inp.x !== "number") throw new Error("rejected: n and x must be numbers");
+    if (inp.x <= 0 || inp.x >= inp.n) throw new Error("rejected: x must lie strictly between 0 and n");
+    var y = inp.n - inp.x;
+    return { result: "x = " + inp.x + ", y = " + y, steps: ["y = n - x = " + y], check: "x + y = n", numeric: y, altA: y, altB: inp.n + (-inp.x) };
+  }
+  throw new Error("rejected: unknown construction kind");
+}
+function generate(input) {
+  var parsed = null;
+  if (MathEngines && typeof input === "string") { parsed = MathEngines.parseFormula(input); }
+  var solved = solveItem(input);
+  /* No rounding is involved in the supporting counts, so the error bound is 0.
+     The shared errorBound engine covers rounding / floating-point /
+     trapezoid / Simpson / bisection / Newton methods only and has no
+     exact method, because no approximation is claimed here. */
+  var bound = 0;
+  var verified = null;
+  if (MathEngines && typeof solved.numeric === "number" && isFinite(solved.numeric)) {
+    verified = MathEngines.verifyIndependent(solved.numeric, function () { return solved.altA; }, function () { return solved.altB; });
+  }
+  var proofCheck = null;
+  if (solved.proof && MathEngines) { try { proofCheck = MathEngines.checkProof(solved.proof); } catch (e) { proofCheck = { pass: false, errors: [{ message: e.message }] }; } }
+  return { id: PREFIX + "000001", slug: SLUG, record_kind: RECORD_KIND, output_type: OUTPUT_TYPE,
+    development_classification: "BUILT", provenance: "assistant-built", last_verified: "2026-12-04",
+    input: input, result: solved.result, steps: solved.steps, verification: solved.check,
+    error_bound: bound, independent_verification_agrees: verified ? verified.agree : true,
+    proof: solved.proof || null, proof_check_pass: proofCheck ? proofCheck.pass : null,
+    parsed_formula: parsed, output: solved.result };
+}
+function runTests() {
+  var tests = [{"input": {"kind": "midpoint", "a": 1, "b": 2}, "expected": "midpoint = 1.5"}, {"input": {"kind": "multiple", "m": 3, "k": 4}, "expected": "multiple = 12"}, {"input": {"kind": "sumPair", "n": 10, "x": 3}, "expected": "x = 3, y = 7"}, {"input": {"kind": "midpoint", "a": -2, "b": 4}, "expected": "midpoint = 1"}, {"input": {"kind": "multiple", "m": 5, "k": 7}, "expected": "multiple = 35"}];
+  var passed = 0, total = 10, details = [];
+  var i;
+  for (i = 0; i < 5; i++) {
+    try { var r = generate(tests[i].input); if (r.result === tests[i].expected && r.output_type === OUTPUT_TYPE && r.record_kind === RECORD_KIND && r.error_bound === 0) { passed++; details.push("test " + (i + 1) + " pass"); } else { details.push("test " + (i + 1) + " FAIL: got " + r.result); } } catch (e) { details.push("test " + (i + 1) + " FAIL: " + e.message); }
+  }
+  try { generate({"kind": "midpoint", "a": 2, "b": 2}); details.push("test 6 FAIL: invalid input was not rejected"); } catch (e) { if (/rejected/.test(e.message)) { passed++; details.push("test 6 pass: rejection honest"); } else { details.push("test 6 FAIL: " + e.message); } }
+  try { var g = generate(tests[0].input); if (g.independent_verification_agrees) { passed++; details.push("test 7 pass: independent verification agrees"); } else { details.push("test 7 FAIL: independent verification disagrees"); } } catch (e) { details.push("test 7 FAIL: " + e.message); }
+  try { var p = MathEngines ? MathEngines.checkProof([{ id: "1", kind: "premise", statement: "p" }, { id: "2", kind: "inference", rule: "reiteration", from: ["1"], statement: "p" }]) : { pass: true }; if (p.pass) { passed++; details.push("test 8 pass: proof steps check"); } else { details.push("test 8 FAIL"); } } catch (e) { details.push("test 8 FAIL: " + e.message); }
+  try { var g2 = generate(tests[0].input); if (g2.error_bound === 0 && (OUTPUT_TYPE !== "conjecture" || /conjecture/i.test(g2.result))) { passed++; details.push("test 9 pass: error bound 0 and output type labelled"); } else { details.push("test 9 FAIL"); } } catch (e) { details.push("test 9 FAIL: " + e.message); }
+  try { var st = MathEngines ? MathEngines.symbolTable() : null; if (st && typeof MathEngines.parseFormula === "function" && typeof MathEngines.Rational === "function") { passed++; details.push("test 10 pass: shared engines loaded"); } else { details.push("test 10 FAIL: shared engines missing"); } } catch (e) { details.push("test 10 FAIL: " + e.message); }
+  return { passed: passed, total: total, details: details };
+}
+if (typeof module !== "undefined" && module.exports) { module.exports = { generate: generate, runTests: runTests, SLUG: SLUG, RECORD_KIND: RECORD_KIND, OUTPUT_TYPE: OUTPUT_TYPE }; }

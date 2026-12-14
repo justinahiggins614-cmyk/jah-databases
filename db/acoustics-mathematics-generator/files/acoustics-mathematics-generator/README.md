@@ -1,0 +1,9 @@
+# Acoustics Mathematics Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-acoustics-mathematics-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: EP4090923B1 — Photo-acoustic conversion based sound emitter device
+
+Spec: JAH-SPEC-909209 — JAH Acoustics Database — Database Specification
+
+GAP: the linked patent is 'Photo-acoustic conversion based sound emitter device', not an acoustics mathematics generator, and the phrase 'acoustics mathematics generator' appears zero times in the patent catalog; the phrase 'acoustics' appears zero times in the patent catalog; the phrase 'acoustic' appears in ninety eight records in the patent catalog; the word 'acoustics' appears zero times in the patent catalog; the word 'acoustic' appears in eighty three records in the patent catalog; the word 'sound' appears in sixty four records in the patent catalog. The linked record is a photo-acoustic sound emitter device, the closest complete record to an acoustics mathematics generator, because it emits sound by an acoustic conversion. The linked spec is 'JAH Acoustics Database — Database Specification', not an acoustics mathematics generator spec; the phrase 'acoustics mathematics generator' appears zero times in the spec index; the phrase 'acoustics' appears in nineteen specs in the spec index; the phrase 'acoustic' appears in seventy six specs in the spec index; the word 'acoustics' appears in eighteen specs in the spec index; the word 'acoustic' appears in fifty two specs in the spec index; the word 'sound' appears in seventy five specs in the spec index. The linked spec is an acoustics database, the closest spec to an acoustics mathematics generator, because acoustics is its subject.

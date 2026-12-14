@@ -1,0 +1,9 @@
+# Bayesian Statistics Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-bayesian-statistics-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: US8484146B2 — Interaction device implementing a bayesian's estimation
+
+Spec: JAH-SPEC-913830 — Probability and Statistical Inference Database — Database Specification
+
+GAP: the linked patent is 'Interaction device implementing a bayesian's estimation', not a bayesian statistics generator, and the phrase 'bayesian statistics' appears zero times in the patent catalog and zero times in the spec index; the word 'bayesian' appears two times in the patent catalog, in this record and in a moisture sensor with bayesian improvements, and zero times in the spec index; the word 'bayes' appears two times in the patent catalog, in the same two records. The linked record implements a bayesian estimation, the closest complete record to bayesian statistics, because bayesian estimation is the core computation of bayesian statistics. This patent and this spec are also chosen by the MATH-15 chunk for the Bayes' theorem generator, for which they are likewise the closest complete records, and this spec is also chosen by the MATH-16 chunk for the inferential statistics generator. The linked spec is 'Probability and Statistical Inference Database — Database Specification', not a bayesian statistics generator spec; the phrase 'probability and statistical inference' appears two times in the spec index, in this spec and its Signature edition; the word 'bayesian' appears zero times in the spec index. The linked spec is a probability and statistical inference database, the closest spec to a bayesian statistics generator, because bayesian statistics is inference from probabilities.

@@ -1,0 +1,9 @@
+# Branch and Bound Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-branch-and-bound-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CN105847828B — A Parallel Implementation Method of Reference Block Pixel Update for Integer &hellip;
+
+Spec: JAH-SPEC-926085 — AI Build Tool: Mixed-Integer Optimization Solver — Signature Edition — Database Specification
+
+GAP: the linked patent is 'A Parallel Implementation Method of Reference Block Pixel Update for Integer', not a branch and bound generator, and the phrase 'branch and bound' appears zero times in the patent catalog; the phrase 'branch-and-bound' appears zero times in the patent catalog; the word 'integer' appears four times in the patent catalog, in records about integer arithmetic and integer pixel updates; the word 'branch' appears sixty one times in the patent catalog, in records about branching methods and branched polymers. The linked record carries integer methods, the closest complete record to a branch and bound generator, because branch and bound solves integer programs, and this record works with integers. The linked spec is 'AI Build Tool: Mixed-Integer Optimization Solver — Signature Edition — Database Specification', not a branch and bound generator spec; the phrase 'branch and bound' appears zero times in the spec index; the phrase 'mixed-integer optimization solver' appears two times in the spec index, in this spec and the Signature AI Build Tool mixed-integer optimization solver spec. The linked spec is a mixed-integer optimization solver, the closest spec to a branch and bound generator, because branch and bound is the standard method for solving mixed-integer programs.

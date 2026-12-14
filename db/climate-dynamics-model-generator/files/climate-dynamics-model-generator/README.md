@@ -1,0 +1,9 @@
+# Climate Dynamics Model Generator — Public edition
+
+This generator produces numerical experiments. Run the demo with `python3 demo-climate-dynamics-model-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CN117586487A — High-temperature weather-resistant PCTG material and preparation method thereof
+
+Spec: JAH-SPEC-913748 — Climate, Weather, and Earth Systems Database — Database Specification
+
+GAP: the linked patent is 'High-temperature weather-resistant PCTG material and preparation method thereof', not a climate dynamics model generator, and the phrase 'climate dynamics model generator' appears zero times in the patent catalog; the word 'climate' appears zero times in the patent catalog; the word 'weather' appears in twenty five records in the patent catalog; the word 'temperature' appears in two hundred eighty one records in the patent catalog; the word 'atmospheric' appears in ten records in the patent catalog. The linked record is a weather-resistant high-temperature material, the closest complete record to a climate dynamics model generator, because it carries both the word weather and the word temperature in its title. The linked spec is 'Climate, Weather, and Earth Systems Database — Database Specification', not a climate dynamics model generator spec; the phrase 'climate dynamics model generator' appears zero times in the spec index; the word 'climate' appears in two hundred nine specs in the spec index; the word 'weather' appears in one hundred ninety specs in the spec index; the word 'temperature' appears in forty five specs in the spec index. The linked spec is a climate, weather, and earth systems database, the closest spec to a climate dynamics model generator, because climate dynamics models run over climate and weather systems.

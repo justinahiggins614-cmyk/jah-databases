@@ -1,0 +1,9 @@
+# Boolean Function Classification Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-boolean-function-classification-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: AU2002249875A1 — Classification of polypeptides by ligand geometry and related methods
+
+Spec: JAH-SPEC-868779 — Edge function runner for malware classification using kernel-bypass networking (Hybrid Edition)
+
+GAP: the linked patent is 'Classification of polypeptides by ligand geometry and related methods', not a boolean function classification generator, and the phrase 'boolean function classification generator' appears zero times in the patent catalog; the word 'boolean' appears zero times in the patent catalog; the word 'function' appears two hundred seventy six times in the patent catalog; the word 'classification' appears thirty one times in the patent catalog. The linked record is a classification of polypeptides by ligand geometry, the closest complete record to a boolean function classification generator, because it carries the word classification in its title. The linked spec is 'Edge function runner for malware classification using kernel-bypass networking (Hybrid Edition)', not a boolean function classification generator spec; the phrase 'boolean function classification generator' appears zero times in the spec index; the word 'boolean' appears two times in the spec index; the word 'function' appears eighty times in the spec index; the word 'classification' appears eight hundred four times in the spec index. The linked spec is an edge function runner for malware classification, the closest spec to a boolean function classification generator, because it carries the words function and classification in its title.

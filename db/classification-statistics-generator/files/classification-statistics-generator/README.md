@@ -1,0 +1,9 @@
+# Classification Statistics Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-classification-statistics-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CN111936859A — Biomarkers and classification algorithms for chronic kidney disease in cats
+
+Spec: JAH-SPEC-890374 — Mobile apps system-Statistics system hybrid for malware classification using federated gradient compression
+
+GAP: the linked patent is 'Biomarkers and classification algorithms for chronic kidney disease in cats', not a classification statistics generator, and the phrase 'classification statistics' appears zero times in the patent catalog; the word 'classification' appears thirty one times in the patent catalog, in records about classification methods, classification equipment and classification algorithms; the word 'classifier' appears one time in the patent catalog. The linked record carries classification algorithms, the closest complete record to a classification statistics generator, because classification statistics measures how well a classification algorithm performs. The linked spec is 'Mobile apps system-Statistics system hybrid for malware classification using federated gradient compression', not a classification statistics generator spec; the phrase 'classification statistics' appears zero times in the spec index; the word 'classification' appears eight hundred five times in the spec index, in classification specs and classification word records; the word 'statistics' appears one hundred forty two times in the spec index. The linked spec carries both a statistics system and malware classification, the closest spec to a classification statistics generator, because it joins statistics with classification.

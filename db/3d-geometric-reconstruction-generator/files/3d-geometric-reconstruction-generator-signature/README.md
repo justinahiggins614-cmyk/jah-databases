@@ -1,0 +1,9 @@
+# 3D Geometric Reconstruction Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-3d-geometric-reconstruction-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CN114259327A — A method for acetabular bone defect reconstruction based on 3D printing
+
+Spec: JAH-SPEC-926029 — AI Build Tool: Three-Dimensional Reconstruction Tool — Signature Edition — Database Specification
+
+GAP: the linked patent is 'A method for acetabular bone defect reconstruction based on 3D printing', not a 3d geometric reconstruction generator, and the phrase '3d geometric reconstruction generator' appears zero times in the patent catalog; the word 'reconstruction' appears in sixteen records in the patent catalog; the word 'geometric' appears in six records in the patent catalog; the phrase 'three dimensional' appears in twelve records in the patent catalog. The linked record is a reconstruction method based on 3D printing, the closest complete record to a 3d geometric reconstruction generator, because it carries the words reconstruction and 3D in its title. The linked spec is 'AI Build Tool: Three-Dimensional Reconstruction Tool — Signature Edition — Database Specification', not a 3d geometric reconstruction generator spec; the phrase '3d geometric reconstruction generator' appears zero times in the spec index; the word 'reconstruction' appears in fifty six specs in the spec index; the word 'geometric' appears in eleven specs in the spec index; the phrase 'three dimensional' appears in zero specs in the spec index. The linked spec is a three-dimensional reconstruction tool, the closest spec to a 3d geometric reconstruction generator, because three-dimensional reconstruction is geometric reconstruction.

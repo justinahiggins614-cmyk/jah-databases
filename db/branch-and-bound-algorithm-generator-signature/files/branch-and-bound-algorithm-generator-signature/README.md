@@ -1,0 +1,9 @@
+# Branch-and-Bound Algorithm Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-branch-and-bound-algorithm-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CN117892470A — Optimization algorithm suitable for narrow and long photovoltaic field area &hellip;
+
+Spec: JAH-SPEC-913724 — Algorithm Complexity and Performance Bounds Database — Database Specification
+
+GAP: the linked patent is 'Optimization algorithm suitable for narrow and long photovoltaic field area &hellip;', not a branch-and-bound algorithm generator, and the phrase 'branch-and-bound algorithm generator' appears zero times in the patent catalog; the phrase 'branch and bound' appears zero times in the patent catalog; the word 'branch' appears in twenty records in the patent catalog; the word 'bound' appears in eighteen records in the patent catalog; the word 'algorithm' appears in twenty one records in the patent catalog. The linked record is an optimization algorithm, the closest complete record to a branch-and-bound algorithm generator, because branch and bound is an optimization method. The linked spec is 'Algorithm Complexity and Performance Bounds Database — Database Specification', not a branch-and-bound algorithm generator spec; the phrase 'branch-and-bound algorithm generator' appears zero times in the spec index; the word 'bound' appears in five specs in the spec index; the word 'algorithm' appears in seventy three specs in the spec index. The linked spec is an algorithm complexity and performance bounds database, the closest spec to a branch-and-bound algorithm generator, because branch and bound proves optimality with bounds.

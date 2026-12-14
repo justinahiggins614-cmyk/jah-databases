@@ -1,0 +1,9 @@
+# Biodiversity Statistics Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-biodiversity-statistics-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CN102618632B — Primers for functional microbe diversity analysis, and multiple-amplification &hellip;
+
+Spec: JAH-SPEC-915514 — Biodiversity Records Database — JAH Databases — Database Specification
+
+GAP: the linked patent is 'Primers for functional microbe diversity analysis, and multiple-amplification &hellip;', not a biodiversity statistics generator, and the phrase 'biodiversity statistics generator' appears zero times in the patent catalog; the word 'biodiversity' appears zero times in the patent catalog; the word 'species' appears in thirty two records in the patent catalog; the word 'diversity' appears in eleven records in the patent catalog; the word 'ecological' appears in forty records in the patent catalog. The linked record is a diversity analysis method, the closest complete record to a biodiversity statistics generator, because it analyses diversity. The linked spec is 'Biodiversity Records Database — JAH Databases — Database Specification', not a biodiversity statistics generator spec; the phrase 'biodiversity statistics generator' appears zero times in the spec index; the word 'biodiversity' appears in fifteen specs in the spec index; the word 'species' appears in one hundred thirty four specs in the spec index; the word 'diversity' appears in thirty five specs in the spec index. The linked spec is a biodiversity records database, the closest spec to a biodiversity statistics generator, because biodiversity statistics are computed over biodiversity records.

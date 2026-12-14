@@ -1,0 +1,9 @@
+# Biochemical Reaction Network Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-biochemical-reaction-network-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: DE102008004090A1 — Biochemical or pharmaceutical mixture comprises co-enzyme Q10 (ubiquinone), &hellip;
+
+Spec: JAH-SPEC-919473 — The Enzyme Systems Database — Database Specification
+
+GAP: the linked patent is 'Biochemical or pharmaceutical mixture comprises co-enzyme Q10 (ubiquinone)', not a biochemical reaction network generator, and the phrase 'biochemical reaction network generator' appears zero times in the patent catalog; the phrase 'biochemical reaction network' appears zero times in the patent catalog; the word 'biochemical' appears in seventeen records in the patent catalog; the phrase 'reaction network' appears zero times in the patent catalog; the word 'enzyme' appears in one hundred twenty nine records in the patent catalog. The linked record is a biochemical mixture, the closest complete record to a biochemical reaction network generator, because it carries the word biochemical. The linked spec is 'The Enzyme Systems Database — Database Specification', not a biochemical reaction network generator spec; the phrase 'biochemical reaction network generator' appears zero times in the spec index; the word 'biochemical' appears in one spec in the spec index; the phrase 'reaction network' appears zero times in the spec index; the word 'enzyme' appears in thirteen specs in the spec index. The linked spec is an enzyme systems database, the closest spec to a biochemical reaction network generator, because enzyme systems are reaction networks. Judgment: the Enzyme Factories spec scored one point higher on description repeats; the Enzyme Systems spec is the closest title match.

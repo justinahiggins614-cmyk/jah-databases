@@ -1,0 +1,9 @@
+# Arithmetic Progression Pattern Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-arithmetic-progression-pattern-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: AU4304579A — Microprogammable floating point arithmetic unit
+
+Spec: JAH-SPEC-924864 — AI Build Tool: Arithmetic Engine — Signature Edition — Database Specification
+
+GAP: the linked patent is 'Microprogammable floating point arithmetic unit', not an arithmetic progression pattern generator, and the phrase 'arithmetic progression pattern generator' appears zero times in the patent catalog; the phrase 'arithmetic progression' appears zero times in the patent catalog; the phrase 'arithmetic series' appears zero times in the patent catalog; the word 'arithmetic' appears in twenty eight records in the patent catalog; the word 'progression' appears in three records in the patent catalog. The linked record is an arithmetic unit, the closest complete record to an arithmetic progression pattern generator, because it carries the word arithmetic in its title and computes. The linked spec is 'AI Build Tool: Arithmetic Engine — Signature Edition — Database Specification', not an arithmetic progression pattern generator spec; the phrase 'arithmetic progression pattern generator' appears zero times in the spec index; the phrase 'arithmetic progression' appears zero times in the spec index; the phrase 'arithmetic series' appears zero times in the spec index; the word 'arithmetic' appears in five specs in the spec index; the word 'progression' appears in four specs in the spec index. The linked spec is an arithmetic engine, the closest spec to an arithmetic progression pattern generator, because arithmetic progressions run on arithmetic.

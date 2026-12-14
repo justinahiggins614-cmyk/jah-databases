@@ -1,0 +1,9 @@
+# Continuum Mechanics Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-continuum-mechanics-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CN109844481B — Fluid micro-electromechanical sensor/device and method of manufacturing the &hellip;
+
+Spec: JAH-SPEC-916932 — Fundamentals of Fluid Mechanics Database — Database Specification
+
+GAP: the linked patent is 'Fluid micro-electromechanical sensor/device and method of manufacturing the &hellip;', not a continuum mechanics generator, and the phrase 'continuum mechanics generator' appears zero times in the patent catalog; the phrase 'continuum mechanics' appears zero times in the patent catalog; the phrase 'continuum' appears zero times in the patent catalog; the word 'continuum' appears zero times in the patent catalog; the word 'mechanics' appears zero times in the patent catalog. The linked record is a fluid micro-electromechanical sensor, the closest complete record to a continuum mechanics generator, because fluid mechanics is a branch of continuum mechanics. The linked spec is 'Fundamentals of Fluid Mechanics Database — Database Specification', not a continuum mechanics generator spec; the phrase 'continuum mechanics generator' appears zero times in the spec index; the phrase 'continuum mechanics' appears zero times in the spec index; the phrase 'continuum' appears zero times in the spec index; the word 'continuum' appears zero times in the spec index; the word 'mechanics' appears in fifty one specs in the spec index. The linked spec is a fluid mechanics database, the closest spec to a continuum mechanics generator, because fluid mechanics is a branch of continuum mechanics.

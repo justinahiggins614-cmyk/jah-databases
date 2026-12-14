@@ -1,0 +1,9 @@
+# Approximate Bayesian Computation Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-approximate-bayesian-computation-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: JP2021144277A — Parallel computation system
+
+Spec: JAH-SPEC-862101 — Quantum science hub for speech transcription using approximate nearest neighbors
+
+GAP: the linked patent is 'Parallel computation system', not an approximate Bayesian computation generator, and the phrase 'approximate bayesian computation' appears zero times in the patent catalog; the phrase 'bayesian computation' appears zero times in the patent catalog; the word 'approximate' appears in one title in the patent catalog, in a record about approximate colors of metallic paint; the word 'bayesian' appears in two titles in the patent catalog; the word 'computation' appears in five titles in the patent catalog. The linked record is a parallel computation system, the closest complete record to an approximate Bayesian computation generator, because it carries the word 'computation'. The linked spec is 'Quantum science hub for speech transcription using approximate nearest neighbors', not an approximate Bayesian computation generator spec; the phrase 'approximate bayesian computation' appears zero times in the spec index; the phrase 'bayesian computation' appears zero times in the spec index; the word 'approximate' appears in seven hundred seventy one titles in the spec index; the word 'bayesian' appears in zero titles in the spec index; the word 'computation' appears in thirty seven titles in the spec index. The linked spec is a science hub for speech transcription using approximate nearest neighbors, the closest spec to an approximate Bayesian computation generator, because it carries the word 'approximate'.
