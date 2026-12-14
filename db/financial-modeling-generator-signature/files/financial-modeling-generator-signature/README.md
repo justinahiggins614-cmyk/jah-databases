@@ -1,0 +1,7 @@
+# Financial Modeling Generator Database — files (financial-modeling-generator-signature)
+
+- `demo-financial-modeling-generator-signature.py` — runnable demo program (run with `python3 demo-financial-modeling-generator-signature.py`).
+- `financial-modeling-generator-signature-sample.txt` — a plain-text sample of the database.
+- The full database is `data/financial-modeling-generator-signature/index.jsonl.gz` (24 records).
+- The generator is `gen-financial-modeling-generator-signature.js`; the generator website is `generator-signature/`.
+- The two AI specs are `ai/signature/website-ai.json` and `ai/signature/thing-ai.json`.

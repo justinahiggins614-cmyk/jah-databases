@@ -1,0 +1,7 @@
+# Digital Memory Reconstruction Generator Database — files (digital-memory-reconstruction-generator-singularity)
+
+- `demo-digital-memory-reconstruction-generator-singularity.py` — runnable demo program (run with `python3 demo-digital-memory-reconstruction-generator-singularity.py`).
+- `digital-memory-reconstruction-generator-singularity-sample.txt` — a plain-text sample of the database.
+- The full database is `data/digital-memory-reconstruction-generator-singularity/index.jsonl.gz` (24 records).
+- The generator is `gen-digital-memory-reconstruction-generator-singularity.js`; the generator website is `generator-singularity/`.
+- The two AI specs are `ai/singularity/website-ai.json` and `ai/singularity/thing-ai.json`.

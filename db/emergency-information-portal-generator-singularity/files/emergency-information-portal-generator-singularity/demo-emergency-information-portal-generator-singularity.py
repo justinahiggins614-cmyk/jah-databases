@@ -1,0 +1,13 @@
+"""Demo program for the Emergency Information Portal Generator Database (emergency-information-portal-generator-singularity).
+Run: python3 demo-emergency-information-portal-generator-singularity.py
+"""
+units = [294, 196, 98]
+total = sum(units)
+largest = max(units)
+average = total // 3
+share = largest * 100 // total
+print("The generator reads 3 alerts")
+print(f"Core: {total} marks in total, largest {largest}, average {average}, share {share} percent")
+print("100 alerts: 46 rich alerts and 54 plain alerts; 0 on a server")
+print("The generator reads 3 alerts")
+
