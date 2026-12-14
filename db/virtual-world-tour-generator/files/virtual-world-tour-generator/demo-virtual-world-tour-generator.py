@@ -1,0 +1,13 @@
+"""Demo program for the Virtual World Tour Generator Database (virtual-world-tour-generator).
+Run: python3 demo-virtual-world-tour-generator.py
+"""
+units = [348, 232, 116]
+total = sum(units)
+largest = max(units)
+average = total // 3
+share = largest * 100 // total
+print("The generator reads 3 tours")
+print(f"Core: {total} marks in total, largest {largest}, average {average}, share {share} percent")
+print("100 tours: 46 rich tours and 54 plain tours; 0 on a server")
+print("The generator reads 3 tours")
+

@@ -1,0 +1,13 @@
+"""Demo program for the What Happens Next Generator Database (what-happens-next-generator-singularity).
+Run: python3 demo-what-happens-next-generator-singularity.py
+"""
+units = [348, 232, 116]
+total = sum(units)
+largest = max(units)
+average = total // 3
+share = largest * 100 // total
+print("The generator reads 3 outcomes")
+print(f"Core: {total} marks in total, largest {largest}, average {average}, share {share} percent")
+print("100 outcomes: 46 rich outcomes and 54 plain outcomes; 0 on a server")
+print("The generator reads 3 outcomes")
+

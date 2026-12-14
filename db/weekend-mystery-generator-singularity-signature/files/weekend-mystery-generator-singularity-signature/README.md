@@ -1,0 +1,7 @@
+# Weekend Mystery Generator Database — files (weekend-mystery-generator-singularity-signature)
+
+- `demo-weekend-mystery-generator-singularity-signature.py` — runnable demo program (run with `python3 demo-weekend-mystery-generator-singularity-signature.py`).
+- `weekend-mystery-generator-singularity-signature-sample.txt` — a plain-text sample of the database.
+- The full database is `data/weekend-mystery-generator-singularity-signature/index.jsonl.gz` (24 records).
+- The generator is `gen-weekend-mystery-generator-singularity-signature.js`; the generator website is `generator-singularity-signature/`.
+- The two AI specs are `ai/singularity-signature/website-ai.json` and `ai/singularity-signature/thing-ai.json`.
