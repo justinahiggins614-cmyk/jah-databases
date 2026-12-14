@@ -1,0 +1,5 @@
+"""Demo program for the Automated Theorem Discovery Generator Database (automated-theorem-discovery-generator).
+Run: python3 demo-automated-theorem-discovery-generator.py
+"""
+names = ['alpha', 'beta', 'gamma']
+print(f"The discoverer reads {len(names)} theorems")

@@ -1,0 +1,13 @@
+"""Demo program for the Binary Identity Record Generator Database (binary-identity-record-generator-singularity-signature).
+Run: python3 demo-binary-identity-record-generator-singularity-signature.py
+"""
+units = [267, 178, 89]
+total = sum(units)
+largest = max(units)
+average = total // 3
+share = largest * 100 // total
+print("The generator reads 3 identities")
+print(f"Core: {total} marks in total, largest {largest}, average {average}, share {share} percent")
+print("100 identities: 46 rich identities and 54 plain identities; 0 on a server")
+print("The generator reads 3 identities")
+

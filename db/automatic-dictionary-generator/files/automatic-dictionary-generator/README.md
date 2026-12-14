@@ -1,0 +1,7 @@
+# Automatic Dictionary Generator Database — files (automatic-dictionary-generator)
+
+- `demo-automatic-dictionary-generator.py` — runnable demo program (run with `python3 demo-automatic-dictionary-generator.py`).
+- `automatic-dictionary-generator-sample.txt` — a plain-text sample of the database.
+- The full database is `data/automatic-dictionary-generator/index.jsonl.gz` (24 records).
+- The generator is `gen-automatic-dictionary-generator.js`; the generator website is `generator/`.
+- The two AI specs are `ai/website-ai.json` and `ai/thing-ai.json`.
