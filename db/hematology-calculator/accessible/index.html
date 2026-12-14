@@ -1,0 +1,2750 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Hematology Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The Hematology Calculator Database (Public)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. A hematology calculator takes the red count, the haemoglobin, the packed share, and the platelets, and returns the cell size, the colour per cell, the colour share, and the oxygen capacity. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/hematology-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What A Hematology Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One hematology calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. red cells 5, haemoglobin 15, packed share 45, and platelets 250 gives cell size 90, colour per cell 30, colour share 33.33333, oxygen capacity 20.10000.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre># hematology-calculator record 1: What A Hematology Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rbc = inp.get(&quot;rbc&quot;)
+    hb = inp.get(&quot;hb&quot;)
+    hct = inp.get(&quot;hct&quot;)
+    plt = inp.get(&quot;platelets&quot;)
+    for k, val, lo, hi in ((&quot;RBC&quot;, rbc, 1, 10), (&quot;haemoglobin&quot;, hb, 5, 40), (&quot;haematocrit&quot;, hct, 10, 100), (&quot;platelets&quot;, plt, 50, 1000)):
+        if not _is_num(val) or val &lt; lo or val &gt; hi:
+            return {&quot;error&quot;: &quot;The &quot; + k + &quot; must be a number from &quot; + str(lo) + &quot; to &quot; + str(hi) + &quot;.&quot;}
+    mcv = _r5(hct * 10 / rbc)
+    mch = _r5(hb * 10 / rbc)
+    mchc = _r5(hb / hct * 100)
+    o2 = _r5(hb * 1.34)
+    return {&quot;rbc&quot;: rbc, &quot;hb&quot;: hb, &quot;hct&quot;: hct, &quot;platelets&quot;: plt,
+            &quot;mcv&quot;: mcv, &quot;mch&quot;: mch, &quot;mchc&quot;: mchc, &quot;o2_capacity&quot;: o2}
+def _inputs_phrase(inp):
+    return f&quot;red cells {_fmt(inp.get(&#x27;rbc&#x27;))}, haemoglobin {_fmt(inp.get(&#x27;hb&#x27;))}, packed share {_fmt(inp.get(&#x27;hct&#x27;))}, and platelets {_fmt(inp.get(&#x27;platelets&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; , f&quot;The colour per cell is the haemoglobin times ten over the red count, which is {_fmt(res[&#x27;mch&#x27;])}.&quot; , f&quot;The colour share is the haemoglobin over the packed share times one hundred, which is {_fmt(res[&#x27;mchc&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the oxygen the other way: the haemoglobin times one point three four is {_fmt(res[&#x27;o2_capacity&#x27;])}.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;hb&quot;] * 1.34) - res[&quot;o2_capacity&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;cell size {_fmt(res[&#x27;mcv&#x27;])}&quot;, f&quot;colour per cell {_fmt(res[&#x27;mch&#x27;])}&quot;, f&quot;colour share {_fmt(res[&#x27;mchc&#x27;])}&quot;, f&quot;oxygen capacity {_fmt(res[&#x27;o2_capacity&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rbc = rng.randrange(100, 1001) / 100
+        hct = rng.randrange(1000, 10001) / 100
+        if hct * 10 / rbc &gt; 90:
+            over += 1
+    return f&#x27;100 seeded counts: {over} have cells larger than ninety and {100 - over} have cells of ninety or smaller.&#x27;
+
+inputs = {&#x27;rbc&#x27;: 5, &#x27;hb&#x27;: 15, &#x27;hct&#x27;: 45, &#x27;platelets&#x27;: 250}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: red cells 5, haemoglobin 15, packed share 45, and platelets 250 gives cell size 90, colour per cell 30, colour share 33.33333, oxygen capacity 20.10000.
+Equation: The cell size is the packed share times ten over the red count, which is 90.</pre></li><li><h2>The Cell Size</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the cell size of a hematology calculator: the inputs below give the cell size step by step. red cells 7.50000, haemoglobin 15, packed share 45, and platelets 250 gives cell size 60, colour per cell 20, colour share 33.33333, oxygen capacity 20.10000. The focus here is the cell size: 60.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre># hematology-calculator record 2: The Cell Size
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rbc = inp.get(&quot;rbc&quot;)
+    hb = inp.get(&quot;hb&quot;)
+    hct = inp.get(&quot;hct&quot;)
+    plt = inp.get(&quot;platelets&quot;)
+    for k, val, lo, hi in ((&quot;RBC&quot;, rbc, 1, 10), (&quot;haemoglobin&quot;, hb, 5, 40), (&quot;haematocrit&quot;, hct, 10, 100), (&quot;platelets&quot;, plt, 50, 1000)):
+        if not _is_num(val) or val &lt; lo or val &gt; hi:
+            return {&quot;error&quot;: &quot;The &quot; + k + &quot; must be a number from &quot; + str(lo) + &quot; to &quot; + str(hi) + &quot;.&quot;}
+    mcv = _r5(hct * 10 / rbc)
+    mch = _r5(hb * 10 / rbc)
+    mchc = _r5(hb / hct * 100)
+    o2 = _r5(hb * 1.34)
+    return {&quot;rbc&quot;: rbc, &quot;hb&quot;: hb, &quot;hct&quot;: hct, &quot;platelets&quot;: plt,
+            &quot;mcv&quot;: mcv, &quot;mch&quot;: mch, &quot;mchc&quot;: mchc, &quot;o2_capacity&quot;: o2}
+def _inputs_phrase(inp):
+    return f&quot;red cells {_fmt(inp.get(&#x27;rbc&#x27;))}, haemoglobin {_fmt(inp.get(&#x27;hb&#x27;))}, packed share {_fmt(inp.get(&#x27;hct&#x27;))}, and platelets {_fmt(inp.get(&#x27;platelets&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; , f&quot;The colour per cell is the haemoglobin times ten over the red count, which is {_fmt(res[&#x27;mch&#x27;])}.&quot; , f&quot;The colour share is the haemoglobin over the packed share times one hundred, which is {_fmt(res[&#x27;mchc&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the oxygen the other way: the haemoglobin times one point three four is {_fmt(res[&#x27;o2_capacity&#x27;])}.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;hb&quot;] * 1.34) - res[&quot;o2_capacity&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;cell size {_fmt(res[&#x27;mcv&#x27;])}&quot;, f&quot;colour per cell {_fmt(res[&#x27;mch&#x27;])}&quot;, f&quot;colour share {_fmt(res[&#x27;mchc&#x27;])}&quot;, f&quot;oxygen capacity {_fmt(res[&#x27;o2_capacity&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rbc = rng.randrange(100, 1001) / 100
+        hct = rng.randrange(1000, 10001) / 100
+        if hct * 10 / rbc &gt; 90:
+            over += 1
+    return f&#x27;100 seeded counts: {over} have cells larger than ninety and {100 - over} have cells of ninety or smaller.&#x27;
+
+inputs = {&#x27;rbc&#x27;: 7.5, &#x27;hb&#x27;: 15, &#x27;hct&#x27;: 45, &#x27;platelets&#x27;: 250}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;cell size&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;mcv&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: red cells 7.50000, haemoglobin 15, packed share 45, and platelets 250 gives cell size 60, colour per cell 20, colour share 33.33333, oxygen capacity 20.10000.
+Equation: The cell size is the packed share times ten over the red count, which is 60.
+Focus: The focus here is the cell size: 60.</pre></li><li><h2>The Colour Per Cell</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the colour per cell of a hematology calculator: the inputs below give the colour per cell step by step. red cells 5, haemoglobin 22.50000, packed share 45, and platelets 250 gives cell size 90, colour per cell 45, colour share 50, oxygen capacity 30.15000. The focus here is the colour per cell: 45.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre># hematology-calculator record 3: The Colour Per Cell
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rbc = inp.get(&quot;rbc&quot;)
+    hb = inp.get(&quot;hb&quot;)
+    hct = inp.get(&quot;hct&quot;)
+    plt = inp.get(&quot;platelets&quot;)
+    for k, val, lo, hi in ((&quot;RBC&quot;, rbc, 1, 10), (&quot;haemoglobin&quot;, hb, 5, 40), (&quot;haematocrit&quot;, hct, 10, 100), (&quot;platelets&quot;, plt, 50, 1000)):
+        if not _is_num(val) or val &lt; lo or val &gt; hi:
+            return {&quot;error&quot;: &quot;The &quot; + k + &quot; must be a number from &quot; + str(lo) + &quot; to &quot; + str(hi) + &quot;.&quot;}
+    mcv = _r5(hct * 10 / rbc)
+    mch = _r5(hb * 10 / rbc)
+    mchc = _r5(hb / hct * 100)
+    o2 = _r5(hb * 1.34)
+    return {&quot;rbc&quot;: rbc, &quot;hb&quot;: hb, &quot;hct&quot;: hct, &quot;platelets&quot;: plt,
+            &quot;mcv&quot;: mcv, &quot;mch&quot;: mch, &quot;mchc&quot;: mchc, &quot;o2_capacity&quot;: o2}
+def _inputs_phrase(inp):
+    return f&quot;red cells {_fmt(inp.get(&#x27;rbc&#x27;))}, haemoglobin {_fmt(inp.get(&#x27;hb&#x27;))}, packed share {_fmt(inp.get(&#x27;hct&#x27;))}, and platelets {_fmt(inp.get(&#x27;platelets&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; , f&quot;The colour per cell is the haemoglobin times ten over the red count, which is {_fmt(res[&#x27;mch&#x27;])}.&quot; , f&quot;The colour share is the haemoglobin over the packed share times one hundred, which is {_fmt(res[&#x27;mchc&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the oxygen the other way: the haemoglobin times one point three four is {_fmt(res[&#x27;o2_capacity&#x27;])}.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;hb&quot;] * 1.34) - res[&quot;o2_capacity&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;cell size {_fmt(res[&#x27;mcv&#x27;])}&quot;, f&quot;colour per cell {_fmt(res[&#x27;mch&#x27;])}&quot;, f&quot;colour share {_fmt(res[&#x27;mchc&#x27;])}&quot;, f&quot;oxygen capacity {_fmt(res[&#x27;o2_capacity&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rbc = rng.randrange(100, 1001) / 100
+        hct = rng.randrange(1000, 10001) / 100
+        if hct * 10 / rbc &gt; 90:
+            over += 1
+    return f&#x27;100 seeded counts: {over} have cells larger than ninety and {100 - over} have cells of ninety or smaller.&#x27;
+
+inputs = {&#x27;rbc&#x27;: 5, &#x27;hb&#x27;: 22.5, &#x27;hct&#x27;: 45, &#x27;platelets&#x27;: 250}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;colour per cell&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;mch&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: red cells 5, haemoglobin 22.50000, packed share 45, and platelets 250 gives cell size 90, colour per cell 45, colour share 50, oxygen capacity 30.15000.
+Equation: The cell size is the packed share times ten over the red count, which is 90.
+Focus: The focus here is the colour per cell: 45.</pre></li><li><h2>The Colour Share</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the colour share of a hematology calculator: the inputs below give the colour share step by step. red cells 5, haemoglobin 15, packed share 67.50000, and platelets 250 gives cell size 135, colour per cell 30, colour share 22.22222, oxygen capacity 20.10000. The focus here is the colour share: 22.22222.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre># hematology-calculator record 4: The Colour Share
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rbc = inp.get(&quot;rbc&quot;)
+    hb = inp.get(&quot;hb&quot;)
+    hct = inp.get(&quot;hct&quot;)
+    plt = inp.get(&quot;platelets&quot;)
+    for k, val, lo, hi in ((&quot;RBC&quot;, rbc, 1, 10), (&quot;haemoglobin&quot;, hb, 5, 40), (&quot;haematocrit&quot;, hct, 10, 100), (&quot;platelets&quot;, plt, 50, 1000)):
+        if not _is_num(val) or val &lt; lo or val &gt; hi:
+            return {&quot;error&quot;: &quot;The &quot; + k + &quot; must be a number from &quot; + str(lo) + &quot; to &quot; + str(hi) + &quot;.&quot;}
+    mcv = _r5(hct * 10 / rbc)
+    mch = _r5(hb * 10 / rbc)
+    mchc = _r5(hb / hct * 100)
+    o2 = _r5(hb * 1.34)
+    return {&quot;rbc&quot;: rbc, &quot;hb&quot;: hb, &quot;hct&quot;: hct, &quot;platelets&quot;: plt,
+            &quot;mcv&quot;: mcv, &quot;mch&quot;: mch, &quot;mchc&quot;: mchc, &quot;o2_capacity&quot;: o2}
+def _inputs_phrase(inp):
+    return f&quot;red cells {_fmt(inp.get(&#x27;rbc&#x27;))}, haemoglobin {_fmt(inp.get(&#x27;hb&#x27;))}, packed share {_fmt(inp.get(&#x27;hct&#x27;))}, and platelets {_fmt(inp.get(&#x27;platelets&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; , f&quot;The colour per cell is the haemoglobin times ten over the red count, which is {_fmt(res[&#x27;mch&#x27;])}.&quot; , f&quot;The colour share is the haemoglobin over the packed share times one hundred, which is {_fmt(res[&#x27;mchc&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the oxygen the other way: the haemoglobin times one point three four is {_fmt(res[&#x27;o2_capacity&#x27;])}.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;hb&quot;] * 1.34) - res[&quot;o2_capacity&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;cell size {_fmt(res[&#x27;mcv&#x27;])}&quot;, f&quot;colour per cell {_fmt(res[&#x27;mch&#x27;])}&quot;, f&quot;colour share {_fmt(res[&#x27;mchc&#x27;])}&quot;, f&quot;oxygen capacity {_fmt(res[&#x27;o2_capacity&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rbc = rng.randrange(100, 1001) / 100
+        hct = rng.randrange(1000, 10001) / 100
+        if hct * 10 / rbc &gt; 90:
+            over += 1
+    return f&#x27;100 seeded counts: {over} have cells larger than ninety and {100 - over} have cells of ninety or smaller.&#x27;
+
+inputs = {&#x27;rbc&#x27;: 5, &#x27;hb&#x27;: 15, &#x27;hct&#x27;: 67.5, &#x27;platelets&#x27;: 250}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;colour share&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;mchc&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: red cells 5, haemoglobin 15, packed share 67.50000, and platelets 250 gives cell size 135, colour per cell 30, colour share 22.22222, oxygen capacity 20.10000.
+Equation: The cell size is the packed share times ten over the red count, which is 135.
+Focus: The focus here is the colour share: 22.22222.</pre></li><li><h2>A Thin Blood</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. red cells 1, haemoglobin 5, packed share 10, and platelets 50 gives cell size 100, colour per cell 50, colour share 50, oxygen capacity 6.70000.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre># hematology-calculator record 5: A Thin Blood
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rbc = inp.get(&quot;rbc&quot;)
+    hb = inp.get(&quot;hb&quot;)
+    hct = inp.get(&quot;hct&quot;)
+    plt = inp.get(&quot;platelets&quot;)
+    for k, val, lo, hi in ((&quot;RBC&quot;, rbc, 1, 10), (&quot;haemoglobin&quot;, hb, 5, 40), (&quot;haematocrit&quot;, hct, 10, 100), (&quot;platelets&quot;, plt, 50, 1000)):
+        if not _is_num(val) or val &lt; lo or val &gt; hi:
+            return {&quot;error&quot;: &quot;The &quot; + k + &quot; must be a number from &quot; + str(lo) + &quot; to &quot; + str(hi) + &quot;.&quot;}
+    mcv = _r5(hct * 10 / rbc)
+    mch = _r5(hb * 10 / rbc)
+    mchc = _r5(hb / hct * 100)
+    o2 = _r5(hb * 1.34)
+    return {&quot;rbc&quot;: rbc, &quot;hb&quot;: hb, &quot;hct&quot;: hct, &quot;platelets&quot;: plt,
+            &quot;mcv&quot;: mcv, &quot;mch&quot;: mch, &quot;mchc&quot;: mchc, &quot;o2_capacity&quot;: o2}
+def _inputs_phrase(inp):
+    return f&quot;red cells {_fmt(inp.get(&#x27;rbc&#x27;))}, haemoglobin {_fmt(inp.get(&#x27;hb&#x27;))}, packed share {_fmt(inp.get(&#x27;hct&#x27;))}, and platelets {_fmt(inp.get(&#x27;platelets&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; , f&quot;The colour per cell is the haemoglobin times ten over the red count, which is {_fmt(res[&#x27;mch&#x27;])}.&quot; , f&quot;The colour share is the haemoglobin over the packed share times one hundred, which is {_fmt(res[&#x27;mchc&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the oxygen the other way: the haemoglobin times one point three four is {_fmt(res[&#x27;o2_capacity&#x27;])}.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;hb&quot;] * 1.34) - res[&quot;o2_capacity&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;cell size {_fmt(res[&#x27;mcv&#x27;])}&quot;, f&quot;colour per cell {_fmt(res[&#x27;mch&#x27;])}&quot;, f&quot;colour share {_fmt(res[&#x27;mchc&#x27;])}&quot;, f&quot;oxygen capacity {_fmt(res[&#x27;o2_capacity&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rbc = rng.randrange(100, 1001) / 100
+        hct = rng.randrange(1000, 10001) / 100
+        if hct * 10 / rbc &gt; 90:
+            over += 1
+    return f&#x27;100 seeded counts: {over} have cells larger than ninety and {100 - over} have cells of ninety or smaller.&#x27;
+
+inputs = {&#x27;rbc&#x27;: 1, &#x27;hb&#x27;: 5, &#x27;hct&#x27;: 10, &#x27;platelets&#x27;: 50}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: red cells 1, haemoglobin 5, packed share 10, and platelets 50 gives cell size 100, colour per cell 50, colour share 50, oxygen capacity 6.70000.
+Equation: The cell size is the packed share times ten over the red count, which is 100.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. red cells 0, haemoglobin 15, packed share 45, and platelets 250 is rejected: The RBC must be a number from 1 to 10.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre># hematology-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rbc = inp.get(&quot;rbc&quot;)
+    hb = inp.get(&quot;hb&quot;)
+    hct = inp.get(&quot;hct&quot;)
+    plt = inp.get(&quot;platelets&quot;)
+    for k, val, lo, hi in ((&quot;RBC&quot;, rbc, 1, 10), (&quot;haemoglobin&quot;, hb, 5, 40), (&quot;haematocrit&quot;, hct, 10, 100), (&quot;platelets&quot;, plt, 50, 1000)):
+        if not _is_num(val) or val &lt; lo or val &gt; hi:
+            return {&quot;error&quot;: &quot;The &quot; + k + &quot; must be a number from &quot; + str(lo) + &quot; to &quot; + str(hi) + &quot;.&quot;}
+    mcv = _r5(hct * 10 / rbc)
+    mch = _r5(hb * 10 / rbc)
+    mchc = _r5(hb / hct * 100)
+    o2 = _r5(hb * 1.34)
+    return {&quot;rbc&quot;: rbc, &quot;hb&quot;: hb, &quot;hct&quot;: hct, &quot;platelets&quot;: plt,
+            &quot;mcv&quot;: mcv, &quot;mch&quot;: mch, &quot;mchc&quot;: mchc, &quot;o2_capacity&quot;: o2}
+def _inputs_phrase(inp):
+    return f&quot;red cells {_fmt(inp.get(&#x27;rbc&#x27;))}, haemoglobin {_fmt(inp.get(&#x27;hb&#x27;))}, packed share {_fmt(inp.get(&#x27;hct&#x27;))}, and platelets {_fmt(inp.get(&#x27;platelets&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; , f&quot;The colour per cell is the haemoglobin times ten over the red count, which is {_fmt(res[&#x27;mch&#x27;])}.&quot; , f&quot;The colour share is the haemoglobin over the packed share times one hundred, which is {_fmt(res[&#x27;mchc&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the oxygen the other way: the haemoglobin times one point three four is {_fmt(res[&#x27;o2_capacity&#x27;])}.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;hb&quot;] * 1.34) - res[&quot;o2_capacity&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;cell size {_fmt(res[&#x27;mcv&#x27;])}&quot;, f&quot;colour per cell {_fmt(res[&#x27;mch&#x27;])}&quot;, f&quot;colour share {_fmt(res[&#x27;mchc&#x27;])}&quot;, f&quot;oxygen capacity {_fmt(res[&#x27;o2_capacity&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rbc = rng.randrange(100, 1001) / 100
+        hct = rng.randrange(1000, 10001) / 100
+        if hct * 10 / rbc &gt; 90:
+            over += 1
+    return f&#x27;100 seeded counts: {over} have cells larger than ninety and {100 - over} have cells of ninety or smaller.&#x27;
+
+inputs = {&#x27;rbc&#x27;: 0, &#x27;hb&#x27;: 15, &#x27;hct&#x27;: 45, &#x27;platelets&#x27;: 250}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: red cells 0, haemoglobin 15, packed share 45, and platelets 250 is rejected: The RBC must be a number from 1 to 10.</pre></li><li><h2>The Richest Blood</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. red cells 10, haemoglobin 40, packed share 100, and platelets 1000 gives cell size 100, colour per cell 40, colour share 40, oxygen capacity 53.60000.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre># hematology-calculator record 7: The Richest Blood
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rbc = inp.get(&quot;rbc&quot;)
+    hb = inp.get(&quot;hb&quot;)
+    hct = inp.get(&quot;hct&quot;)
+    plt = inp.get(&quot;platelets&quot;)
+    for k, val, lo, hi in ((&quot;RBC&quot;, rbc, 1, 10), (&quot;haemoglobin&quot;, hb, 5, 40), (&quot;haematocrit&quot;, hct, 10, 100), (&quot;platelets&quot;, plt, 50, 1000)):
+        if not _is_num(val) or val &lt; lo or val &gt; hi:
+            return {&quot;error&quot;: &quot;The &quot; + k + &quot; must be a number from &quot; + str(lo) + &quot; to &quot; + str(hi) + &quot;.&quot;}
+    mcv = _r5(hct * 10 / rbc)
+    mch = _r5(hb * 10 / rbc)
+    mchc = _r5(hb / hct * 100)
+    o2 = _r5(hb * 1.34)
+    return {&quot;rbc&quot;: rbc, &quot;hb&quot;: hb, &quot;hct&quot;: hct, &quot;platelets&quot;: plt,
+            &quot;mcv&quot;: mcv, &quot;mch&quot;: mch, &quot;mchc&quot;: mchc, &quot;o2_capacity&quot;: o2}
+def _inputs_phrase(inp):
+    return f&quot;red cells {_fmt(inp.get(&#x27;rbc&#x27;))}, haemoglobin {_fmt(inp.get(&#x27;hb&#x27;))}, packed share {_fmt(inp.get(&#x27;hct&#x27;))}, and platelets {_fmt(inp.get(&#x27;platelets&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; , f&quot;The colour per cell is the haemoglobin times ten over the red count, which is {_fmt(res[&#x27;mch&#x27;])}.&quot; , f&quot;The colour share is the haemoglobin over the packed share times one hundred, which is {_fmt(res[&#x27;mchc&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the oxygen the other way: the haemoglobin times one point three four is {_fmt(res[&#x27;o2_capacity&#x27;])}.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;hb&quot;] * 1.34) - res[&quot;o2_capacity&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;cell size {_fmt(res[&#x27;mcv&#x27;])}&quot;, f&quot;colour per cell {_fmt(res[&#x27;mch&#x27;])}&quot;, f&quot;colour share {_fmt(res[&#x27;mchc&#x27;])}&quot;, f&quot;oxygen capacity {_fmt(res[&#x27;o2_capacity&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rbc = rng.randrange(100, 1001) / 100
+        hct = rng.randrange(1000, 10001) / 100
+        if hct * 10 / rbc &gt; 90:
+            over += 1
+    return f&#x27;100 seeded counts: {over} have cells larger than ninety and {100 - over} have cells of ninety or smaller.&#x27;
+
+inputs = {&#x27;rbc&#x27;: 10, &#x27;hb&#x27;: 40, &#x27;hct&#x27;: 100, &#x27;platelets&#x27;: 1000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: red cells 10, haemoglobin 40, packed share 100, and platelets 1000 gives cell size 100, colour per cell 40, colour share 40, oxygen capacity 53.60000.
+Equation: The cell size is the packed share times ten over the red count, which is 100.</pre></li><li><h2>A Large Hematology Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large hematology calculator follows the same rules as a small one: only the size changes. red cells 10, haemoglobin 40, packed share 100, and platelets 1000 gives cell size 100, colour per cell 40, colour share 40, oxygen capacity 53.60000.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre># hematology-calculator record 8: A Large Hematology Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rbc = inp.get(&quot;rbc&quot;)
+    hb = inp.get(&quot;hb&quot;)
+    hct = inp.get(&quot;hct&quot;)
+    plt = inp.get(&quot;platelets&quot;)
+    for k, val, lo, hi in ((&quot;RBC&quot;, rbc, 1, 10), (&quot;haemoglobin&quot;, hb, 5, 40), (&quot;haematocrit&quot;, hct, 10, 100), (&quot;platelets&quot;, plt, 50, 1000)):
+        if not _is_num(val) or val &lt; lo or val &gt; hi:
+            return {&quot;error&quot;: &quot;The &quot; + k + &quot; must be a number from &quot; + str(lo) + &quot; to &quot; + str(hi) + &quot;.&quot;}
+    mcv = _r5(hct * 10 / rbc)
+    mch = _r5(hb * 10 / rbc)
+    mchc = _r5(hb / hct * 100)
+    o2 = _r5(hb * 1.34)
+    return {&quot;rbc&quot;: rbc, &quot;hb&quot;: hb, &quot;hct&quot;: hct, &quot;platelets&quot;: plt,
+            &quot;mcv&quot;: mcv, &quot;mch&quot;: mch, &quot;mchc&quot;: mchc, &quot;o2_capacity&quot;: o2}
+def _inputs_phrase(inp):
+    return f&quot;red cells {_fmt(inp.get(&#x27;rbc&#x27;))}, haemoglobin {_fmt(inp.get(&#x27;hb&#x27;))}, packed share {_fmt(inp.get(&#x27;hct&#x27;))}, and platelets {_fmt(inp.get(&#x27;platelets&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; , f&quot;The colour per cell is the haemoglobin times ten over the red count, which is {_fmt(res[&#x27;mch&#x27;])}.&quot; , f&quot;The colour share is the haemoglobin over the packed share times one hundred, which is {_fmt(res[&#x27;mchc&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the oxygen the other way: the haemoglobin times one point three four is {_fmt(res[&#x27;o2_capacity&#x27;])}.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;hb&quot;] * 1.34) - res[&quot;o2_capacity&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;cell size {_fmt(res[&#x27;mcv&#x27;])}&quot;, f&quot;colour per cell {_fmt(res[&#x27;mch&#x27;])}&quot;, f&quot;colour share {_fmt(res[&#x27;mchc&#x27;])}&quot;, f&quot;oxygen capacity {_fmt(res[&#x27;o2_capacity&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rbc = rng.randrange(100, 1001) / 100
+        hct = rng.randrange(1000, 10001) / 100
+        if hct * 10 / rbc &gt; 90:
+            over += 1
+    return f&#x27;100 seeded counts: {over} have cells larger than ninety and {100 - over} have cells of ninety or smaller.&#x27;
+
+inputs = {&#x27;rbc&#x27;: 10, &#x27;hb&#x27;: 40, &#x27;hct&#x27;: 100, &#x27;platelets&#x27;: 1000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: red cells 10, haemoglobin 40, packed share 100, and platelets 1000 gives cell size 100, colour per cell 40, colour share 40, oxygen capacity 53.60000.
+Equation: The cell size is the packed share times ten over the red count, which is 100.</pre></li><li><h2>A Small Hematology Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small hematology calculator follows the same rules as a large one: only the size changes. red cells 1.25000, haemoglobin 5, packed share 11.25000, and platelets 62.50000 gives cell size 90, colour per cell 40, colour share 44.44444, oxygen capacity 6.70000.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre># hematology-calculator record 9: A Small Hematology Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rbc = inp.get(&quot;rbc&quot;)
+    hb = inp.get(&quot;hb&quot;)
+    hct = inp.get(&quot;hct&quot;)
+    plt = inp.get(&quot;platelets&quot;)
+    for k, val, lo, hi in ((&quot;RBC&quot;, rbc, 1, 10), (&quot;haemoglobin&quot;, hb, 5, 40), (&quot;haematocrit&quot;, hct, 10, 100), (&quot;platelets&quot;, plt, 50, 1000)):
+        if not _is_num(val) or val &lt; lo or val &gt; hi:
+            return {&quot;error&quot;: &quot;The &quot; + k + &quot; must be a number from &quot; + str(lo) + &quot; to &quot; + str(hi) + &quot;.&quot;}
+    mcv = _r5(hct * 10 / rbc)
+    mch = _r5(hb * 10 / rbc)
+    mchc = _r5(hb / hct * 100)
+    o2 = _r5(hb * 1.34)
+    return {&quot;rbc&quot;: rbc, &quot;hb&quot;: hb, &quot;hct&quot;: hct, &quot;platelets&quot;: plt,
+            &quot;mcv&quot;: mcv, &quot;mch&quot;: mch, &quot;mchc&quot;: mchc, &quot;o2_capacity&quot;: o2}
+def _inputs_phrase(inp):
+    return f&quot;red cells {_fmt(inp.get(&#x27;rbc&#x27;))}, haemoglobin {_fmt(inp.get(&#x27;hb&#x27;))}, packed share {_fmt(inp.get(&#x27;hct&#x27;))}, and platelets {_fmt(inp.get(&#x27;platelets&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; , f&quot;The colour per cell is the haemoglobin times ten over the red count, which is {_fmt(res[&#x27;mch&#x27;])}.&quot; , f&quot;The colour share is the haemoglobin over the packed share times one hundred, which is {_fmt(res[&#x27;mchc&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the oxygen the other way: the haemoglobin times one point three four is {_fmt(res[&#x27;o2_capacity&#x27;])}.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;hb&quot;] * 1.34) - res[&quot;o2_capacity&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;cell size {_fmt(res[&#x27;mcv&#x27;])}&quot;, f&quot;colour per cell {_fmt(res[&#x27;mch&#x27;])}&quot;, f&quot;colour share {_fmt(res[&#x27;mchc&#x27;])}&quot;, f&quot;oxygen capacity {_fmt(res[&#x27;o2_capacity&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rbc = rng.randrange(100, 1001) / 100
+        hct = rng.randrange(1000, 10001) / 100
+        if hct * 10 / rbc &gt; 90:
+            over += 1
+    return f&#x27;100 seeded counts: {over} have cells larger than ninety and {100 - over} have cells of ninety or smaller.&#x27;
+
+inputs = {&#x27;rbc&#x27;: 1.25, &#x27;hb&#x27;: 5, &#x27;hct&#x27;: 11.25, &#x27;platelets&#x27;: 62.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: red cells 1.25000, haemoglobin 5, packed share 11.25000, and platelets 62.50000 gives cell size 90, colour per cell 40, colour share 44.44444, oxygen capacity 6.70000.
+Equation: The cell size is the packed share times ten over the red count, which is 90.</pre></li><li><h2>A Whole-Number Hematology Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. red cells 5, haemoglobin 15, packed share 45, and platelets 250 gives cell size 90, colour per cell 30, colour share 33.33333, oxygen capacity 20.10000.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre># hematology-calculator record 10: A Whole-Number Hematology Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rbc = inp.get(&quot;rbc&quot;)
+    hb = inp.get(&quot;hb&quot;)
+    hct = inp.get(&quot;hct&quot;)
+    plt = inp.get(&quot;platelets&quot;)
+    for k, val, lo, hi in ((&quot;RBC&quot;, rbc, 1, 10), (&quot;haemoglobin&quot;, hb, 5, 40), (&quot;haematocrit&quot;, hct, 10, 100), (&quot;platelets&quot;, plt, 50, 1000)):
+        if not _is_num(val) or val &lt; lo or val &gt; hi:
+            return {&quot;error&quot;: &quot;The &quot; + k + &quot; must be a number from &quot; + str(lo) + &quot; to &quot; + str(hi) + &quot;.&quot;}
+    mcv = _r5(hct * 10 / rbc)
+    mch = _r5(hb * 10 / rbc)
+    mchc = _r5(hb / hct * 100)
+    o2 = _r5(hb * 1.34)
+    return {&quot;rbc&quot;: rbc, &quot;hb&quot;: hb, &quot;hct&quot;: hct, &quot;platelets&quot;: plt,
+            &quot;mcv&quot;: mcv, &quot;mch&quot;: mch, &quot;mchc&quot;: mchc, &quot;o2_capacity&quot;: o2}
+def _inputs_phrase(inp):
+    return f&quot;red cells {_fmt(inp.get(&#x27;rbc&#x27;))}, haemoglobin {_fmt(inp.get(&#x27;hb&#x27;))}, packed share {_fmt(inp.get(&#x27;hct&#x27;))}, and platelets {_fmt(inp.get(&#x27;platelets&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; , f&quot;The colour per cell is the haemoglobin times ten over the red count, which is {_fmt(res[&#x27;mch&#x27;])}.&quot; , f&quot;The colour share is the haemoglobin over the packed share times one hundred, which is {_fmt(res[&#x27;mchc&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the oxygen the other way: the haemoglobin times one point three four is {_fmt(res[&#x27;o2_capacity&#x27;])}.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;hb&quot;] * 1.34) - res[&quot;o2_capacity&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;cell size {_fmt(res[&#x27;mcv&#x27;])}&quot;, f&quot;colour per cell {_fmt(res[&#x27;mch&#x27;])}&quot;, f&quot;colour share {_fmt(res[&#x27;mchc&#x27;])}&quot;, f&quot;oxygen capacity {_fmt(res[&#x27;o2_capacity&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rbc = rng.randrange(100, 1001) / 100
+        hct = rng.randrange(1000, 10001) / 100
+        if hct * 10 / rbc &gt; 90:
+            over += 1
+    return f&#x27;100 seeded counts: {over} have cells larger than ninety and {100 - over} have cells of ninety or smaller.&#x27;
+
+inputs = {&#x27;rbc&#x27;: 5, &#x27;hb&#x27;: 15, &#x27;hct&#x27;: 45, &#x27;platelets&#x27;: 250}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: red cells 5, haemoglobin 15, packed share 45, and platelets 250 gives cell size 90, colour per cell 30, colour share 33.33333, oxygen capacity 20.10000.
+Equation: The cell size is the packed share times ten over the red count, which is 90.</pre></li><li><h2>A Decimal Blood</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. red cells 5.50000, haemoglobin 15, packed share 45, and platelets 250 gives cell size 81.81818, colour per cell 27.27273, colour share 33.33333, oxygen capacity 20.10000.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre># hematology-calculator record 11: A Decimal Blood
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rbc = inp.get(&quot;rbc&quot;)
+    hb = inp.get(&quot;hb&quot;)
+    hct = inp.get(&quot;hct&quot;)
+    plt = inp.get(&quot;platelets&quot;)
+    for k, val, lo, hi in ((&quot;RBC&quot;, rbc, 1, 10), (&quot;haemoglobin&quot;, hb, 5, 40), (&quot;haematocrit&quot;, hct, 10, 100), (&quot;platelets&quot;, plt, 50, 1000)):
+        if not _is_num(val) or val &lt; lo or val &gt; hi:
+            return {&quot;error&quot;: &quot;The &quot; + k + &quot; must be a number from &quot; + str(lo) + &quot; to &quot; + str(hi) + &quot;.&quot;}
+    mcv = _r5(hct * 10 / rbc)
+    mch = _r5(hb * 10 / rbc)
+    mchc = _r5(hb / hct * 100)
+    o2 = _r5(hb * 1.34)
+    return {&quot;rbc&quot;: rbc, &quot;hb&quot;: hb, &quot;hct&quot;: hct, &quot;platelets&quot;: plt,
+            &quot;mcv&quot;: mcv, &quot;mch&quot;: mch, &quot;mchc&quot;: mchc, &quot;o2_capacity&quot;: o2}
+def _inputs_phrase(inp):
+    return f&quot;red cells {_fmt(inp.get(&#x27;rbc&#x27;))}, haemoglobin {_fmt(inp.get(&#x27;hb&#x27;))}, packed share {_fmt(inp.get(&#x27;hct&#x27;))}, and platelets {_fmt(inp.get(&#x27;platelets&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; , f&quot;The colour per cell is the haemoglobin times ten over the red count, which is {_fmt(res[&#x27;mch&#x27;])}.&quot; , f&quot;The colour share is the haemoglobin over the packed share times one hundred, which is {_fmt(res[&#x27;mchc&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the oxygen the other way: the haemoglobin times one point three four is {_fmt(res[&#x27;o2_capacity&#x27;])}.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;hb&quot;] * 1.34) - res[&quot;o2_capacity&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;cell size {_fmt(res[&#x27;mcv&#x27;])}&quot;, f&quot;colour per cell {_fmt(res[&#x27;mch&#x27;])}&quot;, f&quot;colour share {_fmt(res[&#x27;mchc&#x27;])}&quot;, f&quot;oxygen capacity {_fmt(res[&#x27;o2_capacity&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rbc = rng.randrange(100, 1001) / 100
+        hct = rng.randrange(1000, 10001) / 100
+        if hct * 10 / rbc &gt; 90:
+            over += 1
+    return f&#x27;100 seeded counts: {over} have cells larger than ninety and {100 - over} have cells of ninety or smaller.&#x27;
+
+inputs = {&#x27;rbc&#x27;: 5.5, &#x27;hb&#x27;: 15, &#x27;hct&#x27;: 45, &#x27;platelets&#x27;: 250}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: red cells 5.50000, haemoglobin 15, packed share 45, and platelets 250 gives cell size 81.81818, colour per cell 27.27273, colour share 33.33333, oxygen capacity 20.10000.
+Equation: The cell size is the packed share times ten over the red count, which is 81.81818.</pre></li><li><h2>The Oxygen Capacity</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the oxygen capacity of a hematology calculator: the inputs below give the oxygen capacity step by step. red cells 7.50000, haemoglobin 15, packed share 45, and platelets 250 gives cell size 60, colour per cell 20, colour share 33.33333, oxygen capacity 20.10000. The focus here is the oxygen capacity: 20.10000.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre># hematology-calculator record 12: The Oxygen Capacity
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rbc = inp.get(&quot;rbc&quot;)
+    hb = inp.get(&quot;hb&quot;)
+    hct = inp.get(&quot;hct&quot;)
+    plt = inp.get(&quot;platelets&quot;)
+    for k, val, lo, hi in ((&quot;RBC&quot;, rbc, 1, 10), (&quot;haemoglobin&quot;, hb, 5, 40), (&quot;haematocrit&quot;, hct, 10, 100), (&quot;platelets&quot;, plt, 50, 1000)):
+        if not _is_num(val) or val &lt; lo or val &gt; hi:
+            return {&quot;error&quot;: &quot;The &quot; + k + &quot; must be a number from &quot; + str(lo) + &quot; to &quot; + str(hi) + &quot;.&quot;}
+    mcv = _r5(hct * 10 / rbc)
+    mch = _r5(hb * 10 / rbc)
+    mchc = _r5(hb / hct * 100)
+    o2 = _r5(hb * 1.34)
+    return {&quot;rbc&quot;: rbc, &quot;hb&quot;: hb, &quot;hct&quot;: hct, &quot;platelets&quot;: plt,
+            &quot;mcv&quot;: mcv, &quot;mch&quot;: mch, &quot;mchc&quot;: mchc, &quot;o2_capacity&quot;: o2}
+def _inputs_phrase(inp):
+    return f&quot;red cells {_fmt(inp.get(&#x27;rbc&#x27;))}, haemoglobin {_fmt(inp.get(&#x27;hb&#x27;))}, packed share {_fmt(inp.get(&#x27;hct&#x27;))}, and platelets {_fmt(inp.get(&#x27;platelets&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; , f&quot;The colour per cell is the haemoglobin times ten over the red count, which is {_fmt(res[&#x27;mch&#x27;])}.&quot; , f&quot;The colour share is the haemoglobin over the packed share times one hundred, which is {_fmt(res[&#x27;mchc&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the oxygen the other way: the haemoglobin times one point three four is {_fmt(res[&#x27;o2_capacity&#x27;])}.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;hb&quot;] * 1.34) - res[&quot;o2_capacity&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;cell size {_fmt(res[&#x27;mcv&#x27;])}&quot;, f&quot;colour per cell {_fmt(res[&#x27;mch&#x27;])}&quot;, f&quot;colour share {_fmt(res[&#x27;mchc&#x27;])}&quot;, f&quot;oxygen capacity {_fmt(res[&#x27;o2_capacity&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rbc = rng.randrange(100, 1001) / 100
+        hct = rng.randrange(1000, 10001) / 100
+        if hct * 10 / rbc &gt; 90:
+            over += 1
+    return f&#x27;100 seeded counts: {over} have cells larger than ninety and {100 - over} have cells of ninety or smaller.&#x27;
+
+inputs = {&#x27;rbc&#x27;: 7.5, &#x27;hb&#x27;: 15, &#x27;hct&#x27;: 45, &#x27;platelets&#x27;: 250}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;oxygen capacity&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;o2_capacity&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: red cells 7.50000, haemoglobin 15, packed share 45, and platelets 250 gives cell size 60, colour per cell 20, colour share 33.33333, oxygen capacity 20.10000.
+Equation: The cell size is the packed share times ten over the red count, which is 60.
+Focus: The focus here is the oxygen capacity: 20.10000.</pre></li><li><h2>The Cell Size, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the cell size, again of a hematology calculator: the inputs below give the cell size, again step by step. red cells 5, haemoglobin 22.50000, packed share 45, and platelets 250 gives cell size 90, colour per cell 45, colour share 50, oxygen capacity 30.15000. The focus here is the cell size, again: 90.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre># hematology-calculator record 13: The Cell Size, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rbc = inp.get(&quot;rbc&quot;)
+    hb = inp.get(&quot;hb&quot;)
+    hct = inp.get(&quot;hct&quot;)
+    plt = inp.get(&quot;platelets&quot;)
+    for k, val, lo, hi in ((&quot;RBC&quot;, rbc, 1, 10), (&quot;haemoglobin&quot;, hb, 5, 40), (&quot;haematocrit&quot;, hct, 10, 100), (&quot;platelets&quot;, plt, 50, 1000)):
+        if not _is_num(val) or val &lt; lo or val &gt; hi:
+            return {&quot;error&quot;: &quot;The &quot; + k + &quot; must be a number from &quot; + str(lo) + &quot; to &quot; + str(hi) + &quot;.&quot;}
+    mcv = _r5(hct * 10 / rbc)
+    mch = _r5(hb * 10 / rbc)
+    mchc = _r5(hb / hct * 100)
+    o2 = _r5(hb * 1.34)
+    return {&quot;rbc&quot;: rbc, &quot;hb&quot;: hb, &quot;hct&quot;: hct, &quot;platelets&quot;: plt,
+            &quot;mcv&quot;: mcv, &quot;mch&quot;: mch, &quot;mchc&quot;: mchc, &quot;o2_capacity&quot;: o2}
+def _inputs_phrase(inp):
+    return f&quot;red cells {_fmt(inp.get(&#x27;rbc&#x27;))}, haemoglobin {_fmt(inp.get(&#x27;hb&#x27;))}, packed share {_fmt(inp.get(&#x27;hct&#x27;))}, and platelets {_fmt(inp.get(&#x27;platelets&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; , f&quot;The colour per cell is the haemoglobin times ten over the red count, which is {_fmt(res[&#x27;mch&#x27;])}.&quot; , f&quot;The colour share is the haemoglobin over the packed share times one hundred, which is {_fmt(res[&#x27;mchc&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the oxygen the other way: the haemoglobin times one point three four is {_fmt(res[&#x27;o2_capacity&#x27;])}.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;hb&quot;] * 1.34) - res[&quot;o2_capacity&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;cell size {_fmt(res[&#x27;mcv&#x27;])}&quot;, f&quot;colour per cell {_fmt(res[&#x27;mch&#x27;])}&quot;, f&quot;colour share {_fmt(res[&#x27;mchc&#x27;])}&quot;, f&quot;oxygen capacity {_fmt(res[&#x27;o2_capacity&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rbc = rng.randrange(100, 1001) / 100
+        hct = rng.randrange(1000, 10001) / 100
+        if hct * 10 / rbc &gt; 90:
+            over += 1
+    return f&#x27;100 seeded counts: {over} have cells larger than ninety and {100 - over} have cells of ninety or smaller.&#x27;
+
+inputs = {&#x27;rbc&#x27;: 5, &#x27;hb&#x27;: 22.5, &#x27;hct&#x27;: 45, &#x27;platelets&#x27;: 250}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;cell size, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;mcv&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: red cells 5, haemoglobin 22.50000, packed share 45, and platelets 250 gives cell size 90, colour per cell 45, colour share 50, oxygen capacity 30.15000.
+Equation: The cell size is the packed share times ten over the red count, which is 90.
+Focus: The focus here is the cell size, again: 90.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. red cells 5, haemoglobin 15, packed share 45, and platelets 250 gives cell size 90, colour per cell 30, colour share 33.33333, oxygen capacity 20.10000.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre># hematology-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rbc = inp.get(&quot;rbc&quot;)
+    hb = inp.get(&quot;hb&quot;)
+    hct = inp.get(&quot;hct&quot;)
+    plt = inp.get(&quot;platelets&quot;)
+    for k, val, lo, hi in ((&quot;RBC&quot;, rbc, 1, 10), (&quot;haemoglobin&quot;, hb, 5, 40), (&quot;haematocrit&quot;, hct, 10, 100), (&quot;platelets&quot;, plt, 50, 1000)):
+        if not _is_num(val) or val &lt; lo or val &gt; hi:
+            return {&quot;error&quot;: &quot;The &quot; + k + &quot; must be a number from &quot; + str(lo) + &quot; to &quot; + str(hi) + &quot;.&quot;}
+    mcv = _r5(hct * 10 / rbc)
+    mch = _r5(hb * 10 / rbc)
+    mchc = _r5(hb / hct * 100)
+    o2 = _r5(hb * 1.34)
+    return {&quot;rbc&quot;: rbc, &quot;hb&quot;: hb, &quot;hct&quot;: hct, &quot;platelets&quot;: plt,
+            &quot;mcv&quot;: mcv, &quot;mch&quot;: mch, &quot;mchc&quot;: mchc, &quot;o2_capacity&quot;: o2}
+def _inputs_phrase(inp):
+    return f&quot;red cells {_fmt(inp.get(&#x27;rbc&#x27;))}, haemoglobin {_fmt(inp.get(&#x27;hb&#x27;))}, packed share {_fmt(inp.get(&#x27;hct&#x27;))}, and platelets {_fmt(inp.get(&#x27;platelets&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; , f&quot;The colour per cell is the haemoglobin times ten over the red count, which is {_fmt(res[&#x27;mch&#x27;])}.&quot; , f&quot;The colour share is the haemoglobin over the packed share times one hundred, which is {_fmt(res[&#x27;mchc&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the oxygen the other way: the haemoglobin times one point three four is {_fmt(res[&#x27;o2_capacity&#x27;])}.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;hb&quot;] * 1.34) - res[&quot;o2_capacity&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;cell size {_fmt(res[&#x27;mcv&#x27;])}&quot;, f&quot;colour per cell {_fmt(res[&#x27;mch&#x27;])}&quot;, f&quot;colour share {_fmt(res[&#x27;mchc&#x27;])}&quot;, f&quot;oxygen capacity {_fmt(res[&#x27;o2_capacity&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rbc = rng.randrange(100, 1001) / 100
+        hct = rng.randrange(1000, 10001) / 100
+        if hct * 10 / rbc &gt; 90:
+            over += 1
+    return f&#x27;100 seeded counts: {over} have cells larger than ninety and {100 - over} have cells of ninety or smaller.&#x27;
+
+inputs = {&#x27;rbc&#x27;: 5, &#x27;hb&#x27;: 15, &#x27;hct&#x27;: 45, &#x27;platelets&#x27;: 250}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: red cells 5, haemoglobin 15, packed share 45, and platelets 250 gives cell size 90, colour per cell 30, colour share 33.33333, oxygen capacity 20.10000.
+Equation: The cell size is the packed share times ten over the red count, which is 90.
+Step: The cell size is the packed share times ten over the red count, which is 90.
+Step: The colour per cell is the haemoglobin times ten over the red count, which is 30.
+Step: The colour share is the haemoglobin over the packed share times one hundred, which is 33.33333.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. red cells 5, haemoglobin 15, packed share 45, and platelets 250 gives cell size 90, colour per cell 30, colour share 33.33333, oxygen capacity 20.10000.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre># hematology-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rbc = inp.get(&quot;rbc&quot;)
+    hb = inp.get(&quot;hb&quot;)
+    hct = inp.get(&quot;hct&quot;)
+    plt = inp.get(&quot;platelets&quot;)
+    for k, val, lo, hi in ((&quot;RBC&quot;, rbc, 1, 10), (&quot;haemoglobin&quot;, hb, 5, 40), (&quot;haematocrit&quot;, hct, 10, 100), (&quot;platelets&quot;, plt, 50, 1000)):
+        if not _is_num(val) or val &lt; lo or val &gt; hi:
+            return {&quot;error&quot;: &quot;The &quot; + k + &quot; must be a number from &quot; + str(lo) + &quot; to &quot; + str(hi) + &quot;.&quot;}
+    mcv = _r5(hct * 10 / rbc)
+    mch = _r5(hb * 10 / rbc)
+    mchc = _r5(hb / hct * 100)
+    o2 = _r5(hb * 1.34)
+    return {&quot;rbc&quot;: rbc, &quot;hb&quot;: hb, &quot;hct&quot;: hct, &quot;platelets&quot;: plt,
+            &quot;mcv&quot;: mcv, &quot;mch&quot;: mch, &quot;mchc&quot;: mchc, &quot;o2_capacity&quot;: o2}
+def _inputs_phrase(inp):
+    return f&quot;red cells {_fmt(inp.get(&#x27;rbc&#x27;))}, haemoglobin {_fmt(inp.get(&#x27;hb&#x27;))}, packed share {_fmt(inp.get(&#x27;hct&#x27;))}, and platelets {_fmt(inp.get(&#x27;platelets&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; , f&quot;The colour per cell is the haemoglobin times ten over the red count, which is {_fmt(res[&#x27;mch&#x27;])}.&quot; , f&quot;The colour share is the haemoglobin over the packed share times one hundred, which is {_fmt(res[&#x27;mchc&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the oxygen the other way: the haemoglobin times one point three four is {_fmt(res[&#x27;o2_capacity&#x27;])}.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;hb&quot;] * 1.34) - res[&quot;o2_capacity&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;cell size {_fmt(res[&#x27;mcv&#x27;])}&quot;, f&quot;colour per cell {_fmt(res[&#x27;mch&#x27;])}&quot;, f&quot;colour share {_fmt(res[&#x27;mchc&#x27;])}&quot;, f&quot;oxygen capacity {_fmt(res[&#x27;o2_capacity&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rbc = rng.randrange(100, 1001) / 100
+        hct = rng.randrange(1000, 10001) / 100
+        if hct * 10 / rbc &gt; 90:
+            over += 1
+    return f&#x27;100 seeded counts: {over} have cells larger than ninety and {100 - over} have cells of ninety or smaller.&#x27;
+
+inputs = {&#x27;rbc&#x27;: 5, &#x27;hb&#x27;: 15, &#x27;hct&#x27;: 45, &#x27;platelets&#x27;: 250}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: red cells 5, haemoglobin 15, packed share 45, and platelets 250 gives cell size 90, colour per cell 30, colour share 33.33333, oxygen capacity 20.10000.
+Equation: The cell size is the packed share times ten over the red count, which is 90.
+Second way: Check the oxygen the other way: the haemoglobin times one point three four is 20.10000.
+The two ways agree: True.</pre></li><li><h2>A Hematology Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A hematology calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. red cells 10, haemoglobin 15, packed share 45, and platelets 250 gives cell size 45, colour per cell 15, colour share 33.33333, oxygen capacity 20.10000.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre># hematology-calculator record 16: A Hematology Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rbc = inp.get(&quot;rbc&quot;)
+    hb = inp.get(&quot;hb&quot;)
+    hct = inp.get(&quot;hct&quot;)
+    plt = inp.get(&quot;platelets&quot;)
+    for k, val, lo, hi in ((&quot;RBC&quot;, rbc, 1, 10), (&quot;haemoglobin&quot;, hb, 5, 40), (&quot;haematocrit&quot;, hct, 10, 100), (&quot;platelets&quot;, plt, 50, 1000)):
+        if not _is_num(val) or val &lt; lo or val &gt; hi:
+            return {&quot;error&quot;: &quot;The &quot; + k + &quot; must be a number from &quot; + str(lo) + &quot; to &quot; + str(hi) + &quot;.&quot;}
+    mcv = _r5(hct * 10 / rbc)
+    mch = _r5(hb * 10 / rbc)
+    mchc = _r5(hb / hct * 100)
+    o2 = _r5(hb * 1.34)
+    return {&quot;rbc&quot;: rbc, &quot;hb&quot;: hb, &quot;hct&quot;: hct, &quot;platelets&quot;: plt,
+            &quot;mcv&quot;: mcv, &quot;mch&quot;: mch, &quot;mchc&quot;: mchc, &quot;o2_capacity&quot;: o2}
+def _inputs_phrase(inp):
+    return f&quot;red cells {_fmt(inp.get(&#x27;rbc&#x27;))}, haemoglobin {_fmt(inp.get(&#x27;hb&#x27;))}, packed share {_fmt(inp.get(&#x27;hct&#x27;))}, and platelets {_fmt(inp.get(&#x27;platelets&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; , f&quot;The colour per cell is the haemoglobin times ten over the red count, which is {_fmt(res[&#x27;mch&#x27;])}.&quot; , f&quot;The colour share is the haemoglobin over the packed share times one hundred, which is {_fmt(res[&#x27;mchc&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the oxygen the other way: the haemoglobin times one point three four is {_fmt(res[&#x27;o2_capacity&#x27;])}.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;hb&quot;] * 1.34) - res[&quot;o2_capacity&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;cell size {_fmt(res[&#x27;mcv&#x27;])}&quot;, f&quot;colour per cell {_fmt(res[&#x27;mch&#x27;])}&quot;, f&quot;colour share {_fmt(res[&#x27;mchc&#x27;])}&quot;, f&quot;oxygen capacity {_fmt(res[&#x27;o2_capacity&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rbc = rng.randrange(100, 1001) / 100
+        hct = rng.randrange(1000, 10001) / 100
+        if hct * 10 / rbc &gt; 90:
+            over += 1
+    return f&#x27;100 seeded counts: {over} have cells larger than ninety and {100 - over} have cells of ninety or smaller.&#x27;
+
+inputs = {&#x27;rbc&#x27;: 10, &#x27;hb&#x27;: 15, &#x27;hct&#x27;: 45, &#x27;platelets&#x27;: 250}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: red cells 10, haemoglobin 15, packed share 45, and platelets 250 gives cell size 45, colour per cell 15, colour share 33.33333, oxygen capacity 20.10000.
+Equation: The cell size is the packed share times ten over the red count, which is 45.</pre></li><li><h2>The Colour Share, Once More</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the colour share, once more of a hematology calculator: the inputs below give the colour share, once more step by step. red cells 5, haemoglobin 15, packed share 67.50000, and platelets 250 gives cell size 135, colour per cell 30, colour share 22.22222, oxygen capacity 20.10000. The focus here is the colour share, once more: 22.22222.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre># hematology-calculator record 17: The Colour Share, Once More
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rbc = inp.get(&quot;rbc&quot;)
+    hb = inp.get(&quot;hb&quot;)
+    hct = inp.get(&quot;hct&quot;)
+    plt = inp.get(&quot;platelets&quot;)
+    for k, val, lo, hi in ((&quot;RBC&quot;, rbc, 1, 10), (&quot;haemoglobin&quot;, hb, 5, 40), (&quot;haematocrit&quot;, hct, 10, 100), (&quot;platelets&quot;, plt, 50, 1000)):
+        if not _is_num(val) or val &lt; lo or val &gt; hi:
+            return {&quot;error&quot;: &quot;The &quot; + k + &quot; must be a number from &quot; + str(lo) + &quot; to &quot; + str(hi) + &quot;.&quot;}
+    mcv = _r5(hct * 10 / rbc)
+    mch = _r5(hb * 10 / rbc)
+    mchc = _r5(hb / hct * 100)
+    o2 = _r5(hb * 1.34)
+    return {&quot;rbc&quot;: rbc, &quot;hb&quot;: hb, &quot;hct&quot;: hct, &quot;platelets&quot;: plt,
+            &quot;mcv&quot;: mcv, &quot;mch&quot;: mch, &quot;mchc&quot;: mchc, &quot;o2_capacity&quot;: o2}
+def _inputs_phrase(inp):
+    return f&quot;red cells {_fmt(inp.get(&#x27;rbc&#x27;))}, haemoglobin {_fmt(inp.get(&#x27;hb&#x27;))}, packed share {_fmt(inp.get(&#x27;hct&#x27;))}, and platelets {_fmt(inp.get(&#x27;platelets&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; , f&quot;The colour per cell is the haemoglobin times ten over the red count, which is {_fmt(res[&#x27;mch&#x27;])}.&quot; , f&quot;The colour share is the haemoglobin over the packed share times one hundred, which is {_fmt(res[&#x27;mchc&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the oxygen the other way: the haemoglobin times one point three four is {_fmt(res[&#x27;o2_capacity&#x27;])}.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;hb&quot;] * 1.34) - res[&quot;o2_capacity&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;cell size {_fmt(res[&#x27;mcv&#x27;])}&quot;, f&quot;colour per cell {_fmt(res[&#x27;mch&#x27;])}&quot;, f&quot;colour share {_fmt(res[&#x27;mchc&#x27;])}&quot;, f&quot;oxygen capacity {_fmt(res[&#x27;o2_capacity&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rbc = rng.randrange(100, 1001) / 100
+        hct = rng.randrange(1000, 10001) / 100
+        if hct * 10 / rbc &gt; 90:
+            over += 1
+    return f&#x27;100 seeded counts: {over} have cells larger than ninety and {100 - over} have cells of ninety or smaller.&#x27;
+
+inputs = {&#x27;rbc&#x27;: 5, &#x27;hb&#x27;: 15, &#x27;hct&#x27;: 67.5, &#x27;platelets&#x27;: 250}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;colour share, once more&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;mchc&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: red cells 5, haemoglobin 15, packed share 67.50000, and platelets 250 gives cell size 135, colour per cell 30, colour share 22.22222, oxygen capacity 20.10000.
+Equation: The cell size is the packed share times ten over the red count, which is 135.
+Focus: The focus here is the colour share, once more: 22.22222.</pre></li><li><h2>A Longer Blood</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. red cells 5, haemoglobin 15, packed share 45, and platelets 750 gives cell size 90, colour per cell 30, colour share 33.33333, oxygen capacity 20.10000.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre># hematology-calculator record 18: A Longer Blood
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rbc = inp.get(&quot;rbc&quot;)
+    hb = inp.get(&quot;hb&quot;)
+    hct = inp.get(&quot;hct&quot;)
+    plt = inp.get(&quot;platelets&quot;)
+    for k, val, lo, hi in ((&quot;RBC&quot;, rbc, 1, 10), (&quot;haemoglobin&quot;, hb, 5, 40), (&quot;haematocrit&quot;, hct, 10, 100), (&quot;platelets&quot;, plt, 50, 1000)):
+        if not _is_num(val) or val &lt; lo or val &gt; hi:
+            return {&quot;error&quot;: &quot;The &quot; + k + &quot; must be a number from &quot; + str(lo) + &quot; to &quot; + str(hi) + &quot;.&quot;}
+    mcv = _r5(hct * 10 / rbc)
+    mch = _r5(hb * 10 / rbc)
+    mchc = _r5(hb / hct * 100)
+    o2 = _r5(hb * 1.34)
+    return {&quot;rbc&quot;: rbc, &quot;hb&quot;: hb, &quot;hct&quot;: hct, &quot;platelets&quot;: plt,
+            &quot;mcv&quot;: mcv, &quot;mch&quot;: mch, &quot;mchc&quot;: mchc, &quot;o2_capacity&quot;: o2}
+def _inputs_phrase(inp):
+    return f&quot;red cells {_fmt(inp.get(&#x27;rbc&#x27;))}, haemoglobin {_fmt(inp.get(&#x27;hb&#x27;))}, packed share {_fmt(inp.get(&#x27;hct&#x27;))}, and platelets {_fmt(inp.get(&#x27;platelets&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; , f&quot;The colour per cell is the haemoglobin times ten over the red count, which is {_fmt(res[&#x27;mch&#x27;])}.&quot; , f&quot;The colour share is the haemoglobin over the packed share times one hundred, which is {_fmt(res[&#x27;mchc&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the oxygen the other way: the haemoglobin times one point three four is {_fmt(res[&#x27;o2_capacity&#x27;])}.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;hb&quot;] * 1.34) - res[&quot;o2_capacity&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;cell size {_fmt(res[&#x27;mcv&#x27;])}&quot;, f&quot;colour per cell {_fmt(res[&#x27;mch&#x27;])}&quot;, f&quot;colour share {_fmt(res[&#x27;mchc&#x27;])}&quot;, f&quot;oxygen capacity {_fmt(res[&#x27;o2_capacity&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rbc = rng.randrange(100, 1001) / 100
+        hct = rng.randrange(1000, 10001) / 100
+        if hct * 10 / rbc &gt; 90:
+            over += 1
+    return f&#x27;100 seeded counts: {over} have cells larger than ninety and {100 - over} have cells of ninety or smaller.&#x27;
+
+inputs = {&#x27;rbc&#x27;: 5, &#x27;hb&#x27;: 15, &#x27;hct&#x27;: 45, &#x27;platelets&#x27;: 750}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: red cells 5, haemoglobin 15, packed share 45, and platelets 750 gives cell size 90, colour per cell 30, colour share 33.33333, oxygen capacity 20.10000.
+Equation: The cell size is the packed share times ten over the red count, which is 90.</pre></li><li><h2>The Blood Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. red cells 10, haemoglobin 30, packed share 90, and platelets 500 gives cell size 90, colour per cell 30, colour share 33.33333, oxygen capacity 40.20000. Each input is twice the textbook input.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre># hematology-calculator record 19: The Blood Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rbc = inp.get(&quot;rbc&quot;)
+    hb = inp.get(&quot;hb&quot;)
+    hct = inp.get(&quot;hct&quot;)
+    plt = inp.get(&quot;platelets&quot;)
+    for k, val, lo, hi in ((&quot;RBC&quot;, rbc, 1, 10), (&quot;haemoglobin&quot;, hb, 5, 40), (&quot;haematocrit&quot;, hct, 10, 100), (&quot;platelets&quot;, plt, 50, 1000)):
+        if not _is_num(val) or val &lt; lo or val &gt; hi:
+            return {&quot;error&quot;: &quot;The &quot; + k + &quot; must be a number from &quot; + str(lo) + &quot; to &quot; + str(hi) + &quot;.&quot;}
+    mcv = _r5(hct * 10 / rbc)
+    mch = _r5(hb * 10 / rbc)
+    mchc = _r5(hb / hct * 100)
+    o2 = _r5(hb * 1.34)
+    return {&quot;rbc&quot;: rbc, &quot;hb&quot;: hb, &quot;hct&quot;: hct, &quot;platelets&quot;: plt,
+            &quot;mcv&quot;: mcv, &quot;mch&quot;: mch, &quot;mchc&quot;: mchc, &quot;o2_capacity&quot;: o2}
+def _inputs_phrase(inp):
+    return f&quot;red cells {_fmt(inp.get(&#x27;rbc&#x27;))}, haemoglobin {_fmt(inp.get(&#x27;hb&#x27;))}, packed share {_fmt(inp.get(&#x27;hct&#x27;))}, and platelets {_fmt(inp.get(&#x27;platelets&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; , f&quot;The colour per cell is the haemoglobin times ten over the red count, which is {_fmt(res[&#x27;mch&#x27;])}.&quot; , f&quot;The colour share is the haemoglobin over the packed share times one hundred, which is {_fmt(res[&#x27;mchc&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the oxygen the other way: the haemoglobin times one point three four is {_fmt(res[&#x27;o2_capacity&#x27;])}.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;hb&quot;] * 1.34) - res[&quot;o2_capacity&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;cell size {_fmt(res[&#x27;mcv&#x27;])}&quot;, f&quot;colour per cell {_fmt(res[&#x27;mch&#x27;])}&quot;, f&quot;colour share {_fmt(res[&#x27;mchc&#x27;])}&quot;, f&quot;oxygen capacity {_fmt(res[&#x27;o2_capacity&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rbc = rng.randrange(100, 1001) / 100
+        hct = rng.randrange(1000, 10001) / 100
+        if hct * 10 / rbc &gt; 90:
+            over += 1
+    return f&#x27;100 seeded counts: {over} have cells larger than ninety and {100 - over} have cells of ninety or smaller.&#x27;
+
+inputs = {&#x27;rbc&#x27;: 10, &#x27;hb&#x27;: 30, &#x27;hct&#x27;: 90, &#x27;platelets&#x27;: 500}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: red cells 10, haemoglobin 30, packed share 90, and platelets 500 gives cell size 90, colour per cell 30, colour share 33.33333, oxygen capacity 40.20000.
+Equation: The cell size is the packed share times ten over the red count, which is 90.
+Each input is twice the textbook input.</pre></li><li><h2>The Blood Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. red cells 2.50000, haemoglobin 7.50000, packed share 22.50000, and platelets 125 gives cell size 90, colour per cell 30, colour share 33.33333, oxygen capacity 10.05000. Each input is half the textbook input.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre># hematology-calculator record 20: The Blood Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rbc = inp.get(&quot;rbc&quot;)
+    hb = inp.get(&quot;hb&quot;)
+    hct = inp.get(&quot;hct&quot;)
+    plt = inp.get(&quot;platelets&quot;)
+    for k, val, lo, hi in ((&quot;RBC&quot;, rbc, 1, 10), (&quot;haemoglobin&quot;, hb, 5, 40), (&quot;haematocrit&quot;, hct, 10, 100), (&quot;platelets&quot;, plt, 50, 1000)):
+        if not _is_num(val) or val &lt; lo or val &gt; hi:
+            return {&quot;error&quot;: &quot;The &quot; + k + &quot; must be a number from &quot; + str(lo) + &quot; to &quot; + str(hi) + &quot;.&quot;}
+    mcv = _r5(hct * 10 / rbc)
+    mch = _r5(hb * 10 / rbc)
+    mchc = _r5(hb / hct * 100)
+    o2 = _r5(hb * 1.34)
+    return {&quot;rbc&quot;: rbc, &quot;hb&quot;: hb, &quot;hct&quot;: hct, &quot;platelets&quot;: plt,
+            &quot;mcv&quot;: mcv, &quot;mch&quot;: mch, &quot;mchc&quot;: mchc, &quot;o2_capacity&quot;: o2}
+def _inputs_phrase(inp):
+    return f&quot;red cells {_fmt(inp.get(&#x27;rbc&#x27;))}, haemoglobin {_fmt(inp.get(&#x27;hb&#x27;))}, packed share {_fmt(inp.get(&#x27;hct&#x27;))}, and platelets {_fmt(inp.get(&#x27;platelets&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; , f&quot;The colour per cell is the haemoglobin times ten over the red count, which is {_fmt(res[&#x27;mch&#x27;])}.&quot; , f&quot;The colour share is the haemoglobin over the packed share times one hundred, which is {_fmt(res[&#x27;mchc&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the oxygen the other way: the haemoglobin times one point three four is {_fmt(res[&#x27;o2_capacity&#x27;])}.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;hb&quot;] * 1.34) - res[&quot;o2_capacity&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;cell size {_fmt(res[&#x27;mcv&#x27;])}&quot;, f&quot;colour per cell {_fmt(res[&#x27;mch&#x27;])}&quot;, f&quot;colour share {_fmt(res[&#x27;mchc&#x27;])}&quot;, f&quot;oxygen capacity {_fmt(res[&#x27;o2_capacity&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rbc = rng.randrange(100, 1001) / 100
+        hct = rng.randrange(1000, 10001) / 100
+        if hct * 10 / rbc &gt; 90:
+            over += 1
+    return f&#x27;100 seeded counts: {over} have cells larger than ninety and {100 - over} have cells of ninety or smaller.&#x27;
+
+inputs = {&#x27;rbc&#x27;: 2.5, &#x27;hb&#x27;: 7.5, &#x27;hct&#x27;: 22.5, &#x27;platelets&#x27;: 125.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: red cells 2.50000, haemoglobin 7.50000, packed share 22.50000, and platelets 125 gives cell size 90, colour per cell 30, colour share 33.33333, oxygen capacity 10.05000.
+Equation: The cell size is the packed share times ten over the red count, which is 90.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Hematology Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded hematology calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded counts: 64 have cells larger than ninety and 36 have cells of ninety or smaller.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre># hematology-calculator record 21: A Hundred Hematology Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rbc = inp.get(&quot;rbc&quot;)
+    hb = inp.get(&quot;hb&quot;)
+    hct = inp.get(&quot;hct&quot;)
+    plt = inp.get(&quot;platelets&quot;)
+    for k, val, lo, hi in ((&quot;RBC&quot;, rbc, 1, 10), (&quot;haemoglobin&quot;, hb, 5, 40), (&quot;haematocrit&quot;, hct, 10, 100), (&quot;platelets&quot;, plt, 50, 1000)):
+        if not _is_num(val) or val &lt; lo or val &gt; hi:
+            return {&quot;error&quot;: &quot;The &quot; + k + &quot; must be a number from &quot; + str(lo) + &quot; to &quot; + str(hi) + &quot;.&quot;}
+    mcv = _r5(hct * 10 / rbc)
+    mch = _r5(hb * 10 / rbc)
+    mchc = _r5(hb / hct * 100)
+    o2 = _r5(hb * 1.34)
+    return {&quot;rbc&quot;: rbc, &quot;hb&quot;: hb, &quot;hct&quot;: hct, &quot;platelets&quot;: plt,
+            &quot;mcv&quot;: mcv, &quot;mch&quot;: mch, &quot;mchc&quot;: mchc, &quot;o2_capacity&quot;: o2}
+def _inputs_phrase(inp):
+    return f&quot;red cells {_fmt(inp.get(&#x27;rbc&#x27;))}, haemoglobin {_fmt(inp.get(&#x27;hb&#x27;))}, packed share {_fmt(inp.get(&#x27;hct&#x27;))}, and platelets {_fmt(inp.get(&#x27;platelets&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; , f&quot;The colour per cell is the haemoglobin times ten over the red count, which is {_fmt(res[&#x27;mch&#x27;])}.&quot; , f&quot;The colour share is the haemoglobin over the packed share times one hundred, which is {_fmt(res[&#x27;mchc&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the oxygen the other way: the haemoglobin times one point three four is {_fmt(res[&#x27;o2_capacity&#x27;])}.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;hb&quot;] * 1.34) - res[&quot;o2_capacity&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;cell size {_fmt(res[&#x27;mcv&#x27;])}&quot;, f&quot;colour per cell {_fmt(res[&#x27;mch&#x27;])}&quot;, f&quot;colour share {_fmt(res[&#x27;mchc&#x27;])}&quot;, f&quot;oxygen capacity {_fmt(res[&#x27;o2_capacity&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rbc = rng.randrange(100, 1001) / 100
+        hct = rng.randrange(1000, 10001) / 100
+        if hct * 10 / rbc &gt; 90:
+            over += 1
+    return f&#x27;100 seeded counts: {over} have cells larger than ninety and {100 - over} have cells of ninety or smaller.&#x27;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded counts: 64 have cells larger than ninety and 36 have cells of ninety or smaller.</pre></li><li><h2>A Final Hematology Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final hematology calculator gathers every measure at once, so the whole calculator can be seen in one worked example. red cells 5, haemoglobin 15, packed share 45, and platelets 250 gives cell size 90, colour per cell 30, colour share 33.33333, oxygen capacity 20.10000. All measures above come from the same inputs.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre># hematology-calculator record 22: A Final Hematology Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rbc = inp.get(&quot;rbc&quot;)
+    hb = inp.get(&quot;hb&quot;)
+    hct = inp.get(&quot;hct&quot;)
+    plt = inp.get(&quot;platelets&quot;)
+    for k, val, lo, hi in ((&quot;RBC&quot;, rbc, 1, 10), (&quot;haemoglobin&quot;, hb, 5, 40), (&quot;haematocrit&quot;, hct, 10, 100), (&quot;platelets&quot;, plt, 50, 1000)):
+        if not _is_num(val) or val &lt; lo or val &gt; hi:
+            return {&quot;error&quot;: &quot;The &quot; + k + &quot; must be a number from &quot; + str(lo) + &quot; to &quot; + str(hi) + &quot;.&quot;}
+    mcv = _r5(hct * 10 / rbc)
+    mch = _r5(hb * 10 / rbc)
+    mchc = _r5(hb / hct * 100)
+    o2 = _r5(hb * 1.34)
+    return {&quot;rbc&quot;: rbc, &quot;hb&quot;: hb, &quot;hct&quot;: hct, &quot;platelets&quot;: plt,
+            &quot;mcv&quot;: mcv, &quot;mch&quot;: mch, &quot;mchc&quot;: mchc, &quot;o2_capacity&quot;: o2}
+def _inputs_phrase(inp):
+    return f&quot;red cells {_fmt(inp.get(&#x27;rbc&#x27;))}, haemoglobin {_fmt(inp.get(&#x27;hb&#x27;))}, packed share {_fmt(inp.get(&#x27;hct&#x27;))}, and platelets {_fmt(inp.get(&#x27;platelets&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; , f&quot;The colour per cell is the haemoglobin times ten over the red count, which is {_fmt(res[&#x27;mch&#x27;])}.&quot; , f&quot;The colour share is the haemoglobin over the packed share times one hundred, which is {_fmt(res[&#x27;mchc&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the oxygen the other way: the haemoglobin times one point three four is {_fmt(res[&#x27;o2_capacity&#x27;])}.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;hb&quot;] * 1.34) - res[&quot;o2_capacity&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;cell size {_fmt(res[&#x27;mcv&#x27;])}&quot;, f&quot;colour per cell {_fmt(res[&#x27;mch&#x27;])}&quot;, f&quot;colour share {_fmt(res[&#x27;mchc&#x27;])}&quot;, f&quot;oxygen capacity {_fmt(res[&#x27;o2_capacity&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rbc = rng.randrange(100, 1001) / 100
+        hct = rng.randrange(1000, 10001) / 100
+        if hct * 10 / rbc &gt; 90:
+            over += 1
+    return f&#x27;100 seeded counts: {over} have cells larger than ninety and {100 - over} have cells of ninety or smaller.&#x27;
+
+inputs = {&#x27;rbc&#x27;: 5, &#x27;hb&#x27;: 15, &#x27;hct&#x27;: 45, &#x27;platelets&#x27;: 250}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: red cells 5, haemoglobin 15, packed share 45, and platelets 250 gives cell size 90, colour per cell 30, colour share 33.33333, oxygen capacity 20.10000.
+Equation: The cell size is the packed share times ten over the red count, which is 90.
+All measures above come from the same inputs.</pre></li><li><h2>The Hematology Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. red cells 5, haemoglobin 15, packed share 45, and platelets 250 gives cell size 90, colour per cell 30, colour share 33.33333, oxygen capacity 20.10000. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre># hematology-calculator record 23: The Hematology Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rbc = inp.get(&quot;rbc&quot;)
+    hb = inp.get(&quot;hb&quot;)
+    hct = inp.get(&quot;hct&quot;)
+    plt = inp.get(&quot;platelets&quot;)
+    for k, val, lo, hi in ((&quot;RBC&quot;, rbc, 1, 10), (&quot;haemoglobin&quot;, hb, 5, 40), (&quot;haematocrit&quot;, hct, 10, 100), (&quot;platelets&quot;, plt, 50, 1000)):
+        if not _is_num(val) or val &lt; lo or val &gt; hi:
+            return {&quot;error&quot;: &quot;The &quot; + k + &quot; must be a number from &quot; + str(lo) + &quot; to &quot; + str(hi) + &quot;.&quot;}
+    mcv = _r5(hct * 10 / rbc)
+    mch = _r5(hb * 10 / rbc)
+    mchc = _r5(hb / hct * 100)
+    o2 = _r5(hb * 1.34)
+    return {&quot;rbc&quot;: rbc, &quot;hb&quot;: hb, &quot;hct&quot;: hct, &quot;platelets&quot;: plt,
+            &quot;mcv&quot;: mcv, &quot;mch&quot;: mch, &quot;mchc&quot;: mchc, &quot;o2_capacity&quot;: o2}
+def _inputs_phrase(inp):
+    return f&quot;red cells {_fmt(inp.get(&#x27;rbc&#x27;))}, haemoglobin {_fmt(inp.get(&#x27;hb&#x27;))}, packed share {_fmt(inp.get(&#x27;hct&#x27;))}, and platelets {_fmt(inp.get(&#x27;platelets&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The cell size is the packed share times ten over the red count, which is {_fmt(res[&#x27;mcv&#x27;])}.&quot; , f&quot;The colour per cell is the haemoglobin times ten over the red count, which is {_fmt(res[&#x27;mch&#x27;])}.&quot; , f&quot;The colour share is the haemoglobin over the packed share times one hundred, which is {_fmt(res[&#x27;mchc&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the oxygen the other way: the haemoglobin times one point three four is {_fmt(res[&#x27;o2_capacity&#x27;])}.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;hb&quot;] * 1.34) - res[&quot;o2_capacity&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;cell size {_fmt(res[&#x27;mcv&#x27;])}&quot;, f&quot;colour per cell {_fmt(res[&#x27;mch&#x27;])}&quot;, f&quot;colour share {_fmt(res[&#x27;mchc&#x27;])}&quot;, f&quot;oxygen capacity {_fmt(res[&#x27;o2_capacity&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rbc = rng.randrange(100, 1001) / 100
+        hct = rng.randrange(1000, 10001) / 100
+        if hct * 10 / rbc &gt; 90:
+            over += 1
+    return f&#x27;100 seeded counts: {over} have cells larger than ninety and {100 - over} have cells of ninety or smaller.&#x27;
+
+inputs = {&#x27;rbc&#x27;: 5, &#x27;hb&#x27;: 15, &#x27;hct&#x27;: 45, &#x27;platelets&#x27;: 250}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: red cells 5, haemoglobin 15, packed share 45, and platelets 250 gives cell size 90, colour per cell 30, colour share 33.33333, oxygen capacity 20.10000.
+Equation: The cell size is the packed share times ten over the red count, which is 90.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Hematology Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole hematology calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A Hematology Calculator Is; The Cell Size; The Colour Per Cell; The Colour Share; A Thin Blood; A Rejected Input; The Richest Blood; A Large Hematology Calculator; A Small Hematology Calculator; A Whole-Number Hematology Calculator; A Decimal Blood; The Oxygen Capacity; The Cell Size, Again; Checking by Hand; Two Ways to the Same Answer; A Hematology Calculator in the Workshop; The Colour Share, Once More; A Longer Blood; The Blood Doubled; The Blood Halved; A Hundred Hematology Calculators; A Final Hematology Calculator; The Hematology Calculator&#x27;s Limit.</p><p><b>Math proof:</b> The cell size is the packed share times ten over the red count. The colour per cell is the haemoglobin times ten over the red count. The colour share is the haemoglobin over the packed share times one hundred, and the oxygen capacity is the haemoglobin times one point three four.</p><p><b>Science proof:</b> Red cells are bags of red stuff that carry oxygen: how big each bag is, how much red stuff each bag holds, and how crowded the red stuff is inside the bag together say whether the blood can carry its load.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A Hematology Calculator Is; last: The Hematology Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A Hematology Calculator Is; last: The Hematology Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

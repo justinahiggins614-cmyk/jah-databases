@@ -1,0 +1,3532 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Kinetics Calculator Database (Signature) (Accessible)</title></head><body>
+<h1>The Kinetics Calculator Database (Signature)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. A kinetics calculator works out how a first-order reaction fades with time: from the rate constant and the time, it finds the half-life, the fraction left, and the fraction gone. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-1/data/kinetics-calculator-signature/index.jsonl.gz</p>
+<ol>
+<li><h2>What A Kinetics Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One kinetics calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. A first-order reaction with a rate constant of 0.10000 per second after 10 seconds gives, in seconds and fractions, half-life 6.93147 seconds, fraction remaining 0.36788, fraction reacted 0.63212.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre># kinetics-calculator-signature record 1: What A Kinetics Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+def calc_compute(inp):
+    k = inp.get(&quot;rate_constant&quot;)
+    t = inp.get(&quot;time_s&quot;)
+    if not _is_num(k) or k &lt;= 0:
+        return {&quot;error&quot;: &quot;The rate constant must be a number larger than zero.&quot;}
+    if not _is_num(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The time must be a number zero or larger.&quot;}
+    hl = math.log(2.0) / k
+    rem = math.exp(-k * t)
+    return {&quot;rate_constant&quot;: k, &quot;time_s&quot;: t, &quot;half_life&quot;: _r5(hl),
+            &quot;fraction_remaining&quot;: _r5(rem), &quot;fraction_reacted&quot;: _r5(1.0 - rem)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A first-order reaction with a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) +
+            &quot; seconds gives, in seconds and fractions, &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The fraction remaining for a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) + &quot; seconds is &quot; +
+            _fmt(res[&quot;fraction_remaining&quot;]) + &quot;, and the half-life is &quot; +
+            _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A first-order reaction with a rate constant of {_fmt(inp.get(&#x27;rate_constant&#x27;))} &quot;
+            f&quot;per second after {_fmt(inp.get(&#x27;time_s&#x27;))} seconds is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    kt = inp[&quot;rate_constant&quot;] * inp[&quot;time_s&quot;]
+    return [&quot;The product of the rate constant and the time is &quot; + _fmt(kt) + &quot;.&quot;,
+            &quot;The fraction remaining is the exponential of the negative product: &quot; + _fmt(res[&quot;fraction_remaining&quot;]) + &quot;.&quot;,
+            &quot;The half-life is the natural logarithm of two over the rate constant: &quot; + _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The other way, one half raised to the time over the half-life is &quot; +
+            _fmt(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;])) +
+            &quot;, the same fraction remaining.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;]) - res[&quot;fraction_remaining&quot;]) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;half-life {_fmt(res[&#x27;half_life&#x27;])} seconds&quot;,
+            f&quot;fraction remaining {_fmt(res[&#x27;fraction_remaining&#x27;])}&quot;,
+            f&quot;fraction reacted {_fmt(res[&#x27;fraction_reacted&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    under = 0
+    for _ in range(100):
+        k = rng.uniform(0.01, 1.0)
+        if math.log(2.0) / k &lt; 10.0:
+            under += 1
+    return f&quot;100 seeded reactions: {under} with a half-life under 10 and {100 - under} at or over it.&quot;
+
+inputs = {&#x27;rate_constant&#x27;: 0.1, &#x27;time_s&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A first-order reaction with a rate constant of 0.10000 per second after 10 seconds gives, in seconds and fractions, half-life 6.93147 seconds, fraction remaining 0.36788, fraction reacted 0.63212.
+Equation: The fraction remaining for a rate constant of 0.10000 per second after 10 seconds is 0.36788, and the half-life is 6.93147 seconds.</pre></li><li><h2>The Half-Life</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the half-life of a kinetics calculator: the inputs below give the half-life step by step. A first-order reaction with a rate constant of 0.05000 per second after 20 seconds gives, in seconds and fractions, half-life 13.86294 seconds, fraction remaining 0.36788, fraction reacted 0.63212. The focus here is the half-life: 13.86294.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre># kinetics-calculator-signature record 2: The Half-Life
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+def calc_compute(inp):
+    k = inp.get(&quot;rate_constant&quot;)
+    t = inp.get(&quot;time_s&quot;)
+    if not _is_num(k) or k &lt;= 0:
+        return {&quot;error&quot;: &quot;The rate constant must be a number larger than zero.&quot;}
+    if not _is_num(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The time must be a number zero or larger.&quot;}
+    hl = math.log(2.0) / k
+    rem = math.exp(-k * t)
+    return {&quot;rate_constant&quot;: k, &quot;time_s&quot;: t, &quot;half_life&quot;: _r5(hl),
+            &quot;fraction_remaining&quot;: _r5(rem), &quot;fraction_reacted&quot;: _r5(1.0 - rem)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A first-order reaction with a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) +
+            &quot; seconds gives, in seconds and fractions, &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The fraction remaining for a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) + &quot; seconds is &quot; +
+            _fmt(res[&quot;fraction_remaining&quot;]) + &quot;, and the half-life is &quot; +
+            _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A first-order reaction with a rate constant of {_fmt(inp.get(&#x27;rate_constant&#x27;))} &quot;
+            f&quot;per second after {_fmt(inp.get(&#x27;time_s&#x27;))} seconds is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    kt = inp[&quot;rate_constant&quot;] * inp[&quot;time_s&quot;]
+    return [&quot;The product of the rate constant and the time is &quot; + _fmt(kt) + &quot;.&quot;,
+            &quot;The fraction remaining is the exponential of the negative product: &quot; + _fmt(res[&quot;fraction_remaining&quot;]) + &quot;.&quot;,
+            &quot;The half-life is the natural logarithm of two over the rate constant: &quot; + _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The other way, one half raised to the time over the half-life is &quot; +
+            _fmt(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;])) +
+            &quot;, the same fraction remaining.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;]) - res[&quot;fraction_remaining&quot;]) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;half-life {_fmt(res[&#x27;half_life&#x27;])} seconds&quot;,
+            f&quot;fraction remaining {_fmt(res[&#x27;fraction_remaining&#x27;])}&quot;,
+            f&quot;fraction reacted {_fmt(res[&#x27;fraction_reacted&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    under = 0
+    for _ in range(100):
+        k = rng.uniform(0.01, 1.0)
+        if math.log(2.0) / k &lt; 10.0:
+            under += 1
+    return f&quot;100 seeded reactions: {under} with a half-life under 10 and {100 - under} at or over it.&quot;
+
+inputs = {&#x27;rate_constant&#x27;: 0.05, &#x27;time_s&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;half-life&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;half_life&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A first-order reaction with a rate constant of 0.05000 per second after 20 seconds gives, in seconds and fractions, half-life 13.86294 seconds, fraction remaining 0.36788, fraction reacted 0.63212.
+Equation: The fraction remaining for a rate constant of 0.05000 per second after 20 seconds is 0.36788, and the half-life is 13.86294 seconds.
+Focus: The focus here is the half-life: 13.86294.</pre></li><li><h2>The Fraction Remaining</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the fraction remaining of a kinetics calculator: the inputs below give the fraction remaining step by step. A first-order reaction with a rate constant of 0.20000 per second after 15 seconds gives, in seconds and fractions, half-life 3.46574 seconds, fraction remaining 0.04979, fraction reacted 0.95021. The focus here is the fraction remaining: 0.04979.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre># kinetics-calculator-signature record 3: The Fraction Remaining
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+def calc_compute(inp):
+    k = inp.get(&quot;rate_constant&quot;)
+    t = inp.get(&quot;time_s&quot;)
+    if not _is_num(k) or k &lt;= 0:
+        return {&quot;error&quot;: &quot;The rate constant must be a number larger than zero.&quot;}
+    if not _is_num(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The time must be a number zero or larger.&quot;}
+    hl = math.log(2.0) / k
+    rem = math.exp(-k * t)
+    return {&quot;rate_constant&quot;: k, &quot;time_s&quot;: t, &quot;half_life&quot;: _r5(hl),
+            &quot;fraction_remaining&quot;: _r5(rem), &quot;fraction_reacted&quot;: _r5(1.0 - rem)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A first-order reaction with a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) +
+            &quot; seconds gives, in seconds and fractions, &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The fraction remaining for a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) + &quot; seconds is &quot; +
+            _fmt(res[&quot;fraction_remaining&quot;]) + &quot;, and the half-life is &quot; +
+            _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A first-order reaction with a rate constant of {_fmt(inp.get(&#x27;rate_constant&#x27;))} &quot;
+            f&quot;per second after {_fmt(inp.get(&#x27;time_s&#x27;))} seconds is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    kt = inp[&quot;rate_constant&quot;] * inp[&quot;time_s&quot;]
+    return [&quot;The product of the rate constant and the time is &quot; + _fmt(kt) + &quot;.&quot;,
+            &quot;The fraction remaining is the exponential of the negative product: &quot; + _fmt(res[&quot;fraction_remaining&quot;]) + &quot;.&quot;,
+            &quot;The half-life is the natural logarithm of two over the rate constant: &quot; + _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The other way, one half raised to the time over the half-life is &quot; +
+            _fmt(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;])) +
+            &quot;, the same fraction remaining.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;]) - res[&quot;fraction_remaining&quot;]) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;half-life {_fmt(res[&#x27;half_life&#x27;])} seconds&quot;,
+            f&quot;fraction remaining {_fmt(res[&#x27;fraction_remaining&#x27;])}&quot;,
+            f&quot;fraction reacted {_fmt(res[&#x27;fraction_reacted&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    under = 0
+    for _ in range(100):
+        k = rng.uniform(0.01, 1.0)
+        if math.log(2.0) / k &lt; 10.0:
+            under += 1
+    return f&quot;100 seeded reactions: {under} with a half-life under 10 and {100 - under} at or over it.&quot;
+
+inputs = {&#x27;rate_constant&#x27;: 0.2, &#x27;time_s&#x27;: 15}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;fraction remaining&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;fraction_remaining&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A first-order reaction with a rate constant of 0.20000 per second after 15 seconds gives, in seconds and fractions, half-life 3.46574 seconds, fraction remaining 0.04979, fraction reacted 0.95021.
+Equation: The fraction remaining for a rate constant of 0.20000 per second after 15 seconds is 0.04979, and the half-life is 3.46574 seconds.
+Focus: The focus here is the fraction remaining: 0.04979.</pre></li><li><h2>The Fraction Reacted</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the fraction reacted of a kinetics calculator: the inputs below give the fraction reacted step by step. A first-order reaction with a rate constant of 0.30000 per second after 10 seconds gives, in seconds and fractions, half-life 2.31049 seconds, fraction remaining 0.04979, fraction reacted 0.95021. The focus here is the fraction reacted: 0.95021.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre># kinetics-calculator-signature record 4: The Fraction Reacted
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+def calc_compute(inp):
+    k = inp.get(&quot;rate_constant&quot;)
+    t = inp.get(&quot;time_s&quot;)
+    if not _is_num(k) or k &lt;= 0:
+        return {&quot;error&quot;: &quot;The rate constant must be a number larger than zero.&quot;}
+    if not _is_num(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The time must be a number zero or larger.&quot;}
+    hl = math.log(2.0) / k
+    rem = math.exp(-k * t)
+    return {&quot;rate_constant&quot;: k, &quot;time_s&quot;: t, &quot;half_life&quot;: _r5(hl),
+            &quot;fraction_remaining&quot;: _r5(rem), &quot;fraction_reacted&quot;: _r5(1.0 - rem)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A first-order reaction with a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) +
+            &quot; seconds gives, in seconds and fractions, &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The fraction remaining for a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) + &quot; seconds is &quot; +
+            _fmt(res[&quot;fraction_remaining&quot;]) + &quot;, and the half-life is &quot; +
+            _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A first-order reaction with a rate constant of {_fmt(inp.get(&#x27;rate_constant&#x27;))} &quot;
+            f&quot;per second after {_fmt(inp.get(&#x27;time_s&#x27;))} seconds is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    kt = inp[&quot;rate_constant&quot;] * inp[&quot;time_s&quot;]
+    return [&quot;The product of the rate constant and the time is &quot; + _fmt(kt) + &quot;.&quot;,
+            &quot;The fraction remaining is the exponential of the negative product: &quot; + _fmt(res[&quot;fraction_remaining&quot;]) + &quot;.&quot;,
+            &quot;The half-life is the natural logarithm of two over the rate constant: &quot; + _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The other way, one half raised to the time over the half-life is &quot; +
+            _fmt(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;])) +
+            &quot;, the same fraction remaining.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;]) - res[&quot;fraction_remaining&quot;]) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;half-life {_fmt(res[&#x27;half_life&#x27;])} seconds&quot;,
+            f&quot;fraction remaining {_fmt(res[&#x27;fraction_remaining&#x27;])}&quot;,
+            f&quot;fraction reacted {_fmt(res[&#x27;fraction_reacted&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    under = 0
+    for _ in range(100):
+        k = rng.uniform(0.01, 1.0)
+        if math.log(2.0) / k &lt; 10.0:
+            under += 1
+    return f&quot;100 seeded reactions: {under} with a half-life under 10 and {100 - under} at or over it.&quot;
+
+inputs = {&#x27;rate_constant&#x27;: 0.3, &#x27;time_s&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;fraction reacted&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;fraction_reacted&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A first-order reaction with a rate constant of 0.30000 per second after 10 seconds gives, in seconds and fractions, half-life 2.31049 seconds, fraction remaining 0.04979, fraction reacted 0.95021.
+Equation: The fraction remaining for a rate constant of 0.30000 per second after 10 seconds is 0.04979, and the half-life is 2.31049 seconds.
+Focus: The focus here is the fraction reacted: 0.95021.</pre></li><li><h2>A Zero Time</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. A first-order reaction with a rate constant of 0.10000 per second after 0 seconds gives, in seconds and fractions, half-life 6.93147 seconds, fraction remaining 1, fraction reacted 0.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre># kinetics-calculator-signature record 5: A Zero Time
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+def calc_compute(inp):
+    k = inp.get(&quot;rate_constant&quot;)
+    t = inp.get(&quot;time_s&quot;)
+    if not _is_num(k) or k &lt;= 0:
+        return {&quot;error&quot;: &quot;The rate constant must be a number larger than zero.&quot;}
+    if not _is_num(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The time must be a number zero or larger.&quot;}
+    hl = math.log(2.0) / k
+    rem = math.exp(-k * t)
+    return {&quot;rate_constant&quot;: k, &quot;time_s&quot;: t, &quot;half_life&quot;: _r5(hl),
+            &quot;fraction_remaining&quot;: _r5(rem), &quot;fraction_reacted&quot;: _r5(1.0 - rem)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A first-order reaction with a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) +
+            &quot; seconds gives, in seconds and fractions, &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The fraction remaining for a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) + &quot; seconds is &quot; +
+            _fmt(res[&quot;fraction_remaining&quot;]) + &quot;, and the half-life is &quot; +
+            _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A first-order reaction with a rate constant of {_fmt(inp.get(&#x27;rate_constant&#x27;))} &quot;
+            f&quot;per second after {_fmt(inp.get(&#x27;time_s&#x27;))} seconds is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    kt = inp[&quot;rate_constant&quot;] * inp[&quot;time_s&quot;]
+    return [&quot;The product of the rate constant and the time is &quot; + _fmt(kt) + &quot;.&quot;,
+            &quot;The fraction remaining is the exponential of the negative product: &quot; + _fmt(res[&quot;fraction_remaining&quot;]) + &quot;.&quot;,
+            &quot;The half-life is the natural logarithm of two over the rate constant: &quot; + _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The other way, one half raised to the time over the half-life is &quot; +
+            _fmt(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;])) +
+            &quot;, the same fraction remaining.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;]) - res[&quot;fraction_remaining&quot;]) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;half-life {_fmt(res[&#x27;half_life&#x27;])} seconds&quot;,
+            f&quot;fraction remaining {_fmt(res[&#x27;fraction_remaining&#x27;])}&quot;,
+            f&quot;fraction reacted {_fmt(res[&#x27;fraction_reacted&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    under = 0
+    for _ in range(100):
+        k = rng.uniform(0.01, 1.0)
+        if math.log(2.0) / k &lt; 10.0:
+            under += 1
+    return f&quot;100 seeded reactions: {under} with a half-life under 10 and {100 - under} at or over it.&quot;
+
+inputs = {&#x27;rate_constant&#x27;: 0.1, &#x27;time_s&#x27;: 0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A first-order reaction with a rate constant of 0.10000 per second after 0 seconds gives, in seconds and fractions, half-life 6.93147 seconds, fraction remaining 1, fraction reacted 0.
+Equation: The fraction remaining for a rate constant of 0.10000 per second after 0 seconds is 1, and the half-life is 6.93147 seconds.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. A first-order reaction with a rate constant of -0.10000 per second after 10 seconds is rejected: The rate constant must be a number larger than zero.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre># kinetics-calculator-signature record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+def calc_compute(inp):
+    k = inp.get(&quot;rate_constant&quot;)
+    t = inp.get(&quot;time_s&quot;)
+    if not _is_num(k) or k &lt;= 0:
+        return {&quot;error&quot;: &quot;The rate constant must be a number larger than zero.&quot;}
+    if not _is_num(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The time must be a number zero or larger.&quot;}
+    hl = math.log(2.0) / k
+    rem = math.exp(-k * t)
+    return {&quot;rate_constant&quot;: k, &quot;time_s&quot;: t, &quot;half_life&quot;: _r5(hl),
+            &quot;fraction_remaining&quot;: _r5(rem), &quot;fraction_reacted&quot;: _r5(1.0 - rem)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A first-order reaction with a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) +
+            &quot; seconds gives, in seconds and fractions, &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The fraction remaining for a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) + &quot; seconds is &quot; +
+            _fmt(res[&quot;fraction_remaining&quot;]) + &quot;, and the half-life is &quot; +
+            _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A first-order reaction with a rate constant of {_fmt(inp.get(&#x27;rate_constant&#x27;))} &quot;
+            f&quot;per second after {_fmt(inp.get(&#x27;time_s&#x27;))} seconds is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    kt = inp[&quot;rate_constant&quot;] * inp[&quot;time_s&quot;]
+    return [&quot;The product of the rate constant and the time is &quot; + _fmt(kt) + &quot;.&quot;,
+            &quot;The fraction remaining is the exponential of the negative product: &quot; + _fmt(res[&quot;fraction_remaining&quot;]) + &quot;.&quot;,
+            &quot;The half-life is the natural logarithm of two over the rate constant: &quot; + _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The other way, one half raised to the time over the half-life is &quot; +
+            _fmt(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;])) +
+            &quot;, the same fraction remaining.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;]) - res[&quot;fraction_remaining&quot;]) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;half-life {_fmt(res[&#x27;half_life&#x27;])} seconds&quot;,
+            f&quot;fraction remaining {_fmt(res[&#x27;fraction_remaining&#x27;])}&quot;,
+            f&quot;fraction reacted {_fmt(res[&#x27;fraction_reacted&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    under = 0
+    for _ in range(100):
+        k = rng.uniform(0.01, 1.0)
+        if math.log(2.0) / k &lt; 10.0:
+            under += 1
+    return f&quot;100 seeded reactions: {under} with a half-life under 10 and {100 - under} at or over it.&quot;
+
+inputs = {&#x27;rate_constant&#x27;: -0.1, &#x27;time_s&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A first-order reaction with a rate constant of -0.10000 per second after 10 seconds is rejected: The rate constant must be a number larger than zero.</pre></li><li><h2>The Smallest Working Rate</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. A first-order reaction with a rate constant of 0.00100 per second after 1 seconds gives, in seconds and fractions, half-life 693.14718 seconds, fraction remaining 0.99900, fraction reacted 0.00100.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre># kinetics-calculator-signature record 7: The Smallest Working Rate
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+def calc_compute(inp):
+    k = inp.get(&quot;rate_constant&quot;)
+    t = inp.get(&quot;time_s&quot;)
+    if not _is_num(k) or k &lt;= 0:
+        return {&quot;error&quot;: &quot;The rate constant must be a number larger than zero.&quot;}
+    if not _is_num(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The time must be a number zero or larger.&quot;}
+    hl = math.log(2.0) / k
+    rem = math.exp(-k * t)
+    return {&quot;rate_constant&quot;: k, &quot;time_s&quot;: t, &quot;half_life&quot;: _r5(hl),
+            &quot;fraction_remaining&quot;: _r5(rem), &quot;fraction_reacted&quot;: _r5(1.0 - rem)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A first-order reaction with a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) +
+            &quot; seconds gives, in seconds and fractions, &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The fraction remaining for a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) + &quot; seconds is &quot; +
+            _fmt(res[&quot;fraction_remaining&quot;]) + &quot;, and the half-life is &quot; +
+            _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A first-order reaction with a rate constant of {_fmt(inp.get(&#x27;rate_constant&#x27;))} &quot;
+            f&quot;per second after {_fmt(inp.get(&#x27;time_s&#x27;))} seconds is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    kt = inp[&quot;rate_constant&quot;] * inp[&quot;time_s&quot;]
+    return [&quot;The product of the rate constant and the time is &quot; + _fmt(kt) + &quot;.&quot;,
+            &quot;The fraction remaining is the exponential of the negative product: &quot; + _fmt(res[&quot;fraction_remaining&quot;]) + &quot;.&quot;,
+            &quot;The half-life is the natural logarithm of two over the rate constant: &quot; + _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The other way, one half raised to the time over the half-life is &quot; +
+            _fmt(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;])) +
+            &quot;, the same fraction remaining.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;]) - res[&quot;fraction_remaining&quot;]) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;half-life {_fmt(res[&#x27;half_life&#x27;])} seconds&quot;,
+            f&quot;fraction remaining {_fmt(res[&#x27;fraction_remaining&#x27;])}&quot;,
+            f&quot;fraction reacted {_fmt(res[&#x27;fraction_reacted&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    under = 0
+    for _ in range(100):
+        k = rng.uniform(0.01, 1.0)
+        if math.log(2.0) / k &lt; 10.0:
+            under += 1
+    return f&quot;100 seeded reactions: {under} with a half-life under 10 and {100 - under} at or over it.&quot;
+
+inputs = {&#x27;rate_constant&#x27;: 0.001, &#x27;time_s&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A first-order reaction with a rate constant of 0.00100 per second after 1 seconds gives, in seconds and fractions, half-life 693.14718 seconds, fraction remaining 0.99900, fraction reacted 0.00100.
+Equation: The fraction remaining for a rate constant of 0.00100 per second after 1 seconds is 0.99900, and the half-life is 693.14718 seconds.</pre></li><li><h2>A Large Kinetics Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large kinetics calculator follows the same rules as a small one: only the size changes. A first-order reaction with a rate constant of 2 per second after 100 seconds gives, in seconds and fractions, half-life 0.34657 seconds, fraction remaining 0, fraction reacted 1.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre># kinetics-calculator-signature record 8: A Large Kinetics Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+def calc_compute(inp):
+    k = inp.get(&quot;rate_constant&quot;)
+    t = inp.get(&quot;time_s&quot;)
+    if not _is_num(k) or k &lt;= 0:
+        return {&quot;error&quot;: &quot;The rate constant must be a number larger than zero.&quot;}
+    if not _is_num(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The time must be a number zero or larger.&quot;}
+    hl = math.log(2.0) / k
+    rem = math.exp(-k * t)
+    return {&quot;rate_constant&quot;: k, &quot;time_s&quot;: t, &quot;half_life&quot;: _r5(hl),
+            &quot;fraction_remaining&quot;: _r5(rem), &quot;fraction_reacted&quot;: _r5(1.0 - rem)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A first-order reaction with a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) +
+            &quot; seconds gives, in seconds and fractions, &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The fraction remaining for a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) + &quot; seconds is &quot; +
+            _fmt(res[&quot;fraction_remaining&quot;]) + &quot;, and the half-life is &quot; +
+            _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A first-order reaction with a rate constant of {_fmt(inp.get(&#x27;rate_constant&#x27;))} &quot;
+            f&quot;per second after {_fmt(inp.get(&#x27;time_s&#x27;))} seconds is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    kt = inp[&quot;rate_constant&quot;] * inp[&quot;time_s&quot;]
+    return [&quot;The product of the rate constant and the time is &quot; + _fmt(kt) + &quot;.&quot;,
+            &quot;The fraction remaining is the exponential of the negative product: &quot; + _fmt(res[&quot;fraction_remaining&quot;]) + &quot;.&quot;,
+            &quot;The half-life is the natural logarithm of two over the rate constant: &quot; + _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The other way, one half raised to the time over the half-life is &quot; +
+            _fmt(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;])) +
+            &quot;, the same fraction remaining.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;]) - res[&quot;fraction_remaining&quot;]) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;half-life {_fmt(res[&#x27;half_life&#x27;])} seconds&quot;,
+            f&quot;fraction remaining {_fmt(res[&#x27;fraction_remaining&#x27;])}&quot;,
+            f&quot;fraction reacted {_fmt(res[&#x27;fraction_reacted&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    under = 0
+    for _ in range(100):
+        k = rng.uniform(0.01, 1.0)
+        if math.log(2.0) / k &lt; 10.0:
+            under += 1
+    return f&quot;100 seeded reactions: {under} with a half-life under 10 and {100 - under} at or over it.&quot;
+
+inputs = {&#x27;rate_constant&#x27;: 2, &#x27;time_s&#x27;: 100}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A first-order reaction with a rate constant of 2 per second after 100 seconds gives, in seconds and fractions, half-life 0.34657 seconds, fraction remaining 0, fraction reacted 1.
+Equation: The fraction remaining for a rate constant of 2 per second after 100 seconds is 0, and the half-life is 0.34657 seconds.</pre></li><li><h2>A Small Kinetics Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small kinetics calculator follows the same rules as a large one: only the size changes. A first-order reaction with a rate constant of 0.01000 per second after 1 seconds gives, in seconds and fractions, half-life 69.31472 seconds, fraction remaining 0.99005, fraction reacted 0.00995.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre># kinetics-calculator-signature record 9: A Small Kinetics Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+def calc_compute(inp):
+    k = inp.get(&quot;rate_constant&quot;)
+    t = inp.get(&quot;time_s&quot;)
+    if not _is_num(k) or k &lt;= 0:
+        return {&quot;error&quot;: &quot;The rate constant must be a number larger than zero.&quot;}
+    if not _is_num(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The time must be a number zero or larger.&quot;}
+    hl = math.log(2.0) / k
+    rem = math.exp(-k * t)
+    return {&quot;rate_constant&quot;: k, &quot;time_s&quot;: t, &quot;half_life&quot;: _r5(hl),
+            &quot;fraction_remaining&quot;: _r5(rem), &quot;fraction_reacted&quot;: _r5(1.0 - rem)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A first-order reaction with a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) +
+            &quot; seconds gives, in seconds and fractions, &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The fraction remaining for a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) + &quot; seconds is &quot; +
+            _fmt(res[&quot;fraction_remaining&quot;]) + &quot;, and the half-life is &quot; +
+            _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A first-order reaction with a rate constant of {_fmt(inp.get(&#x27;rate_constant&#x27;))} &quot;
+            f&quot;per second after {_fmt(inp.get(&#x27;time_s&#x27;))} seconds is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    kt = inp[&quot;rate_constant&quot;] * inp[&quot;time_s&quot;]
+    return [&quot;The product of the rate constant and the time is &quot; + _fmt(kt) + &quot;.&quot;,
+            &quot;The fraction remaining is the exponential of the negative product: &quot; + _fmt(res[&quot;fraction_remaining&quot;]) + &quot;.&quot;,
+            &quot;The half-life is the natural logarithm of two over the rate constant: &quot; + _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The other way, one half raised to the time over the half-life is &quot; +
+            _fmt(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;])) +
+            &quot;, the same fraction remaining.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;]) - res[&quot;fraction_remaining&quot;]) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;half-life {_fmt(res[&#x27;half_life&#x27;])} seconds&quot;,
+            f&quot;fraction remaining {_fmt(res[&#x27;fraction_remaining&#x27;])}&quot;,
+            f&quot;fraction reacted {_fmt(res[&#x27;fraction_reacted&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    under = 0
+    for _ in range(100):
+        k = rng.uniform(0.01, 1.0)
+        if math.log(2.0) / k &lt; 10.0:
+            under += 1
+    return f&quot;100 seeded reactions: {under} with a half-life under 10 and {100 - under} at or over it.&quot;
+
+inputs = {&#x27;rate_constant&#x27;: 0.01, &#x27;time_s&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A first-order reaction with a rate constant of 0.01000 per second after 1 seconds gives, in seconds and fractions, half-life 69.31472 seconds, fraction remaining 0.99005, fraction reacted 0.00995.
+Equation: The fraction remaining for a rate constant of 0.01000 per second after 1 seconds is 0.99005, and the half-life is 69.31472 seconds.</pre></li><li><h2>A Whole-Number Kinetics Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. A first-order reaction with a rate constant of 1 per second after 2 seconds gives, in seconds and fractions, half-life 0.69315 seconds, fraction remaining 0.13534, fraction reacted 0.86466.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre># kinetics-calculator-signature record 10: A Whole-Number Kinetics Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+def calc_compute(inp):
+    k = inp.get(&quot;rate_constant&quot;)
+    t = inp.get(&quot;time_s&quot;)
+    if not _is_num(k) or k &lt;= 0:
+        return {&quot;error&quot;: &quot;The rate constant must be a number larger than zero.&quot;}
+    if not _is_num(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The time must be a number zero or larger.&quot;}
+    hl = math.log(2.0) / k
+    rem = math.exp(-k * t)
+    return {&quot;rate_constant&quot;: k, &quot;time_s&quot;: t, &quot;half_life&quot;: _r5(hl),
+            &quot;fraction_remaining&quot;: _r5(rem), &quot;fraction_reacted&quot;: _r5(1.0 - rem)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A first-order reaction with a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) +
+            &quot; seconds gives, in seconds and fractions, &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The fraction remaining for a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) + &quot; seconds is &quot; +
+            _fmt(res[&quot;fraction_remaining&quot;]) + &quot;, and the half-life is &quot; +
+            _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A first-order reaction with a rate constant of {_fmt(inp.get(&#x27;rate_constant&#x27;))} &quot;
+            f&quot;per second after {_fmt(inp.get(&#x27;time_s&#x27;))} seconds is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    kt = inp[&quot;rate_constant&quot;] * inp[&quot;time_s&quot;]
+    return [&quot;The product of the rate constant and the time is &quot; + _fmt(kt) + &quot;.&quot;,
+            &quot;The fraction remaining is the exponential of the negative product: &quot; + _fmt(res[&quot;fraction_remaining&quot;]) + &quot;.&quot;,
+            &quot;The half-life is the natural logarithm of two over the rate constant: &quot; + _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The other way, one half raised to the time over the half-life is &quot; +
+            _fmt(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;])) +
+            &quot;, the same fraction remaining.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;]) - res[&quot;fraction_remaining&quot;]) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;half-life {_fmt(res[&#x27;half_life&#x27;])} seconds&quot;,
+            f&quot;fraction remaining {_fmt(res[&#x27;fraction_remaining&#x27;])}&quot;,
+            f&quot;fraction reacted {_fmt(res[&#x27;fraction_reacted&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    under = 0
+    for _ in range(100):
+        k = rng.uniform(0.01, 1.0)
+        if math.log(2.0) / k &lt; 10.0:
+            under += 1
+    return f&quot;100 seeded reactions: {under} with a half-life under 10 and {100 - under} at or over it.&quot;
+
+inputs = {&#x27;rate_constant&#x27;: 1, &#x27;time_s&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A first-order reaction with a rate constant of 1 per second after 2 seconds gives, in seconds and fractions, half-life 0.69315 seconds, fraction remaining 0.13534, fraction reacted 0.86466.
+Equation: The fraction remaining for a rate constant of 1 per second after 2 seconds is 0.13534, and the half-life is 0.69315 seconds.</pre></li><li><h2>A Decimal Time</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. A first-order reaction with a rate constant of 0.15000 per second after 7.50000 seconds gives, in seconds and fractions, half-life 4.62098 seconds, fraction remaining 0.32465, fraction reacted 0.67535.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre># kinetics-calculator-signature record 11: A Decimal Time
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+def calc_compute(inp):
+    k = inp.get(&quot;rate_constant&quot;)
+    t = inp.get(&quot;time_s&quot;)
+    if not _is_num(k) or k &lt;= 0:
+        return {&quot;error&quot;: &quot;The rate constant must be a number larger than zero.&quot;}
+    if not _is_num(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The time must be a number zero or larger.&quot;}
+    hl = math.log(2.0) / k
+    rem = math.exp(-k * t)
+    return {&quot;rate_constant&quot;: k, &quot;time_s&quot;: t, &quot;half_life&quot;: _r5(hl),
+            &quot;fraction_remaining&quot;: _r5(rem), &quot;fraction_reacted&quot;: _r5(1.0 - rem)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A first-order reaction with a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) +
+            &quot; seconds gives, in seconds and fractions, &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The fraction remaining for a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) + &quot; seconds is &quot; +
+            _fmt(res[&quot;fraction_remaining&quot;]) + &quot;, and the half-life is &quot; +
+            _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A first-order reaction with a rate constant of {_fmt(inp.get(&#x27;rate_constant&#x27;))} &quot;
+            f&quot;per second after {_fmt(inp.get(&#x27;time_s&#x27;))} seconds is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    kt = inp[&quot;rate_constant&quot;] * inp[&quot;time_s&quot;]
+    return [&quot;The product of the rate constant and the time is &quot; + _fmt(kt) + &quot;.&quot;,
+            &quot;The fraction remaining is the exponential of the negative product: &quot; + _fmt(res[&quot;fraction_remaining&quot;]) + &quot;.&quot;,
+            &quot;The half-life is the natural logarithm of two over the rate constant: &quot; + _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The other way, one half raised to the time over the half-life is &quot; +
+            _fmt(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;])) +
+            &quot;, the same fraction remaining.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;]) - res[&quot;fraction_remaining&quot;]) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;half-life {_fmt(res[&#x27;half_life&#x27;])} seconds&quot;,
+            f&quot;fraction remaining {_fmt(res[&#x27;fraction_remaining&#x27;])}&quot;,
+            f&quot;fraction reacted {_fmt(res[&#x27;fraction_reacted&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    under = 0
+    for _ in range(100):
+        k = rng.uniform(0.01, 1.0)
+        if math.log(2.0) / k &lt; 10.0:
+            under += 1
+    return f&quot;100 seeded reactions: {under} with a half-life under 10 and {100 - under} at or over it.&quot;
+
+inputs = {&#x27;rate_constant&#x27;: 0.15, &#x27;time_s&#x27;: 7.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A first-order reaction with a rate constant of 0.15000 per second after 7.50000 seconds gives, in seconds and fractions, half-life 4.62098 seconds, fraction remaining 0.32465, fraction reacted 0.67535.
+Equation: The fraction remaining for a rate constant of 0.15000 per second after 7.50000 seconds is 0.32465, and the half-life is 4.62098 seconds.</pre></li><li><h2>The Half-Life, Again</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the half-life, again of a kinetics calculator: the inputs below give the half-life, again step by step. A first-order reaction with a rate constant of 0.25000 per second after 8 seconds gives, in seconds and fractions, half-life 2.77259 seconds, fraction remaining 0.13534, fraction reacted 0.86466. The focus here is the half-life, again: 2.77259.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre># kinetics-calculator-signature record 12: The Half-Life, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+def calc_compute(inp):
+    k = inp.get(&quot;rate_constant&quot;)
+    t = inp.get(&quot;time_s&quot;)
+    if not _is_num(k) or k &lt;= 0:
+        return {&quot;error&quot;: &quot;The rate constant must be a number larger than zero.&quot;}
+    if not _is_num(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The time must be a number zero or larger.&quot;}
+    hl = math.log(2.0) / k
+    rem = math.exp(-k * t)
+    return {&quot;rate_constant&quot;: k, &quot;time_s&quot;: t, &quot;half_life&quot;: _r5(hl),
+            &quot;fraction_remaining&quot;: _r5(rem), &quot;fraction_reacted&quot;: _r5(1.0 - rem)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A first-order reaction with a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) +
+            &quot; seconds gives, in seconds and fractions, &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The fraction remaining for a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) + &quot; seconds is &quot; +
+            _fmt(res[&quot;fraction_remaining&quot;]) + &quot;, and the half-life is &quot; +
+            _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A first-order reaction with a rate constant of {_fmt(inp.get(&#x27;rate_constant&#x27;))} &quot;
+            f&quot;per second after {_fmt(inp.get(&#x27;time_s&#x27;))} seconds is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    kt = inp[&quot;rate_constant&quot;] * inp[&quot;time_s&quot;]
+    return [&quot;The product of the rate constant and the time is &quot; + _fmt(kt) + &quot;.&quot;,
+            &quot;The fraction remaining is the exponential of the negative product: &quot; + _fmt(res[&quot;fraction_remaining&quot;]) + &quot;.&quot;,
+            &quot;The half-life is the natural logarithm of two over the rate constant: &quot; + _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The other way, one half raised to the time over the half-life is &quot; +
+            _fmt(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;])) +
+            &quot;, the same fraction remaining.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;]) - res[&quot;fraction_remaining&quot;]) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;half-life {_fmt(res[&#x27;half_life&#x27;])} seconds&quot;,
+            f&quot;fraction remaining {_fmt(res[&#x27;fraction_remaining&#x27;])}&quot;,
+            f&quot;fraction reacted {_fmt(res[&#x27;fraction_reacted&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    under = 0
+    for _ in range(100):
+        k = rng.uniform(0.01, 1.0)
+        if math.log(2.0) / k &lt; 10.0:
+            under += 1
+    return f&quot;100 seeded reactions: {under} with a half-life under 10 and {100 - under} at or over it.&quot;
+
+inputs = {&#x27;rate_constant&#x27;: 0.25, &#x27;time_s&#x27;: 8}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;half-life, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;half_life&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A first-order reaction with a rate constant of 0.25000 per second after 8 seconds gives, in seconds and fractions, half-life 2.77259 seconds, fraction remaining 0.13534, fraction reacted 0.86466.
+Equation: The fraction remaining for a rate constant of 0.25000 per second after 8 seconds is 0.13534, and the half-life is 2.77259 seconds.
+Focus: The focus here is the half-life, again: 2.77259.</pre></li><li><h2>The Fraction Remaining, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the fraction remaining, again of a kinetics calculator: the inputs below give the fraction remaining, again step by step. A first-order reaction with a rate constant of 0.08000 per second after 25 seconds gives, in seconds and fractions, half-life 8.66434 seconds, fraction remaining 0.13534, fraction reacted 0.86466. The focus here is the fraction remaining, again: 0.13534.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre># kinetics-calculator-signature record 13: The Fraction Remaining, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+def calc_compute(inp):
+    k = inp.get(&quot;rate_constant&quot;)
+    t = inp.get(&quot;time_s&quot;)
+    if not _is_num(k) or k &lt;= 0:
+        return {&quot;error&quot;: &quot;The rate constant must be a number larger than zero.&quot;}
+    if not _is_num(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The time must be a number zero or larger.&quot;}
+    hl = math.log(2.0) / k
+    rem = math.exp(-k * t)
+    return {&quot;rate_constant&quot;: k, &quot;time_s&quot;: t, &quot;half_life&quot;: _r5(hl),
+            &quot;fraction_remaining&quot;: _r5(rem), &quot;fraction_reacted&quot;: _r5(1.0 - rem)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A first-order reaction with a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) +
+            &quot; seconds gives, in seconds and fractions, &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The fraction remaining for a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) + &quot; seconds is &quot; +
+            _fmt(res[&quot;fraction_remaining&quot;]) + &quot;, and the half-life is &quot; +
+            _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A first-order reaction with a rate constant of {_fmt(inp.get(&#x27;rate_constant&#x27;))} &quot;
+            f&quot;per second after {_fmt(inp.get(&#x27;time_s&#x27;))} seconds is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    kt = inp[&quot;rate_constant&quot;] * inp[&quot;time_s&quot;]
+    return [&quot;The product of the rate constant and the time is &quot; + _fmt(kt) + &quot;.&quot;,
+            &quot;The fraction remaining is the exponential of the negative product: &quot; + _fmt(res[&quot;fraction_remaining&quot;]) + &quot;.&quot;,
+            &quot;The half-life is the natural logarithm of two over the rate constant: &quot; + _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The other way, one half raised to the time over the half-life is &quot; +
+            _fmt(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;])) +
+            &quot;, the same fraction remaining.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;]) - res[&quot;fraction_remaining&quot;]) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;half-life {_fmt(res[&#x27;half_life&#x27;])} seconds&quot;,
+            f&quot;fraction remaining {_fmt(res[&#x27;fraction_remaining&#x27;])}&quot;,
+            f&quot;fraction reacted {_fmt(res[&#x27;fraction_reacted&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    under = 0
+    for _ in range(100):
+        k = rng.uniform(0.01, 1.0)
+        if math.log(2.0) / k &lt; 10.0:
+            under += 1
+    return f&quot;100 seeded reactions: {under} with a half-life under 10 and {100 - under} at or over it.&quot;
+
+inputs = {&#x27;rate_constant&#x27;: 0.08, &#x27;time_s&#x27;: 25}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;fraction remaining, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;fraction_remaining&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A first-order reaction with a rate constant of 0.08000 per second after 25 seconds gives, in seconds and fractions, half-life 8.66434 seconds, fraction remaining 0.13534, fraction reacted 0.86466.
+Equation: The fraction remaining for a rate constant of 0.08000 per second after 25 seconds is 0.13534, and the half-life is 8.66434 seconds.
+Focus: The focus here is the fraction remaining, again: 0.13534.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. A first-order reaction with a rate constant of 0.10000 per second after 10 seconds gives, in seconds and fractions, half-life 6.93147 seconds, fraction remaining 0.36788, fraction reacted 0.63212.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre># kinetics-calculator-signature record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+def calc_compute(inp):
+    k = inp.get(&quot;rate_constant&quot;)
+    t = inp.get(&quot;time_s&quot;)
+    if not _is_num(k) or k &lt;= 0:
+        return {&quot;error&quot;: &quot;The rate constant must be a number larger than zero.&quot;}
+    if not _is_num(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The time must be a number zero or larger.&quot;}
+    hl = math.log(2.0) / k
+    rem = math.exp(-k * t)
+    return {&quot;rate_constant&quot;: k, &quot;time_s&quot;: t, &quot;half_life&quot;: _r5(hl),
+            &quot;fraction_remaining&quot;: _r5(rem), &quot;fraction_reacted&quot;: _r5(1.0 - rem)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A first-order reaction with a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) +
+            &quot; seconds gives, in seconds and fractions, &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The fraction remaining for a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) + &quot; seconds is &quot; +
+            _fmt(res[&quot;fraction_remaining&quot;]) + &quot;, and the half-life is &quot; +
+            _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A first-order reaction with a rate constant of {_fmt(inp.get(&#x27;rate_constant&#x27;))} &quot;
+            f&quot;per second after {_fmt(inp.get(&#x27;time_s&#x27;))} seconds is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    kt = inp[&quot;rate_constant&quot;] * inp[&quot;time_s&quot;]
+    return [&quot;The product of the rate constant and the time is &quot; + _fmt(kt) + &quot;.&quot;,
+            &quot;The fraction remaining is the exponential of the negative product: &quot; + _fmt(res[&quot;fraction_remaining&quot;]) + &quot;.&quot;,
+            &quot;The half-life is the natural logarithm of two over the rate constant: &quot; + _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The other way, one half raised to the time over the half-life is &quot; +
+            _fmt(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;])) +
+            &quot;, the same fraction remaining.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;]) - res[&quot;fraction_remaining&quot;]) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;half-life {_fmt(res[&#x27;half_life&#x27;])} seconds&quot;,
+            f&quot;fraction remaining {_fmt(res[&#x27;fraction_remaining&#x27;])}&quot;,
+            f&quot;fraction reacted {_fmt(res[&#x27;fraction_reacted&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    under = 0
+    for _ in range(100):
+        k = rng.uniform(0.01, 1.0)
+        if math.log(2.0) / k &lt; 10.0:
+            under += 1
+    return f&quot;100 seeded reactions: {under} with a half-life under 10 and {100 - under} at or over it.&quot;
+
+inputs = {&#x27;rate_constant&#x27;: 0.1, &#x27;time_s&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: A first-order reaction with a rate constant of 0.10000 per second after 10 seconds gives, in seconds and fractions, half-life 6.93147 seconds, fraction remaining 0.36788, fraction reacted 0.63212.
+Equation: The fraction remaining for a rate constant of 0.10000 per second after 10 seconds is 0.36788, and the half-life is 6.93147 seconds.
+Step: The product of the rate constant and the time is 1.
+Step: The fraction remaining is the exponential of the negative product: 0.36788.
+Step: The half-life is the natural logarithm of two over the rate constant: 6.93147 seconds.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. A first-order reaction with a rate constant of 0.10000 per second after 10 seconds gives, in seconds and fractions, half-life 6.93147 seconds, fraction remaining 0.36788, fraction reacted 0.63212.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre># kinetics-calculator-signature record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+def calc_compute(inp):
+    k = inp.get(&quot;rate_constant&quot;)
+    t = inp.get(&quot;time_s&quot;)
+    if not _is_num(k) or k &lt;= 0:
+        return {&quot;error&quot;: &quot;The rate constant must be a number larger than zero.&quot;}
+    if not _is_num(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The time must be a number zero or larger.&quot;}
+    hl = math.log(2.0) / k
+    rem = math.exp(-k * t)
+    return {&quot;rate_constant&quot;: k, &quot;time_s&quot;: t, &quot;half_life&quot;: _r5(hl),
+            &quot;fraction_remaining&quot;: _r5(rem), &quot;fraction_reacted&quot;: _r5(1.0 - rem)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A first-order reaction with a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) +
+            &quot; seconds gives, in seconds and fractions, &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The fraction remaining for a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) + &quot; seconds is &quot; +
+            _fmt(res[&quot;fraction_remaining&quot;]) + &quot;, and the half-life is &quot; +
+            _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A first-order reaction with a rate constant of {_fmt(inp.get(&#x27;rate_constant&#x27;))} &quot;
+            f&quot;per second after {_fmt(inp.get(&#x27;time_s&#x27;))} seconds is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    kt = inp[&quot;rate_constant&quot;] * inp[&quot;time_s&quot;]
+    return [&quot;The product of the rate constant and the time is &quot; + _fmt(kt) + &quot;.&quot;,
+            &quot;The fraction remaining is the exponential of the negative product: &quot; + _fmt(res[&quot;fraction_remaining&quot;]) + &quot;.&quot;,
+            &quot;The half-life is the natural logarithm of two over the rate constant: &quot; + _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The other way, one half raised to the time over the half-life is &quot; +
+            _fmt(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;])) +
+            &quot;, the same fraction remaining.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;]) - res[&quot;fraction_remaining&quot;]) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;half-life {_fmt(res[&#x27;half_life&#x27;])} seconds&quot;,
+            f&quot;fraction remaining {_fmt(res[&#x27;fraction_remaining&#x27;])}&quot;,
+            f&quot;fraction reacted {_fmt(res[&#x27;fraction_reacted&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    under = 0
+    for _ in range(100):
+        k = rng.uniform(0.01, 1.0)
+        if math.log(2.0) / k &lt; 10.0:
+            under += 1
+    return f&quot;100 seeded reactions: {under} with a half-life under 10 and {100 - under} at or over it.&quot;
+
+inputs = {&#x27;rate_constant&#x27;: 0.1, &#x27;time_s&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: A first-order reaction with a rate constant of 0.10000 per second after 10 seconds gives, in seconds and fractions, half-life 6.93147 seconds, fraction remaining 0.36788, fraction reacted 0.63212.
+Equation: The fraction remaining for a rate constant of 0.10000 per second after 10 seconds is 0.36788, and the half-life is 6.93147 seconds.
+Second way: The other way, one half raised to the time over the half-life is 0.36788, the same fraction remaining.
+The two ways agree: True.</pre></li><li><h2>A Kinetics Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A kinetics calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. A first-order reaction with a rate constant of 0.04000 per second after 30 seconds gives, in seconds and fractions, half-life 17.32868 seconds, fraction remaining 0.30119, fraction reacted 0.69881.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre># kinetics-calculator-signature record 16: A Kinetics Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+def calc_compute(inp):
+    k = inp.get(&quot;rate_constant&quot;)
+    t = inp.get(&quot;time_s&quot;)
+    if not _is_num(k) or k &lt;= 0:
+        return {&quot;error&quot;: &quot;The rate constant must be a number larger than zero.&quot;}
+    if not _is_num(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The time must be a number zero or larger.&quot;}
+    hl = math.log(2.0) / k
+    rem = math.exp(-k * t)
+    return {&quot;rate_constant&quot;: k, &quot;time_s&quot;: t, &quot;half_life&quot;: _r5(hl),
+            &quot;fraction_remaining&quot;: _r5(rem), &quot;fraction_reacted&quot;: _r5(1.0 - rem)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A first-order reaction with a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) +
+            &quot; seconds gives, in seconds and fractions, &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The fraction remaining for a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) + &quot; seconds is &quot; +
+            _fmt(res[&quot;fraction_remaining&quot;]) + &quot;, and the half-life is &quot; +
+            _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A first-order reaction with a rate constant of {_fmt(inp.get(&#x27;rate_constant&#x27;))} &quot;
+            f&quot;per second after {_fmt(inp.get(&#x27;time_s&#x27;))} seconds is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    kt = inp[&quot;rate_constant&quot;] * inp[&quot;time_s&quot;]
+    return [&quot;The product of the rate constant and the time is &quot; + _fmt(kt) + &quot;.&quot;,
+            &quot;The fraction remaining is the exponential of the negative product: &quot; + _fmt(res[&quot;fraction_remaining&quot;]) + &quot;.&quot;,
+            &quot;The half-life is the natural logarithm of two over the rate constant: &quot; + _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The other way, one half raised to the time over the half-life is &quot; +
+            _fmt(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;])) +
+            &quot;, the same fraction remaining.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;]) - res[&quot;fraction_remaining&quot;]) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;half-life {_fmt(res[&#x27;half_life&#x27;])} seconds&quot;,
+            f&quot;fraction remaining {_fmt(res[&#x27;fraction_remaining&#x27;])}&quot;,
+            f&quot;fraction reacted {_fmt(res[&#x27;fraction_reacted&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    under = 0
+    for _ in range(100):
+        k = rng.uniform(0.01, 1.0)
+        if math.log(2.0) / k &lt; 10.0:
+            under += 1
+    return f&quot;100 seeded reactions: {under} with a half-life under 10 and {100 - under} at or over it.&quot;
+
+inputs = {&#x27;rate_constant&#x27;: 0.04, &#x27;time_s&#x27;: 30}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A first-order reaction with a rate constant of 0.04000 per second after 30 seconds gives, in seconds and fractions, half-life 17.32868 seconds, fraction remaining 0.30119, fraction reacted 0.69881.
+Equation: The fraction remaining for a rate constant of 0.04000 per second after 30 seconds is 0.30119, and the half-life is 17.32868 seconds.</pre></li><li><h2>The Fraction Reacted, Again</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the fraction reacted, again of a kinetics calculator: the inputs below give the fraction reacted, again step by step. A first-order reaction with a rate constant of 0.50000 per second after 4 seconds gives, in seconds and fractions, half-life 1.38629 seconds, fraction remaining 0.13534, fraction reacted 0.86466. The focus here is the fraction reacted, again: 0.86466.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre># kinetics-calculator-signature record 17: The Fraction Reacted, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+def calc_compute(inp):
+    k = inp.get(&quot;rate_constant&quot;)
+    t = inp.get(&quot;time_s&quot;)
+    if not _is_num(k) or k &lt;= 0:
+        return {&quot;error&quot;: &quot;The rate constant must be a number larger than zero.&quot;}
+    if not _is_num(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The time must be a number zero or larger.&quot;}
+    hl = math.log(2.0) / k
+    rem = math.exp(-k * t)
+    return {&quot;rate_constant&quot;: k, &quot;time_s&quot;: t, &quot;half_life&quot;: _r5(hl),
+            &quot;fraction_remaining&quot;: _r5(rem), &quot;fraction_reacted&quot;: _r5(1.0 - rem)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A first-order reaction with a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) +
+            &quot; seconds gives, in seconds and fractions, &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The fraction remaining for a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) + &quot; seconds is &quot; +
+            _fmt(res[&quot;fraction_remaining&quot;]) + &quot;, and the half-life is &quot; +
+            _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A first-order reaction with a rate constant of {_fmt(inp.get(&#x27;rate_constant&#x27;))} &quot;
+            f&quot;per second after {_fmt(inp.get(&#x27;time_s&#x27;))} seconds is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    kt = inp[&quot;rate_constant&quot;] * inp[&quot;time_s&quot;]
+    return [&quot;The product of the rate constant and the time is &quot; + _fmt(kt) + &quot;.&quot;,
+            &quot;The fraction remaining is the exponential of the negative product: &quot; + _fmt(res[&quot;fraction_remaining&quot;]) + &quot;.&quot;,
+            &quot;The half-life is the natural logarithm of two over the rate constant: &quot; + _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The other way, one half raised to the time over the half-life is &quot; +
+            _fmt(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;])) +
+            &quot;, the same fraction remaining.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;]) - res[&quot;fraction_remaining&quot;]) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;half-life {_fmt(res[&#x27;half_life&#x27;])} seconds&quot;,
+            f&quot;fraction remaining {_fmt(res[&#x27;fraction_remaining&#x27;])}&quot;,
+            f&quot;fraction reacted {_fmt(res[&#x27;fraction_reacted&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    under = 0
+    for _ in range(100):
+        k = rng.uniform(0.01, 1.0)
+        if math.log(2.0) / k &lt; 10.0:
+            under += 1
+    return f&quot;100 seeded reactions: {under} with a half-life under 10 and {100 - under} at or over it.&quot;
+
+inputs = {&#x27;rate_constant&#x27;: 0.5, &#x27;time_s&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;fraction reacted, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;fraction_reacted&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A first-order reaction with a rate constant of 0.50000 per second after 4 seconds gives, in seconds and fractions, half-life 1.38629 seconds, fraction remaining 0.13534, fraction reacted 0.86466.
+Equation: The fraction remaining for a rate constant of 0.50000 per second after 4 seconds is 0.13534, and the half-life is 1.38629 seconds.
+Focus: The focus here is the fraction reacted, again: 0.86466.</pre></li><li><h2>A Longer Time</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. A first-order reaction with a rate constant of 0.10000 per second after 100 seconds gives, in seconds and fractions, half-life 6.93147 seconds, fraction remaining 0.00005, fraction reacted 0.99995.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre># kinetics-calculator-signature record 18: A Longer Time
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+def calc_compute(inp):
+    k = inp.get(&quot;rate_constant&quot;)
+    t = inp.get(&quot;time_s&quot;)
+    if not _is_num(k) or k &lt;= 0:
+        return {&quot;error&quot;: &quot;The rate constant must be a number larger than zero.&quot;}
+    if not _is_num(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The time must be a number zero or larger.&quot;}
+    hl = math.log(2.0) / k
+    rem = math.exp(-k * t)
+    return {&quot;rate_constant&quot;: k, &quot;time_s&quot;: t, &quot;half_life&quot;: _r5(hl),
+            &quot;fraction_remaining&quot;: _r5(rem), &quot;fraction_reacted&quot;: _r5(1.0 - rem)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A first-order reaction with a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) +
+            &quot; seconds gives, in seconds and fractions, &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The fraction remaining for a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) + &quot; seconds is &quot; +
+            _fmt(res[&quot;fraction_remaining&quot;]) + &quot;, and the half-life is &quot; +
+            _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A first-order reaction with a rate constant of {_fmt(inp.get(&#x27;rate_constant&#x27;))} &quot;
+            f&quot;per second after {_fmt(inp.get(&#x27;time_s&#x27;))} seconds is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    kt = inp[&quot;rate_constant&quot;] * inp[&quot;time_s&quot;]
+    return [&quot;The product of the rate constant and the time is &quot; + _fmt(kt) + &quot;.&quot;,
+            &quot;The fraction remaining is the exponential of the negative product: &quot; + _fmt(res[&quot;fraction_remaining&quot;]) + &quot;.&quot;,
+            &quot;The half-life is the natural logarithm of two over the rate constant: &quot; + _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The other way, one half raised to the time over the half-life is &quot; +
+            _fmt(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;])) +
+            &quot;, the same fraction remaining.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;]) - res[&quot;fraction_remaining&quot;]) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;half-life {_fmt(res[&#x27;half_life&#x27;])} seconds&quot;,
+            f&quot;fraction remaining {_fmt(res[&#x27;fraction_remaining&#x27;])}&quot;,
+            f&quot;fraction reacted {_fmt(res[&#x27;fraction_reacted&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    under = 0
+    for _ in range(100):
+        k = rng.uniform(0.01, 1.0)
+        if math.log(2.0) / k &lt; 10.0:
+            under += 1
+    return f&quot;100 seeded reactions: {under} with a half-life under 10 and {100 - under} at or over it.&quot;
+
+inputs = {&#x27;rate_constant&#x27;: 0.1, &#x27;time_s&#x27;: 100}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A first-order reaction with a rate constant of 0.10000 per second after 100 seconds gives, in seconds and fractions, half-life 6.93147 seconds, fraction remaining 0.00005, fraction reacted 0.99995.
+Equation: The fraction remaining for a rate constant of 0.10000 per second after 100 seconds is 0.00005, and the half-life is 6.93147 seconds.</pre></li><li><h2>The Time Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. A first-order reaction with a rate constant of 0.20000 per second after 20 seconds gives, in seconds and fractions, half-life 3.46574 seconds, fraction remaining 0.01832, fraction reacted 0.98168. Each input is twice the textbook input.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre># kinetics-calculator-signature record 19: The Time Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+def calc_compute(inp):
+    k = inp.get(&quot;rate_constant&quot;)
+    t = inp.get(&quot;time_s&quot;)
+    if not _is_num(k) or k &lt;= 0:
+        return {&quot;error&quot;: &quot;The rate constant must be a number larger than zero.&quot;}
+    if not _is_num(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The time must be a number zero or larger.&quot;}
+    hl = math.log(2.0) / k
+    rem = math.exp(-k * t)
+    return {&quot;rate_constant&quot;: k, &quot;time_s&quot;: t, &quot;half_life&quot;: _r5(hl),
+            &quot;fraction_remaining&quot;: _r5(rem), &quot;fraction_reacted&quot;: _r5(1.0 - rem)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A first-order reaction with a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) +
+            &quot; seconds gives, in seconds and fractions, &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The fraction remaining for a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) + &quot; seconds is &quot; +
+            _fmt(res[&quot;fraction_remaining&quot;]) + &quot;, and the half-life is &quot; +
+            _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A first-order reaction with a rate constant of {_fmt(inp.get(&#x27;rate_constant&#x27;))} &quot;
+            f&quot;per second after {_fmt(inp.get(&#x27;time_s&#x27;))} seconds is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    kt = inp[&quot;rate_constant&quot;] * inp[&quot;time_s&quot;]
+    return [&quot;The product of the rate constant and the time is &quot; + _fmt(kt) + &quot;.&quot;,
+            &quot;The fraction remaining is the exponential of the negative product: &quot; + _fmt(res[&quot;fraction_remaining&quot;]) + &quot;.&quot;,
+            &quot;The half-life is the natural logarithm of two over the rate constant: &quot; + _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The other way, one half raised to the time over the half-life is &quot; +
+            _fmt(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;])) +
+            &quot;, the same fraction remaining.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;]) - res[&quot;fraction_remaining&quot;]) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;half-life {_fmt(res[&#x27;half_life&#x27;])} seconds&quot;,
+            f&quot;fraction remaining {_fmt(res[&#x27;fraction_remaining&#x27;])}&quot;,
+            f&quot;fraction reacted {_fmt(res[&#x27;fraction_reacted&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    under = 0
+    for _ in range(100):
+        k = rng.uniform(0.01, 1.0)
+        if math.log(2.0) / k &lt; 10.0:
+            under += 1
+    return f&quot;100 seeded reactions: {under} with a half-life under 10 and {100 - under} at or over it.&quot;
+
+inputs = {&#x27;rate_constant&#x27;: 0.2, &#x27;time_s&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: A first-order reaction with a rate constant of 0.20000 per second after 20 seconds gives, in seconds and fractions, half-life 3.46574 seconds, fraction remaining 0.01832, fraction reacted 0.98168.
+Equation: The fraction remaining for a rate constant of 0.20000 per second after 20 seconds is 0.01832, and the half-life is 3.46574 seconds.
+Each input is twice the textbook input.</pre></li><li><h2>The Time Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. A first-order reaction with a rate constant of 0.05000 per second after 5 seconds gives, in seconds and fractions, half-life 13.86294 seconds, fraction remaining 0.77880, fraction reacted 0.22120. Each input is half the textbook input.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre># kinetics-calculator-signature record 20: The Time Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+def calc_compute(inp):
+    k = inp.get(&quot;rate_constant&quot;)
+    t = inp.get(&quot;time_s&quot;)
+    if not _is_num(k) or k &lt;= 0:
+        return {&quot;error&quot;: &quot;The rate constant must be a number larger than zero.&quot;}
+    if not _is_num(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The time must be a number zero or larger.&quot;}
+    hl = math.log(2.0) / k
+    rem = math.exp(-k * t)
+    return {&quot;rate_constant&quot;: k, &quot;time_s&quot;: t, &quot;half_life&quot;: _r5(hl),
+            &quot;fraction_remaining&quot;: _r5(rem), &quot;fraction_reacted&quot;: _r5(1.0 - rem)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A first-order reaction with a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) +
+            &quot; seconds gives, in seconds and fractions, &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The fraction remaining for a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) + &quot; seconds is &quot; +
+            _fmt(res[&quot;fraction_remaining&quot;]) + &quot;, and the half-life is &quot; +
+            _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A first-order reaction with a rate constant of {_fmt(inp.get(&#x27;rate_constant&#x27;))} &quot;
+            f&quot;per second after {_fmt(inp.get(&#x27;time_s&#x27;))} seconds is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    kt = inp[&quot;rate_constant&quot;] * inp[&quot;time_s&quot;]
+    return [&quot;The product of the rate constant and the time is &quot; + _fmt(kt) + &quot;.&quot;,
+            &quot;The fraction remaining is the exponential of the negative product: &quot; + _fmt(res[&quot;fraction_remaining&quot;]) + &quot;.&quot;,
+            &quot;The half-life is the natural logarithm of two over the rate constant: &quot; + _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The other way, one half raised to the time over the half-life is &quot; +
+            _fmt(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;])) +
+            &quot;, the same fraction remaining.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;]) - res[&quot;fraction_remaining&quot;]) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;half-life {_fmt(res[&#x27;half_life&#x27;])} seconds&quot;,
+            f&quot;fraction remaining {_fmt(res[&#x27;fraction_remaining&#x27;])}&quot;,
+            f&quot;fraction reacted {_fmt(res[&#x27;fraction_reacted&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    under = 0
+    for _ in range(100):
+        k = rng.uniform(0.01, 1.0)
+        if math.log(2.0) / k &lt; 10.0:
+            under += 1
+    return f&quot;100 seeded reactions: {under} with a half-life under 10 and {100 - under} at or over it.&quot;
+
+inputs = {&#x27;rate_constant&#x27;: 0.05, &#x27;time_s&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: A first-order reaction with a rate constant of 0.05000 per second after 5 seconds gives, in seconds and fractions, half-life 13.86294 seconds, fraction remaining 0.77880, fraction reacted 0.22120.
+Equation: The fraction remaining for a rate constant of 0.05000 per second after 5 seconds is 0.77880, and the half-life is 13.86294 seconds.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Kinetics Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded kinetics calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded reactions: 93 with a half-life under 10 and 7 at or over it.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre># kinetics-calculator-signature record 21: A Hundred Kinetics Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+def calc_compute(inp):
+    k = inp.get(&quot;rate_constant&quot;)
+    t = inp.get(&quot;time_s&quot;)
+    if not _is_num(k) or k &lt;= 0:
+        return {&quot;error&quot;: &quot;The rate constant must be a number larger than zero.&quot;}
+    if not _is_num(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The time must be a number zero or larger.&quot;}
+    hl = math.log(2.0) / k
+    rem = math.exp(-k * t)
+    return {&quot;rate_constant&quot;: k, &quot;time_s&quot;: t, &quot;half_life&quot;: _r5(hl),
+            &quot;fraction_remaining&quot;: _r5(rem), &quot;fraction_reacted&quot;: _r5(1.0 - rem)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A first-order reaction with a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) +
+            &quot; seconds gives, in seconds and fractions, &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The fraction remaining for a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) + &quot; seconds is &quot; +
+            _fmt(res[&quot;fraction_remaining&quot;]) + &quot;, and the half-life is &quot; +
+            _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A first-order reaction with a rate constant of {_fmt(inp.get(&#x27;rate_constant&#x27;))} &quot;
+            f&quot;per second after {_fmt(inp.get(&#x27;time_s&#x27;))} seconds is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    kt = inp[&quot;rate_constant&quot;] * inp[&quot;time_s&quot;]
+    return [&quot;The product of the rate constant and the time is &quot; + _fmt(kt) + &quot;.&quot;,
+            &quot;The fraction remaining is the exponential of the negative product: &quot; + _fmt(res[&quot;fraction_remaining&quot;]) + &quot;.&quot;,
+            &quot;The half-life is the natural logarithm of two over the rate constant: &quot; + _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The other way, one half raised to the time over the half-life is &quot; +
+            _fmt(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;])) +
+            &quot;, the same fraction remaining.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;]) - res[&quot;fraction_remaining&quot;]) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;half-life {_fmt(res[&#x27;half_life&#x27;])} seconds&quot;,
+            f&quot;fraction remaining {_fmt(res[&#x27;fraction_remaining&#x27;])}&quot;,
+            f&quot;fraction reacted {_fmt(res[&#x27;fraction_reacted&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    under = 0
+    for _ in range(100):
+        k = rng.uniform(0.01, 1.0)
+        if math.log(2.0) / k &lt; 10.0:
+            under += 1
+    return f&quot;100 seeded reactions: {under} with a half-life under 10 and {100 - under} at or over it.&quot;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded reactions: 93 with a half-life under 10 and 7 at or over it.</pre></li><li><h2>A Final Kinetics Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final kinetics calculator gathers every measure at once, so the whole calculator can be seen in one worked example. A first-order reaction with a rate constant of 0.10000 per second after 10 seconds gives, in seconds and fractions, half-life 6.93147 seconds, fraction remaining 0.36788, fraction reacted 0.63212. All measures above come from the same inputs.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre># kinetics-calculator-signature record 22: A Final Kinetics Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+def calc_compute(inp):
+    k = inp.get(&quot;rate_constant&quot;)
+    t = inp.get(&quot;time_s&quot;)
+    if not _is_num(k) or k &lt;= 0:
+        return {&quot;error&quot;: &quot;The rate constant must be a number larger than zero.&quot;}
+    if not _is_num(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The time must be a number zero or larger.&quot;}
+    hl = math.log(2.0) / k
+    rem = math.exp(-k * t)
+    return {&quot;rate_constant&quot;: k, &quot;time_s&quot;: t, &quot;half_life&quot;: _r5(hl),
+            &quot;fraction_remaining&quot;: _r5(rem), &quot;fraction_reacted&quot;: _r5(1.0 - rem)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A first-order reaction with a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) +
+            &quot; seconds gives, in seconds and fractions, &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The fraction remaining for a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) + &quot; seconds is &quot; +
+            _fmt(res[&quot;fraction_remaining&quot;]) + &quot;, and the half-life is &quot; +
+            _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A first-order reaction with a rate constant of {_fmt(inp.get(&#x27;rate_constant&#x27;))} &quot;
+            f&quot;per second after {_fmt(inp.get(&#x27;time_s&#x27;))} seconds is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    kt = inp[&quot;rate_constant&quot;] * inp[&quot;time_s&quot;]
+    return [&quot;The product of the rate constant and the time is &quot; + _fmt(kt) + &quot;.&quot;,
+            &quot;The fraction remaining is the exponential of the negative product: &quot; + _fmt(res[&quot;fraction_remaining&quot;]) + &quot;.&quot;,
+            &quot;The half-life is the natural logarithm of two over the rate constant: &quot; + _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The other way, one half raised to the time over the half-life is &quot; +
+            _fmt(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;])) +
+            &quot;, the same fraction remaining.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;]) - res[&quot;fraction_remaining&quot;]) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;half-life {_fmt(res[&#x27;half_life&#x27;])} seconds&quot;,
+            f&quot;fraction remaining {_fmt(res[&#x27;fraction_remaining&#x27;])}&quot;,
+            f&quot;fraction reacted {_fmt(res[&#x27;fraction_reacted&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    under = 0
+    for _ in range(100):
+        k = rng.uniform(0.01, 1.0)
+        if math.log(2.0) / k &lt; 10.0:
+            under += 1
+    return f&quot;100 seeded reactions: {under} with a half-life under 10 and {100 - under} at or over it.&quot;
+
+inputs = {&#x27;rate_constant&#x27;: 0.1, &#x27;time_s&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: A first-order reaction with a rate constant of 0.10000 per second after 10 seconds gives, in seconds and fractions, half-life 6.93147 seconds, fraction remaining 0.36788, fraction reacted 0.63212.
+Equation: The fraction remaining for a rate constant of 0.10000 per second after 10 seconds is 0.36788, and the half-life is 6.93147 seconds.
+All measures above come from the same inputs.</pre></li><li><h2>The Kinetics Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. A first-order reaction with a rate constant of 0.10000 per second after 10 seconds gives, in seconds and fractions, half-life 6.93147 seconds, fraction remaining 0.36788, fraction reacted 0.63212. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre># kinetics-calculator-signature record 23: The Kinetics Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+def calc_compute(inp):
+    k = inp.get(&quot;rate_constant&quot;)
+    t = inp.get(&quot;time_s&quot;)
+    if not _is_num(k) or k &lt;= 0:
+        return {&quot;error&quot;: &quot;The rate constant must be a number larger than zero.&quot;}
+    if not _is_num(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The time must be a number zero or larger.&quot;}
+    hl = math.log(2.0) / k
+    rem = math.exp(-k * t)
+    return {&quot;rate_constant&quot;: k, &quot;time_s&quot;: t, &quot;half_life&quot;: _r5(hl),
+            &quot;fraction_remaining&quot;: _r5(rem), &quot;fraction_reacted&quot;: _r5(1.0 - rem)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A first-order reaction with a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) +
+            &quot; seconds gives, in seconds and fractions, &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The fraction remaining for a rate constant of &quot; + _fmt(res[&quot;rate_constant&quot;]) +
+            &quot; per second after &quot; + _fmt(res[&quot;time_s&quot;]) + &quot; seconds is &quot; +
+            _fmt(res[&quot;fraction_remaining&quot;]) + &quot;, and the half-life is &quot; +
+            _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A first-order reaction with a rate constant of {_fmt(inp.get(&#x27;rate_constant&#x27;))} &quot;
+            f&quot;per second after {_fmt(inp.get(&#x27;time_s&#x27;))} seconds is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    kt = inp[&quot;rate_constant&quot;] * inp[&quot;time_s&quot;]
+    return [&quot;The product of the rate constant and the time is &quot; + _fmt(kt) + &quot;.&quot;,
+            &quot;The fraction remaining is the exponential of the negative product: &quot; + _fmt(res[&quot;fraction_remaining&quot;]) + &quot;.&quot;,
+            &quot;The half-life is the natural logarithm of two over the rate constant: &quot; + _fmt(res[&quot;half_life&quot;]) + &quot; seconds.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The other way, one half raised to the time over the half-life is &quot; +
+            _fmt(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;])) +
+            &quot;, the same fraction remaining.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(0.5 ** (inp[&quot;time_s&quot;] / res[&quot;half_life&quot;]) - res[&quot;fraction_remaining&quot;]) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;half-life {_fmt(res[&#x27;half_life&#x27;])} seconds&quot;,
+            f&quot;fraction remaining {_fmt(res[&#x27;fraction_remaining&#x27;])}&quot;,
+            f&quot;fraction reacted {_fmt(res[&#x27;fraction_reacted&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    under = 0
+    for _ in range(100):
+        k = rng.uniform(0.01, 1.0)
+        if math.log(2.0) / k &lt; 10.0:
+            under += 1
+    return f&quot;100 seeded reactions: {under} with a half-life under 10 and {100 - under} at or over it.&quot;
+
+inputs = {&#x27;rate_constant&#x27;: 0.1, &#x27;time_s&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: A first-order reaction with a rate constant of 0.10000 per second after 10 seconds gives, in seconds and fractions, half-life 6.93147 seconds, fraction remaining 0.36788, fraction reacted 0.63212.
+Equation: The fraction remaining for a rate constant of 0.10000 per second after 10 seconds is 0.36788, and the half-life is 6.93147 seconds.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Kinetics Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole kinetics calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A Kinetics Calculator Is; The Half-Life; The Fraction Remaining; The Fraction Reacted; A Zero Time; A Rejected Input; The Smallest Working Rate; A Large Kinetics Calculator; A Small Kinetics Calculator; A Whole-Number Kinetics Calculator; A Decimal Time; The Half-Life, Again; The Fraction Remaining, Again; Checking by Hand; Two Ways to the Same Answer; A Kinetics Calculator in the Workshop; The Fraction Reacted, Again; A Longer Time; The Time Doubled; The Time Halved; A Hundred Kinetics Calculators; A Final Kinetics Calculator; The Kinetics Calculator&#x27;s Limit.</p><p><b>Math proof:</b> The fraction remaining is the exponential of the negative rate constant times the time. The half-life is the natural logarithm of two over the rate constant, and after one half-life exactly half the starting amount is left. The fraction reacted is one minus the fraction remaining.</p><p><b>Science proof:</b> A first-order reaction fades by the same fraction in each equal stretch of time, so its amount falls on a smooth curve that never quite reaches zero. The half-life is the stretch that halves the amount, and it stays the same no matter how much is there at the start. The same rule times radioactive decay and any change that runs at a rate set by how much is left.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A Kinetics Calculator Is; last: The Kinetics Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A Kinetics Calculator Is; last: The Kinetics Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

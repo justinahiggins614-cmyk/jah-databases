@@ -1,0 +1,3210 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Genomic Distance Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The Genomic Distance Calculator Database (Public)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. A genomic distance calculator takes the length of an alignment and its mismatches and gaps and returns the matches, the identity, and the distance. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/genomic-distance-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What A Genomic Distance Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One genomic distance calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. A length of 100 with 4 mismatches and 2 gaps gives matches 94, identity 0.94000, distance 0.06000.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre># genomic-distance-calculator record 1: What A Genomic Distance Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    length = inp.get(&quot;length&quot;)
+    mm = inp.get(&quot;mismatches&quot;)
+    gaps = inp.get(&quot;gaps&quot;)
+    if not _is_whole(length) or length &lt; 1 or length &gt; 100000:
+        return {&quot;error&quot;: &quot;The length must be a whole number from one to one hundred thousand.&quot;}
+    length = int(length)
+    for key, val in ((&quot;mismatches&quot;, mm), (&quot;gaps&quot;, gaps)):
+        if not _is_whole(val) or val &lt; 0 or val &gt; 100000:
+            return {&quot;error&quot;: &quot;Each difference count must be a whole number from zero to one hundred thousand.&quot;}
+    mm, gaps = int(mm), int(gaps)
+    if mm + gaps &gt; length:
+        return {&quot;error&quot;: &quot;The mismatches and gaps together must not exceed the length.&quot;}
+    matches = length - mm - gaps
+    return {&quot;length&quot;: length, &quot;mismatches&quot;: mm, &quot;gaps&quot;: gaps,
+            &quot;matches&quot;: matches,
+            &quot;identity&quot;: _r5(matches / length),
+            &quot;distance&quot;: _r5((mm + gaps) / length)}
+
+def _inputs_phrase(inp):
+    return (f&quot;A length of {_fmt(inp.get(&#x27;length&#x27;))} with {_fmt(inp.get(&#x27;mismatches&#x27;))} mismatches &quot;
+            f&quot;and {_fmt(inp.get(&#x27;gaps&#x27;))} gaps&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} &quot;
+            f&quot;minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;,
+            f&quot;The identity is {_fmt(res[&#x27;matches&#x27;])} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;identity&#x27;])}.&quot;,
+            f&quot;The distance is {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it the other way: the matches plus the mismatches plus the gaps are &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;])} plus {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;] + inp.get(&#x27;mismatches&#x27;) + inp.get(&#x27;gaps&#x27;))}, the length.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;matches&quot;] + inp.get(&quot;mismatches&quot;) + inp.get(&quot;gaps&quot;) == res[&quot;length&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;matches {_fmt(res[&#x27;matches&#x27;])}&quot;,
+            f&quot;identity {_fmt(res[&#x27;identity&#x27;])}&quot;,
+            f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        length = rng.randrange(50, 250)
+        mm = rng.randrange(0, 20)
+        gaps = rng.randrange(0, 10)
+        if mm + gaps &gt; length:
+            continue
+        if (length - mm - gaps) / length &gt; 0.9:
+            over += 1
+    return f&quot;100 seeded alignments: {over} with an identity above nine tenths and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;length&#x27;: 100, &#x27;mismatches&#x27;: 4, &#x27;gaps&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A length of 100 with 4 mismatches and 2 gaps gives matches 94, identity 0.94000, distance 0.06000.
+Equation: The matches are 100 minus 4 minus 2, which is 94.</pre></li><li><h2>The Matches</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the matches of a genomic distance calculator: the inputs below give the matches step by step. A length of 150 with 15 mismatches and 5 gaps gives matches 130, identity 0.86667, distance 0.13333. The focus here is the matches: 130.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre># genomic-distance-calculator record 2: The Matches
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    length = inp.get(&quot;length&quot;)
+    mm = inp.get(&quot;mismatches&quot;)
+    gaps = inp.get(&quot;gaps&quot;)
+    if not _is_whole(length) or length &lt; 1 or length &gt; 100000:
+        return {&quot;error&quot;: &quot;The length must be a whole number from one to one hundred thousand.&quot;}
+    length = int(length)
+    for key, val in ((&quot;mismatches&quot;, mm), (&quot;gaps&quot;, gaps)):
+        if not _is_whole(val) or val &lt; 0 or val &gt; 100000:
+            return {&quot;error&quot;: &quot;Each difference count must be a whole number from zero to one hundred thousand.&quot;}
+    mm, gaps = int(mm), int(gaps)
+    if mm + gaps &gt; length:
+        return {&quot;error&quot;: &quot;The mismatches and gaps together must not exceed the length.&quot;}
+    matches = length - mm - gaps
+    return {&quot;length&quot;: length, &quot;mismatches&quot;: mm, &quot;gaps&quot;: gaps,
+            &quot;matches&quot;: matches,
+            &quot;identity&quot;: _r5(matches / length),
+            &quot;distance&quot;: _r5((mm + gaps) / length)}
+
+def _inputs_phrase(inp):
+    return (f&quot;A length of {_fmt(inp.get(&#x27;length&#x27;))} with {_fmt(inp.get(&#x27;mismatches&#x27;))} mismatches &quot;
+            f&quot;and {_fmt(inp.get(&#x27;gaps&#x27;))} gaps&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} &quot;
+            f&quot;minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;,
+            f&quot;The identity is {_fmt(res[&#x27;matches&#x27;])} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;identity&#x27;])}.&quot;,
+            f&quot;The distance is {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it the other way: the matches plus the mismatches plus the gaps are &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;])} plus {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;] + inp.get(&#x27;mismatches&#x27;) + inp.get(&#x27;gaps&#x27;))}, the length.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;matches&quot;] + inp.get(&quot;mismatches&quot;) + inp.get(&quot;gaps&quot;) == res[&quot;length&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;matches {_fmt(res[&#x27;matches&#x27;])}&quot;,
+            f&quot;identity {_fmt(res[&#x27;identity&#x27;])}&quot;,
+            f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        length = rng.randrange(50, 250)
+        mm = rng.randrange(0, 20)
+        gaps = rng.randrange(0, 10)
+        if mm + gaps &gt; length:
+            continue
+        if (length - mm - gaps) / length &gt; 0.9:
+            over += 1
+    return f&quot;100 seeded alignments: {over} with an identity above nine tenths and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;length&#x27;: 150, &#x27;mismatches&#x27;: 15, &#x27;gaps&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;matches&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;matches&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A length of 150 with 15 mismatches and 5 gaps gives matches 130, identity 0.86667, distance 0.13333.
+Equation: The matches are 150 minus 15 minus 5, which is 130.
+Focus: The focus here is the matches: 130.</pre></li><li><h2>The Identity</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the identity of a genomic distance calculator: the inputs below give the identity step by step. A length of 80 with 4 mismatches and 2 gaps gives matches 74, identity 0.92500, distance 0.07500. The focus here is the identity: 0.92500.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre># genomic-distance-calculator record 3: The Identity
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    length = inp.get(&quot;length&quot;)
+    mm = inp.get(&quot;mismatches&quot;)
+    gaps = inp.get(&quot;gaps&quot;)
+    if not _is_whole(length) or length &lt; 1 or length &gt; 100000:
+        return {&quot;error&quot;: &quot;The length must be a whole number from one to one hundred thousand.&quot;}
+    length = int(length)
+    for key, val in ((&quot;mismatches&quot;, mm), (&quot;gaps&quot;, gaps)):
+        if not _is_whole(val) or val &lt; 0 or val &gt; 100000:
+            return {&quot;error&quot;: &quot;Each difference count must be a whole number from zero to one hundred thousand.&quot;}
+    mm, gaps = int(mm), int(gaps)
+    if mm + gaps &gt; length:
+        return {&quot;error&quot;: &quot;The mismatches and gaps together must not exceed the length.&quot;}
+    matches = length - mm - gaps
+    return {&quot;length&quot;: length, &quot;mismatches&quot;: mm, &quot;gaps&quot;: gaps,
+            &quot;matches&quot;: matches,
+            &quot;identity&quot;: _r5(matches / length),
+            &quot;distance&quot;: _r5((mm + gaps) / length)}
+
+def _inputs_phrase(inp):
+    return (f&quot;A length of {_fmt(inp.get(&#x27;length&#x27;))} with {_fmt(inp.get(&#x27;mismatches&#x27;))} mismatches &quot;
+            f&quot;and {_fmt(inp.get(&#x27;gaps&#x27;))} gaps&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} &quot;
+            f&quot;minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;,
+            f&quot;The identity is {_fmt(res[&#x27;matches&#x27;])} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;identity&#x27;])}.&quot;,
+            f&quot;The distance is {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it the other way: the matches plus the mismatches plus the gaps are &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;])} plus {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;] + inp.get(&#x27;mismatches&#x27;) + inp.get(&#x27;gaps&#x27;))}, the length.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;matches&quot;] + inp.get(&quot;mismatches&quot;) + inp.get(&quot;gaps&quot;) == res[&quot;length&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;matches {_fmt(res[&#x27;matches&#x27;])}&quot;,
+            f&quot;identity {_fmt(res[&#x27;identity&#x27;])}&quot;,
+            f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        length = rng.randrange(50, 250)
+        mm = rng.randrange(0, 20)
+        gaps = rng.randrange(0, 10)
+        if mm + gaps &gt; length:
+            continue
+        if (length - mm - gaps) / length &gt; 0.9:
+            over += 1
+    return f&quot;100 seeded alignments: {over} with an identity above nine tenths and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;length&#x27;: 80, &#x27;mismatches&#x27;: 4, &#x27;gaps&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;identity&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;identity&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A length of 80 with 4 mismatches and 2 gaps gives matches 74, identity 0.92500, distance 0.07500.
+Equation: The matches are 80 minus 4 minus 2, which is 74.
+Focus: The focus here is the identity: 0.92500.</pre></li><li><h2>The Distance</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the distance of a genomic distance calculator: the inputs below give the distance step by step. A length of 120 with 6 mismatches and 3 gaps gives matches 111, identity 0.92500, distance 0.07500. The focus here is the distance: 0.07500.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre># genomic-distance-calculator record 4: The Distance
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    length = inp.get(&quot;length&quot;)
+    mm = inp.get(&quot;mismatches&quot;)
+    gaps = inp.get(&quot;gaps&quot;)
+    if not _is_whole(length) or length &lt; 1 or length &gt; 100000:
+        return {&quot;error&quot;: &quot;The length must be a whole number from one to one hundred thousand.&quot;}
+    length = int(length)
+    for key, val in ((&quot;mismatches&quot;, mm), (&quot;gaps&quot;, gaps)):
+        if not _is_whole(val) or val &lt; 0 or val &gt; 100000:
+            return {&quot;error&quot;: &quot;Each difference count must be a whole number from zero to one hundred thousand.&quot;}
+    mm, gaps = int(mm), int(gaps)
+    if mm + gaps &gt; length:
+        return {&quot;error&quot;: &quot;The mismatches and gaps together must not exceed the length.&quot;}
+    matches = length - mm - gaps
+    return {&quot;length&quot;: length, &quot;mismatches&quot;: mm, &quot;gaps&quot;: gaps,
+            &quot;matches&quot;: matches,
+            &quot;identity&quot;: _r5(matches / length),
+            &quot;distance&quot;: _r5((mm + gaps) / length)}
+
+def _inputs_phrase(inp):
+    return (f&quot;A length of {_fmt(inp.get(&#x27;length&#x27;))} with {_fmt(inp.get(&#x27;mismatches&#x27;))} mismatches &quot;
+            f&quot;and {_fmt(inp.get(&#x27;gaps&#x27;))} gaps&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} &quot;
+            f&quot;minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;,
+            f&quot;The identity is {_fmt(res[&#x27;matches&#x27;])} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;identity&#x27;])}.&quot;,
+            f&quot;The distance is {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it the other way: the matches plus the mismatches plus the gaps are &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;])} plus {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;] + inp.get(&#x27;mismatches&#x27;) + inp.get(&#x27;gaps&#x27;))}, the length.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;matches&quot;] + inp.get(&quot;mismatches&quot;) + inp.get(&quot;gaps&quot;) == res[&quot;length&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;matches {_fmt(res[&#x27;matches&#x27;])}&quot;,
+            f&quot;identity {_fmt(res[&#x27;identity&#x27;])}&quot;,
+            f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        length = rng.randrange(50, 250)
+        mm = rng.randrange(0, 20)
+        gaps = rng.randrange(0, 10)
+        if mm + gaps &gt; length:
+            continue
+        if (length - mm - gaps) / length &gt; 0.9:
+            over += 1
+    return f&quot;100 seeded alignments: {over} with an identity above nine tenths and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;length&#x27;: 120, &#x27;mismatches&#x27;: 6, &#x27;gaps&#x27;: 3}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;distance&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;distance&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A length of 120 with 6 mismatches and 3 gaps gives matches 111, identity 0.92500, distance 0.07500.
+Equation: The matches are 120 minus 6 minus 3, which is 111.
+Focus: The focus here is the distance: 0.07500.</pre></li><li><h2>A Sequence Of One Base</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. A length of 1 with 0 mismatches and 0 gaps gives matches 1, identity 1, distance 0.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre># genomic-distance-calculator record 5: A Sequence Of One Base
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    length = inp.get(&quot;length&quot;)
+    mm = inp.get(&quot;mismatches&quot;)
+    gaps = inp.get(&quot;gaps&quot;)
+    if not _is_whole(length) or length &lt; 1 or length &gt; 100000:
+        return {&quot;error&quot;: &quot;The length must be a whole number from one to one hundred thousand.&quot;}
+    length = int(length)
+    for key, val in ((&quot;mismatches&quot;, mm), (&quot;gaps&quot;, gaps)):
+        if not _is_whole(val) or val &lt; 0 or val &gt; 100000:
+            return {&quot;error&quot;: &quot;Each difference count must be a whole number from zero to one hundred thousand.&quot;}
+    mm, gaps = int(mm), int(gaps)
+    if mm + gaps &gt; length:
+        return {&quot;error&quot;: &quot;The mismatches and gaps together must not exceed the length.&quot;}
+    matches = length - mm - gaps
+    return {&quot;length&quot;: length, &quot;mismatches&quot;: mm, &quot;gaps&quot;: gaps,
+            &quot;matches&quot;: matches,
+            &quot;identity&quot;: _r5(matches / length),
+            &quot;distance&quot;: _r5((mm + gaps) / length)}
+
+def _inputs_phrase(inp):
+    return (f&quot;A length of {_fmt(inp.get(&#x27;length&#x27;))} with {_fmt(inp.get(&#x27;mismatches&#x27;))} mismatches &quot;
+            f&quot;and {_fmt(inp.get(&#x27;gaps&#x27;))} gaps&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} &quot;
+            f&quot;minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;,
+            f&quot;The identity is {_fmt(res[&#x27;matches&#x27;])} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;identity&#x27;])}.&quot;,
+            f&quot;The distance is {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it the other way: the matches plus the mismatches plus the gaps are &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;])} plus {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;] + inp.get(&#x27;mismatches&#x27;) + inp.get(&#x27;gaps&#x27;))}, the length.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;matches&quot;] + inp.get(&quot;mismatches&quot;) + inp.get(&quot;gaps&quot;) == res[&quot;length&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;matches {_fmt(res[&#x27;matches&#x27;])}&quot;,
+            f&quot;identity {_fmt(res[&#x27;identity&#x27;])}&quot;,
+            f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        length = rng.randrange(50, 250)
+        mm = rng.randrange(0, 20)
+        gaps = rng.randrange(0, 10)
+        if mm + gaps &gt; length:
+            continue
+        if (length - mm - gaps) / length &gt; 0.9:
+            over += 1
+    return f&quot;100 seeded alignments: {over} with an identity above nine tenths and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;length&#x27;: 1, &#x27;mismatches&#x27;: 0, &#x27;gaps&#x27;: 0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A length of 1 with 0 mismatches and 0 gaps gives matches 1, identity 1, distance 0.
+Equation: The matches are 1 minus 0 minus 0, which is 1.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. A length of 100 with 60 mismatches and 50 gaps is rejected: The mismatches and gaps together must not exceed the length.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre># genomic-distance-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    length = inp.get(&quot;length&quot;)
+    mm = inp.get(&quot;mismatches&quot;)
+    gaps = inp.get(&quot;gaps&quot;)
+    if not _is_whole(length) or length &lt; 1 or length &gt; 100000:
+        return {&quot;error&quot;: &quot;The length must be a whole number from one to one hundred thousand.&quot;}
+    length = int(length)
+    for key, val in ((&quot;mismatches&quot;, mm), (&quot;gaps&quot;, gaps)):
+        if not _is_whole(val) or val &lt; 0 or val &gt; 100000:
+            return {&quot;error&quot;: &quot;Each difference count must be a whole number from zero to one hundred thousand.&quot;}
+    mm, gaps = int(mm), int(gaps)
+    if mm + gaps &gt; length:
+        return {&quot;error&quot;: &quot;The mismatches and gaps together must not exceed the length.&quot;}
+    matches = length - mm - gaps
+    return {&quot;length&quot;: length, &quot;mismatches&quot;: mm, &quot;gaps&quot;: gaps,
+            &quot;matches&quot;: matches,
+            &quot;identity&quot;: _r5(matches / length),
+            &quot;distance&quot;: _r5((mm + gaps) / length)}
+
+def _inputs_phrase(inp):
+    return (f&quot;A length of {_fmt(inp.get(&#x27;length&#x27;))} with {_fmt(inp.get(&#x27;mismatches&#x27;))} mismatches &quot;
+            f&quot;and {_fmt(inp.get(&#x27;gaps&#x27;))} gaps&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} &quot;
+            f&quot;minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;,
+            f&quot;The identity is {_fmt(res[&#x27;matches&#x27;])} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;identity&#x27;])}.&quot;,
+            f&quot;The distance is {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it the other way: the matches plus the mismatches plus the gaps are &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;])} plus {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;] + inp.get(&#x27;mismatches&#x27;) + inp.get(&#x27;gaps&#x27;))}, the length.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;matches&quot;] + inp.get(&quot;mismatches&quot;) + inp.get(&quot;gaps&quot;) == res[&quot;length&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;matches {_fmt(res[&#x27;matches&#x27;])}&quot;,
+            f&quot;identity {_fmt(res[&#x27;identity&#x27;])}&quot;,
+            f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        length = rng.randrange(50, 250)
+        mm = rng.randrange(0, 20)
+        gaps = rng.randrange(0, 10)
+        if mm + gaps &gt; length:
+            continue
+        if (length - mm - gaps) / length &gt; 0.9:
+            over += 1
+    return f&quot;100 seeded alignments: {over} with an identity above nine tenths and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;length&#x27;: 100, &#x27;mismatches&#x27;: 60, &#x27;gaps&#x27;: 50}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A length of 100 with 60 mismatches and 50 gaps is rejected: The mismatches and gaps together must not exceed the length.</pre></li><li><h2>The Longest Sequence</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. A length of 100000 with 0 mismatches and 0 gaps gives matches 100000, identity 1, distance 0.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre># genomic-distance-calculator record 7: The Longest Sequence
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    length = inp.get(&quot;length&quot;)
+    mm = inp.get(&quot;mismatches&quot;)
+    gaps = inp.get(&quot;gaps&quot;)
+    if not _is_whole(length) or length &lt; 1 or length &gt; 100000:
+        return {&quot;error&quot;: &quot;The length must be a whole number from one to one hundred thousand.&quot;}
+    length = int(length)
+    for key, val in ((&quot;mismatches&quot;, mm), (&quot;gaps&quot;, gaps)):
+        if not _is_whole(val) or val &lt; 0 or val &gt; 100000:
+            return {&quot;error&quot;: &quot;Each difference count must be a whole number from zero to one hundred thousand.&quot;}
+    mm, gaps = int(mm), int(gaps)
+    if mm + gaps &gt; length:
+        return {&quot;error&quot;: &quot;The mismatches and gaps together must not exceed the length.&quot;}
+    matches = length - mm - gaps
+    return {&quot;length&quot;: length, &quot;mismatches&quot;: mm, &quot;gaps&quot;: gaps,
+            &quot;matches&quot;: matches,
+            &quot;identity&quot;: _r5(matches / length),
+            &quot;distance&quot;: _r5((mm + gaps) / length)}
+
+def _inputs_phrase(inp):
+    return (f&quot;A length of {_fmt(inp.get(&#x27;length&#x27;))} with {_fmt(inp.get(&#x27;mismatches&#x27;))} mismatches &quot;
+            f&quot;and {_fmt(inp.get(&#x27;gaps&#x27;))} gaps&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} &quot;
+            f&quot;minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;,
+            f&quot;The identity is {_fmt(res[&#x27;matches&#x27;])} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;identity&#x27;])}.&quot;,
+            f&quot;The distance is {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it the other way: the matches plus the mismatches plus the gaps are &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;])} plus {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;] + inp.get(&#x27;mismatches&#x27;) + inp.get(&#x27;gaps&#x27;))}, the length.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;matches&quot;] + inp.get(&quot;mismatches&quot;) + inp.get(&quot;gaps&quot;) == res[&quot;length&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;matches {_fmt(res[&#x27;matches&#x27;])}&quot;,
+            f&quot;identity {_fmt(res[&#x27;identity&#x27;])}&quot;,
+            f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        length = rng.randrange(50, 250)
+        mm = rng.randrange(0, 20)
+        gaps = rng.randrange(0, 10)
+        if mm + gaps &gt; length:
+            continue
+        if (length - mm - gaps) / length &gt; 0.9:
+            over += 1
+    return f&quot;100 seeded alignments: {over} with an identity above nine tenths and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;length&#x27;: 100000, &#x27;mismatches&#x27;: 0, &#x27;gaps&#x27;: 0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A length of 100000 with 0 mismatches and 0 gaps gives matches 100000, identity 1, distance 0.
+Equation: The matches are 100000 minus 0 minus 0, which is 100000.</pre></li><li><h2>A Large Genomic Distance Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large genomic distance calculator follows the same rules as a small one: only the size changes. A length of 10000 with 500 mismatches and 200 gaps gives matches 9300, identity 0.93000, distance 0.07000.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre># genomic-distance-calculator record 8: A Large Genomic Distance Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    length = inp.get(&quot;length&quot;)
+    mm = inp.get(&quot;mismatches&quot;)
+    gaps = inp.get(&quot;gaps&quot;)
+    if not _is_whole(length) or length &lt; 1 or length &gt; 100000:
+        return {&quot;error&quot;: &quot;The length must be a whole number from one to one hundred thousand.&quot;}
+    length = int(length)
+    for key, val in ((&quot;mismatches&quot;, mm), (&quot;gaps&quot;, gaps)):
+        if not _is_whole(val) or val &lt; 0 or val &gt; 100000:
+            return {&quot;error&quot;: &quot;Each difference count must be a whole number from zero to one hundred thousand.&quot;}
+    mm, gaps = int(mm), int(gaps)
+    if mm + gaps &gt; length:
+        return {&quot;error&quot;: &quot;The mismatches and gaps together must not exceed the length.&quot;}
+    matches = length - mm - gaps
+    return {&quot;length&quot;: length, &quot;mismatches&quot;: mm, &quot;gaps&quot;: gaps,
+            &quot;matches&quot;: matches,
+            &quot;identity&quot;: _r5(matches / length),
+            &quot;distance&quot;: _r5((mm + gaps) / length)}
+
+def _inputs_phrase(inp):
+    return (f&quot;A length of {_fmt(inp.get(&#x27;length&#x27;))} with {_fmt(inp.get(&#x27;mismatches&#x27;))} mismatches &quot;
+            f&quot;and {_fmt(inp.get(&#x27;gaps&#x27;))} gaps&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} &quot;
+            f&quot;minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;,
+            f&quot;The identity is {_fmt(res[&#x27;matches&#x27;])} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;identity&#x27;])}.&quot;,
+            f&quot;The distance is {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it the other way: the matches plus the mismatches plus the gaps are &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;])} plus {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;] + inp.get(&#x27;mismatches&#x27;) + inp.get(&#x27;gaps&#x27;))}, the length.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;matches&quot;] + inp.get(&quot;mismatches&quot;) + inp.get(&quot;gaps&quot;) == res[&quot;length&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;matches {_fmt(res[&#x27;matches&#x27;])}&quot;,
+            f&quot;identity {_fmt(res[&#x27;identity&#x27;])}&quot;,
+            f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        length = rng.randrange(50, 250)
+        mm = rng.randrange(0, 20)
+        gaps = rng.randrange(0, 10)
+        if mm + gaps &gt; length:
+            continue
+        if (length - mm - gaps) / length &gt; 0.9:
+            over += 1
+    return f&quot;100 seeded alignments: {over} with an identity above nine tenths and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;length&#x27;: 10000, &#x27;mismatches&#x27;: 500, &#x27;gaps&#x27;: 200}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A length of 10000 with 500 mismatches and 200 gaps gives matches 9300, identity 0.93000, distance 0.07000.
+Equation: The matches are 10000 minus 500 minus 200, which is 9300.</pre></li><li><h2>A Small Genomic Distance Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small genomic distance calculator follows the same rules as a large one: only the size changes. A length of 2 with 1 mismatches and 0 gaps gives matches 1, identity 0.50000, distance 0.50000.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre># genomic-distance-calculator record 9: A Small Genomic Distance Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    length = inp.get(&quot;length&quot;)
+    mm = inp.get(&quot;mismatches&quot;)
+    gaps = inp.get(&quot;gaps&quot;)
+    if not _is_whole(length) or length &lt; 1 or length &gt; 100000:
+        return {&quot;error&quot;: &quot;The length must be a whole number from one to one hundred thousand.&quot;}
+    length = int(length)
+    for key, val in ((&quot;mismatches&quot;, mm), (&quot;gaps&quot;, gaps)):
+        if not _is_whole(val) or val &lt; 0 or val &gt; 100000:
+            return {&quot;error&quot;: &quot;Each difference count must be a whole number from zero to one hundred thousand.&quot;}
+    mm, gaps = int(mm), int(gaps)
+    if mm + gaps &gt; length:
+        return {&quot;error&quot;: &quot;The mismatches and gaps together must not exceed the length.&quot;}
+    matches = length - mm - gaps
+    return {&quot;length&quot;: length, &quot;mismatches&quot;: mm, &quot;gaps&quot;: gaps,
+            &quot;matches&quot;: matches,
+            &quot;identity&quot;: _r5(matches / length),
+            &quot;distance&quot;: _r5((mm + gaps) / length)}
+
+def _inputs_phrase(inp):
+    return (f&quot;A length of {_fmt(inp.get(&#x27;length&#x27;))} with {_fmt(inp.get(&#x27;mismatches&#x27;))} mismatches &quot;
+            f&quot;and {_fmt(inp.get(&#x27;gaps&#x27;))} gaps&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} &quot;
+            f&quot;minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;,
+            f&quot;The identity is {_fmt(res[&#x27;matches&#x27;])} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;identity&#x27;])}.&quot;,
+            f&quot;The distance is {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it the other way: the matches plus the mismatches plus the gaps are &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;])} plus {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;] + inp.get(&#x27;mismatches&#x27;) + inp.get(&#x27;gaps&#x27;))}, the length.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;matches&quot;] + inp.get(&quot;mismatches&quot;) + inp.get(&quot;gaps&quot;) == res[&quot;length&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;matches {_fmt(res[&#x27;matches&#x27;])}&quot;,
+            f&quot;identity {_fmt(res[&#x27;identity&#x27;])}&quot;,
+            f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        length = rng.randrange(50, 250)
+        mm = rng.randrange(0, 20)
+        gaps = rng.randrange(0, 10)
+        if mm + gaps &gt; length:
+            continue
+        if (length - mm - gaps) / length &gt; 0.9:
+            over += 1
+    return f&quot;100 seeded alignments: {over} with an identity above nine tenths and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;length&#x27;: 2, &#x27;mismatches&#x27;: 1, &#x27;gaps&#x27;: 0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A length of 2 with 1 mismatches and 0 gaps gives matches 1, identity 0.50000, distance 0.50000.
+Equation: The matches are 2 minus 1 minus 0, which is 1.</pre></li><li><h2>A Whole-Number Genomic Distance Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. A length of 99 with 9 mismatches and 0 gaps gives matches 90, identity 0.90909, distance 0.09091.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre># genomic-distance-calculator record 10: A Whole-Number Genomic Distance Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    length = inp.get(&quot;length&quot;)
+    mm = inp.get(&quot;mismatches&quot;)
+    gaps = inp.get(&quot;gaps&quot;)
+    if not _is_whole(length) or length &lt; 1 or length &gt; 100000:
+        return {&quot;error&quot;: &quot;The length must be a whole number from one to one hundred thousand.&quot;}
+    length = int(length)
+    for key, val in ((&quot;mismatches&quot;, mm), (&quot;gaps&quot;, gaps)):
+        if not _is_whole(val) or val &lt; 0 or val &gt; 100000:
+            return {&quot;error&quot;: &quot;Each difference count must be a whole number from zero to one hundred thousand.&quot;}
+    mm, gaps = int(mm), int(gaps)
+    if mm + gaps &gt; length:
+        return {&quot;error&quot;: &quot;The mismatches and gaps together must not exceed the length.&quot;}
+    matches = length - mm - gaps
+    return {&quot;length&quot;: length, &quot;mismatches&quot;: mm, &quot;gaps&quot;: gaps,
+            &quot;matches&quot;: matches,
+            &quot;identity&quot;: _r5(matches / length),
+            &quot;distance&quot;: _r5((mm + gaps) / length)}
+
+def _inputs_phrase(inp):
+    return (f&quot;A length of {_fmt(inp.get(&#x27;length&#x27;))} with {_fmt(inp.get(&#x27;mismatches&#x27;))} mismatches &quot;
+            f&quot;and {_fmt(inp.get(&#x27;gaps&#x27;))} gaps&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} &quot;
+            f&quot;minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;,
+            f&quot;The identity is {_fmt(res[&#x27;matches&#x27;])} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;identity&#x27;])}.&quot;,
+            f&quot;The distance is {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it the other way: the matches plus the mismatches plus the gaps are &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;])} plus {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;] + inp.get(&#x27;mismatches&#x27;) + inp.get(&#x27;gaps&#x27;))}, the length.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;matches&quot;] + inp.get(&quot;mismatches&quot;) + inp.get(&quot;gaps&quot;) == res[&quot;length&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;matches {_fmt(res[&#x27;matches&#x27;])}&quot;,
+            f&quot;identity {_fmt(res[&#x27;identity&#x27;])}&quot;,
+            f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        length = rng.randrange(50, 250)
+        mm = rng.randrange(0, 20)
+        gaps = rng.randrange(0, 10)
+        if mm + gaps &gt; length:
+            continue
+        if (length - mm - gaps) / length &gt; 0.9:
+            over += 1
+    return f&quot;100 seeded alignments: {over} with an identity above nine tenths and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;length&#x27;: 99, &#x27;mismatches&#x27;: 9, &#x27;gaps&#x27;: 0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A length of 99 with 9 mismatches and 0 gaps gives matches 90, identity 0.90909, distance 0.09091.
+Equation: The matches are 99 minus 9 minus 0, which is 90.</pre></li><li><h2>A Second Distance</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. A length of 100 with 5 mismatches and 2 gaps gives matches 93, identity 0.93000, distance 0.07000.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre># genomic-distance-calculator record 11: A Second Distance
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    length = inp.get(&quot;length&quot;)
+    mm = inp.get(&quot;mismatches&quot;)
+    gaps = inp.get(&quot;gaps&quot;)
+    if not _is_whole(length) or length &lt; 1 or length &gt; 100000:
+        return {&quot;error&quot;: &quot;The length must be a whole number from one to one hundred thousand.&quot;}
+    length = int(length)
+    for key, val in ((&quot;mismatches&quot;, mm), (&quot;gaps&quot;, gaps)):
+        if not _is_whole(val) or val &lt; 0 or val &gt; 100000:
+            return {&quot;error&quot;: &quot;Each difference count must be a whole number from zero to one hundred thousand.&quot;}
+    mm, gaps = int(mm), int(gaps)
+    if mm + gaps &gt; length:
+        return {&quot;error&quot;: &quot;The mismatches and gaps together must not exceed the length.&quot;}
+    matches = length - mm - gaps
+    return {&quot;length&quot;: length, &quot;mismatches&quot;: mm, &quot;gaps&quot;: gaps,
+            &quot;matches&quot;: matches,
+            &quot;identity&quot;: _r5(matches / length),
+            &quot;distance&quot;: _r5((mm + gaps) / length)}
+
+def _inputs_phrase(inp):
+    return (f&quot;A length of {_fmt(inp.get(&#x27;length&#x27;))} with {_fmt(inp.get(&#x27;mismatches&#x27;))} mismatches &quot;
+            f&quot;and {_fmt(inp.get(&#x27;gaps&#x27;))} gaps&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} &quot;
+            f&quot;minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;,
+            f&quot;The identity is {_fmt(res[&#x27;matches&#x27;])} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;identity&#x27;])}.&quot;,
+            f&quot;The distance is {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it the other way: the matches plus the mismatches plus the gaps are &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;])} plus {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;] + inp.get(&#x27;mismatches&#x27;) + inp.get(&#x27;gaps&#x27;))}, the length.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;matches&quot;] + inp.get(&quot;mismatches&quot;) + inp.get(&quot;gaps&quot;) == res[&quot;length&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;matches {_fmt(res[&#x27;matches&#x27;])}&quot;,
+            f&quot;identity {_fmt(res[&#x27;identity&#x27;])}&quot;,
+            f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        length = rng.randrange(50, 250)
+        mm = rng.randrange(0, 20)
+        gaps = rng.randrange(0, 10)
+        if mm + gaps &gt; length:
+            continue
+        if (length - mm - gaps) / length &gt; 0.9:
+            over += 1
+    return f&quot;100 seeded alignments: {over} with an identity above nine tenths and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;length&#x27;: 100, &#x27;mismatches&#x27;: 5, &#x27;gaps&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A length of 100 with 5 mismatches and 2 gaps gives matches 93, identity 0.93000, distance 0.07000.
+Equation: The matches are 100 minus 5 minus 2, which is 93.</pre></li><li><h2>The Length</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the length of a genomic distance calculator: the inputs below give the length step by step. A length of 60 with 3 mismatches and 1 gaps gives matches 56, identity 0.93333, distance 0.06667. The focus here is the length: 60.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre># genomic-distance-calculator record 12: The Length
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    length = inp.get(&quot;length&quot;)
+    mm = inp.get(&quot;mismatches&quot;)
+    gaps = inp.get(&quot;gaps&quot;)
+    if not _is_whole(length) or length &lt; 1 or length &gt; 100000:
+        return {&quot;error&quot;: &quot;The length must be a whole number from one to one hundred thousand.&quot;}
+    length = int(length)
+    for key, val in ((&quot;mismatches&quot;, mm), (&quot;gaps&quot;, gaps)):
+        if not _is_whole(val) or val &lt; 0 or val &gt; 100000:
+            return {&quot;error&quot;: &quot;Each difference count must be a whole number from zero to one hundred thousand.&quot;}
+    mm, gaps = int(mm), int(gaps)
+    if mm + gaps &gt; length:
+        return {&quot;error&quot;: &quot;The mismatches and gaps together must not exceed the length.&quot;}
+    matches = length - mm - gaps
+    return {&quot;length&quot;: length, &quot;mismatches&quot;: mm, &quot;gaps&quot;: gaps,
+            &quot;matches&quot;: matches,
+            &quot;identity&quot;: _r5(matches / length),
+            &quot;distance&quot;: _r5((mm + gaps) / length)}
+
+def _inputs_phrase(inp):
+    return (f&quot;A length of {_fmt(inp.get(&#x27;length&#x27;))} with {_fmt(inp.get(&#x27;mismatches&#x27;))} mismatches &quot;
+            f&quot;and {_fmt(inp.get(&#x27;gaps&#x27;))} gaps&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} &quot;
+            f&quot;minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;,
+            f&quot;The identity is {_fmt(res[&#x27;matches&#x27;])} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;identity&#x27;])}.&quot;,
+            f&quot;The distance is {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it the other way: the matches plus the mismatches plus the gaps are &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;])} plus {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;] + inp.get(&#x27;mismatches&#x27;) + inp.get(&#x27;gaps&#x27;))}, the length.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;matches&quot;] + inp.get(&quot;mismatches&quot;) + inp.get(&quot;gaps&quot;) == res[&quot;length&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;matches {_fmt(res[&#x27;matches&#x27;])}&quot;,
+            f&quot;identity {_fmt(res[&#x27;identity&#x27;])}&quot;,
+            f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        length = rng.randrange(50, 250)
+        mm = rng.randrange(0, 20)
+        gaps = rng.randrange(0, 10)
+        if mm + gaps &gt; length:
+            continue
+        if (length - mm - gaps) / length &gt; 0.9:
+            over += 1
+    return f&quot;100 seeded alignments: {over} with an identity above nine tenths and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;length&#x27;: 60, &#x27;mismatches&#x27;: 3, &#x27;gaps&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;length&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;length&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A length of 60 with 3 mismatches and 1 gaps gives matches 56, identity 0.93333, distance 0.06667.
+Equation: The matches are 60 minus 3 minus 1, which is 56.
+Focus: The focus here is the length: 60.</pre></li><li><h2>The Identity, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the identity, again of a genomic distance calculator: the inputs below give the identity, again step by step. A length of 40 with 2 mismatches and 2 gaps gives matches 36, identity 0.90000, distance 0.10000. The focus here is the identity, again: 0.90000.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre># genomic-distance-calculator record 13: The Identity, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    length = inp.get(&quot;length&quot;)
+    mm = inp.get(&quot;mismatches&quot;)
+    gaps = inp.get(&quot;gaps&quot;)
+    if not _is_whole(length) or length &lt; 1 or length &gt; 100000:
+        return {&quot;error&quot;: &quot;The length must be a whole number from one to one hundred thousand.&quot;}
+    length = int(length)
+    for key, val in ((&quot;mismatches&quot;, mm), (&quot;gaps&quot;, gaps)):
+        if not _is_whole(val) or val &lt; 0 or val &gt; 100000:
+            return {&quot;error&quot;: &quot;Each difference count must be a whole number from zero to one hundred thousand.&quot;}
+    mm, gaps = int(mm), int(gaps)
+    if mm + gaps &gt; length:
+        return {&quot;error&quot;: &quot;The mismatches and gaps together must not exceed the length.&quot;}
+    matches = length - mm - gaps
+    return {&quot;length&quot;: length, &quot;mismatches&quot;: mm, &quot;gaps&quot;: gaps,
+            &quot;matches&quot;: matches,
+            &quot;identity&quot;: _r5(matches / length),
+            &quot;distance&quot;: _r5((mm + gaps) / length)}
+
+def _inputs_phrase(inp):
+    return (f&quot;A length of {_fmt(inp.get(&#x27;length&#x27;))} with {_fmt(inp.get(&#x27;mismatches&#x27;))} mismatches &quot;
+            f&quot;and {_fmt(inp.get(&#x27;gaps&#x27;))} gaps&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} &quot;
+            f&quot;minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;,
+            f&quot;The identity is {_fmt(res[&#x27;matches&#x27;])} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;identity&#x27;])}.&quot;,
+            f&quot;The distance is {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it the other way: the matches plus the mismatches plus the gaps are &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;])} plus {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;] + inp.get(&#x27;mismatches&#x27;) + inp.get(&#x27;gaps&#x27;))}, the length.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;matches&quot;] + inp.get(&quot;mismatches&quot;) + inp.get(&quot;gaps&quot;) == res[&quot;length&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;matches {_fmt(res[&#x27;matches&#x27;])}&quot;,
+            f&quot;identity {_fmt(res[&#x27;identity&#x27;])}&quot;,
+            f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        length = rng.randrange(50, 250)
+        mm = rng.randrange(0, 20)
+        gaps = rng.randrange(0, 10)
+        if mm + gaps &gt; length:
+            continue
+        if (length - mm - gaps) / length &gt; 0.9:
+            over += 1
+    return f&quot;100 seeded alignments: {over} with an identity above nine tenths and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;length&#x27;: 40, &#x27;mismatches&#x27;: 2, &#x27;gaps&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;identity, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;identity&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A length of 40 with 2 mismatches and 2 gaps gives matches 36, identity 0.90000, distance 0.10000.
+Equation: The matches are 40 minus 2 minus 2, which is 36.
+Focus: The focus here is the identity, again: 0.90000.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. A length of 100 with 4 mismatches and 2 gaps gives matches 94, identity 0.94000, distance 0.06000.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre># genomic-distance-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    length = inp.get(&quot;length&quot;)
+    mm = inp.get(&quot;mismatches&quot;)
+    gaps = inp.get(&quot;gaps&quot;)
+    if not _is_whole(length) or length &lt; 1 or length &gt; 100000:
+        return {&quot;error&quot;: &quot;The length must be a whole number from one to one hundred thousand.&quot;}
+    length = int(length)
+    for key, val in ((&quot;mismatches&quot;, mm), (&quot;gaps&quot;, gaps)):
+        if not _is_whole(val) or val &lt; 0 or val &gt; 100000:
+            return {&quot;error&quot;: &quot;Each difference count must be a whole number from zero to one hundred thousand.&quot;}
+    mm, gaps = int(mm), int(gaps)
+    if mm + gaps &gt; length:
+        return {&quot;error&quot;: &quot;The mismatches and gaps together must not exceed the length.&quot;}
+    matches = length - mm - gaps
+    return {&quot;length&quot;: length, &quot;mismatches&quot;: mm, &quot;gaps&quot;: gaps,
+            &quot;matches&quot;: matches,
+            &quot;identity&quot;: _r5(matches / length),
+            &quot;distance&quot;: _r5((mm + gaps) / length)}
+
+def _inputs_phrase(inp):
+    return (f&quot;A length of {_fmt(inp.get(&#x27;length&#x27;))} with {_fmt(inp.get(&#x27;mismatches&#x27;))} mismatches &quot;
+            f&quot;and {_fmt(inp.get(&#x27;gaps&#x27;))} gaps&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} &quot;
+            f&quot;minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;,
+            f&quot;The identity is {_fmt(res[&#x27;matches&#x27;])} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;identity&#x27;])}.&quot;,
+            f&quot;The distance is {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it the other way: the matches plus the mismatches plus the gaps are &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;])} plus {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;] + inp.get(&#x27;mismatches&#x27;) + inp.get(&#x27;gaps&#x27;))}, the length.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;matches&quot;] + inp.get(&quot;mismatches&quot;) + inp.get(&quot;gaps&quot;) == res[&quot;length&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;matches {_fmt(res[&#x27;matches&#x27;])}&quot;,
+            f&quot;identity {_fmt(res[&#x27;identity&#x27;])}&quot;,
+            f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        length = rng.randrange(50, 250)
+        mm = rng.randrange(0, 20)
+        gaps = rng.randrange(0, 10)
+        if mm + gaps &gt; length:
+            continue
+        if (length - mm - gaps) / length &gt; 0.9:
+            over += 1
+    return f&quot;100 seeded alignments: {over} with an identity above nine tenths and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;length&#x27;: 100, &#x27;mismatches&#x27;: 4, &#x27;gaps&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: A length of 100 with 4 mismatches and 2 gaps gives matches 94, identity 0.94000, distance 0.06000.
+Equation: The matches are 100 minus 4 minus 2, which is 94.
+Step: The matches are 100 minus 4 minus 2, which is 94.
+Step: The identity is 94 over 100, which is 0.94000.
+Step: The distance is 4 plus 2 over 100, which is 0.06000.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. A length of 100 with 4 mismatches and 2 gaps gives matches 94, identity 0.94000, distance 0.06000.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre># genomic-distance-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    length = inp.get(&quot;length&quot;)
+    mm = inp.get(&quot;mismatches&quot;)
+    gaps = inp.get(&quot;gaps&quot;)
+    if not _is_whole(length) or length &lt; 1 or length &gt; 100000:
+        return {&quot;error&quot;: &quot;The length must be a whole number from one to one hundred thousand.&quot;}
+    length = int(length)
+    for key, val in ((&quot;mismatches&quot;, mm), (&quot;gaps&quot;, gaps)):
+        if not _is_whole(val) or val &lt; 0 or val &gt; 100000:
+            return {&quot;error&quot;: &quot;Each difference count must be a whole number from zero to one hundred thousand.&quot;}
+    mm, gaps = int(mm), int(gaps)
+    if mm + gaps &gt; length:
+        return {&quot;error&quot;: &quot;The mismatches and gaps together must not exceed the length.&quot;}
+    matches = length - mm - gaps
+    return {&quot;length&quot;: length, &quot;mismatches&quot;: mm, &quot;gaps&quot;: gaps,
+            &quot;matches&quot;: matches,
+            &quot;identity&quot;: _r5(matches / length),
+            &quot;distance&quot;: _r5((mm + gaps) / length)}
+
+def _inputs_phrase(inp):
+    return (f&quot;A length of {_fmt(inp.get(&#x27;length&#x27;))} with {_fmt(inp.get(&#x27;mismatches&#x27;))} mismatches &quot;
+            f&quot;and {_fmt(inp.get(&#x27;gaps&#x27;))} gaps&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} &quot;
+            f&quot;minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;,
+            f&quot;The identity is {_fmt(res[&#x27;matches&#x27;])} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;identity&#x27;])}.&quot;,
+            f&quot;The distance is {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it the other way: the matches plus the mismatches plus the gaps are &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;])} plus {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;] + inp.get(&#x27;mismatches&#x27;) + inp.get(&#x27;gaps&#x27;))}, the length.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;matches&quot;] + inp.get(&quot;mismatches&quot;) + inp.get(&quot;gaps&quot;) == res[&quot;length&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;matches {_fmt(res[&#x27;matches&#x27;])}&quot;,
+            f&quot;identity {_fmt(res[&#x27;identity&#x27;])}&quot;,
+            f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        length = rng.randrange(50, 250)
+        mm = rng.randrange(0, 20)
+        gaps = rng.randrange(0, 10)
+        if mm + gaps &gt; length:
+            continue
+        if (length - mm - gaps) / length &gt; 0.9:
+            over += 1
+    return f&quot;100 seeded alignments: {over} with an identity above nine tenths and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;length&#x27;: 100, &#x27;mismatches&#x27;: 4, &#x27;gaps&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: A length of 100 with 4 mismatches and 2 gaps gives matches 94, identity 0.94000, distance 0.06000.
+Equation: The matches are 100 minus 4 minus 2, which is 94.
+Second way: Work it the other way: the matches plus the mismatches plus the gaps are 94 plus 4 plus 2, which is 100, the length.
+The two ways agree: True.</pre></li><li><h2>A Genomic Distance Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A genomic distance calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. A length of 300 with 15 mismatches and 6 gaps gives matches 279, identity 0.93000, distance 0.07000.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre># genomic-distance-calculator record 16: A Genomic Distance Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    length = inp.get(&quot;length&quot;)
+    mm = inp.get(&quot;mismatches&quot;)
+    gaps = inp.get(&quot;gaps&quot;)
+    if not _is_whole(length) or length &lt; 1 or length &gt; 100000:
+        return {&quot;error&quot;: &quot;The length must be a whole number from one to one hundred thousand.&quot;}
+    length = int(length)
+    for key, val in ((&quot;mismatches&quot;, mm), (&quot;gaps&quot;, gaps)):
+        if not _is_whole(val) or val &lt; 0 or val &gt; 100000:
+            return {&quot;error&quot;: &quot;Each difference count must be a whole number from zero to one hundred thousand.&quot;}
+    mm, gaps = int(mm), int(gaps)
+    if mm + gaps &gt; length:
+        return {&quot;error&quot;: &quot;The mismatches and gaps together must not exceed the length.&quot;}
+    matches = length - mm - gaps
+    return {&quot;length&quot;: length, &quot;mismatches&quot;: mm, &quot;gaps&quot;: gaps,
+            &quot;matches&quot;: matches,
+            &quot;identity&quot;: _r5(matches / length),
+            &quot;distance&quot;: _r5((mm + gaps) / length)}
+
+def _inputs_phrase(inp):
+    return (f&quot;A length of {_fmt(inp.get(&#x27;length&#x27;))} with {_fmt(inp.get(&#x27;mismatches&#x27;))} mismatches &quot;
+            f&quot;and {_fmt(inp.get(&#x27;gaps&#x27;))} gaps&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} &quot;
+            f&quot;minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;,
+            f&quot;The identity is {_fmt(res[&#x27;matches&#x27;])} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;identity&#x27;])}.&quot;,
+            f&quot;The distance is {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it the other way: the matches plus the mismatches plus the gaps are &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;])} plus {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;] + inp.get(&#x27;mismatches&#x27;) + inp.get(&#x27;gaps&#x27;))}, the length.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;matches&quot;] + inp.get(&quot;mismatches&quot;) + inp.get(&quot;gaps&quot;) == res[&quot;length&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;matches {_fmt(res[&#x27;matches&#x27;])}&quot;,
+            f&quot;identity {_fmt(res[&#x27;identity&#x27;])}&quot;,
+            f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        length = rng.randrange(50, 250)
+        mm = rng.randrange(0, 20)
+        gaps = rng.randrange(0, 10)
+        if mm + gaps &gt; length:
+            continue
+        if (length - mm - gaps) / length &gt; 0.9:
+            over += 1
+    return f&quot;100 seeded alignments: {over} with an identity above nine tenths and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;length&#x27;: 300, &#x27;mismatches&#x27;: 15, &#x27;gaps&#x27;: 6}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A length of 300 with 15 mismatches and 6 gaps gives matches 279, identity 0.93000, distance 0.07000.
+Equation: The matches are 300 minus 15 minus 6, which is 279.</pre></li><li><h2>The Distance, Again</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the distance, again of a genomic distance calculator: the inputs below give the distance, again step by step. A length of 90 with 5 mismatches and 5 gaps gives matches 80, identity 0.88889, distance 0.11111. The focus here is the distance, again: 0.11111.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre># genomic-distance-calculator record 17: The Distance, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    length = inp.get(&quot;length&quot;)
+    mm = inp.get(&quot;mismatches&quot;)
+    gaps = inp.get(&quot;gaps&quot;)
+    if not _is_whole(length) or length &lt; 1 or length &gt; 100000:
+        return {&quot;error&quot;: &quot;The length must be a whole number from one to one hundred thousand.&quot;}
+    length = int(length)
+    for key, val in ((&quot;mismatches&quot;, mm), (&quot;gaps&quot;, gaps)):
+        if not _is_whole(val) or val &lt; 0 or val &gt; 100000:
+            return {&quot;error&quot;: &quot;Each difference count must be a whole number from zero to one hundred thousand.&quot;}
+    mm, gaps = int(mm), int(gaps)
+    if mm + gaps &gt; length:
+        return {&quot;error&quot;: &quot;The mismatches and gaps together must not exceed the length.&quot;}
+    matches = length - mm - gaps
+    return {&quot;length&quot;: length, &quot;mismatches&quot;: mm, &quot;gaps&quot;: gaps,
+            &quot;matches&quot;: matches,
+            &quot;identity&quot;: _r5(matches / length),
+            &quot;distance&quot;: _r5((mm + gaps) / length)}
+
+def _inputs_phrase(inp):
+    return (f&quot;A length of {_fmt(inp.get(&#x27;length&#x27;))} with {_fmt(inp.get(&#x27;mismatches&#x27;))} mismatches &quot;
+            f&quot;and {_fmt(inp.get(&#x27;gaps&#x27;))} gaps&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} &quot;
+            f&quot;minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;,
+            f&quot;The identity is {_fmt(res[&#x27;matches&#x27;])} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;identity&#x27;])}.&quot;,
+            f&quot;The distance is {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it the other way: the matches plus the mismatches plus the gaps are &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;])} plus {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;] + inp.get(&#x27;mismatches&#x27;) + inp.get(&#x27;gaps&#x27;))}, the length.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;matches&quot;] + inp.get(&quot;mismatches&quot;) + inp.get(&quot;gaps&quot;) == res[&quot;length&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;matches {_fmt(res[&#x27;matches&#x27;])}&quot;,
+            f&quot;identity {_fmt(res[&#x27;identity&#x27;])}&quot;,
+            f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        length = rng.randrange(50, 250)
+        mm = rng.randrange(0, 20)
+        gaps = rng.randrange(0, 10)
+        if mm + gaps &gt; length:
+            continue
+        if (length - mm - gaps) / length &gt; 0.9:
+            over += 1
+    return f&quot;100 seeded alignments: {over} with an identity above nine tenths and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;length&#x27;: 90, &#x27;mismatches&#x27;: 5, &#x27;gaps&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;distance, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;distance&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A length of 90 with 5 mismatches and 5 gaps gives matches 80, identity 0.88889, distance 0.11111.
+Equation: The matches are 90 minus 5 minus 5, which is 80.
+Focus: The focus here is the distance, again: 0.11111.</pre></li><li><h2>A Longer Distance</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. A length of 1000 with 100 mismatches and 50 gaps gives matches 850, identity 0.85000, distance 0.15000.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre># genomic-distance-calculator record 18: A Longer Distance
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    length = inp.get(&quot;length&quot;)
+    mm = inp.get(&quot;mismatches&quot;)
+    gaps = inp.get(&quot;gaps&quot;)
+    if not _is_whole(length) or length &lt; 1 or length &gt; 100000:
+        return {&quot;error&quot;: &quot;The length must be a whole number from one to one hundred thousand.&quot;}
+    length = int(length)
+    for key, val in ((&quot;mismatches&quot;, mm), (&quot;gaps&quot;, gaps)):
+        if not _is_whole(val) or val &lt; 0 or val &gt; 100000:
+            return {&quot;error&quot;: &quot;Each difference count must be a whole number from zero to one hundred thousand.&quot;}
+    mm, gaps = int(mm), int(gaps)
+    if mm + gaps &gt; length:
+        return {&quot;error&quot;: &quot;The mismatches and gaps together must not exceed the length.&quot;}
+    matches = length - mm - gaps
+    return {&quot;length&quot;: length, &quot;mismatches&quot;: mm, &quot;gaps&quot;: gaps,
+            &quot;matches&quot;: matches,
+            &quot;identity&quot;: _r5(matches / length),
+            &quot;distance&quot;: _r5((mm + gaps) / length)}
+
+def _inputs_phrase(inp):
+    return (f&quot;A length of {_fmt(inp.get(&#x27;length&#x27;))} with {_fmt(inp.get(&#x27;mismatches&#x27;))} mismatches &quot;
+            f&quot;and {_fmt(inp.get(&#x27;gaps&#x27;))} gaps&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} &quot;
+            f&quot;minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;,
+            f&quot;The identity is {_fmt(res[&#x27;matches&#x27;])} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;identity&#x27;])}.&quot;,
+            f&quot;The distance is {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it the other way: the matches plus the mismatches plus the gaps are &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;])} plus {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;] + inp.get(&#x27;mismatches&#x27;) + inp.get(&#x27;gaps&#x27;))}, the length.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;matches&quot;] + inp.get(&quot;mismatches&quot;) + inp.get(&quot;gaps&quot;) == res[&quot;length&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;matches {_fmt(res[&#x27;matches&#x27;])}&quot;,
+            f&quot;identity {_fmt(res[&#x27;identity&#x27;])}&quot;,
+            f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        length = rng.randrange(50, 250)
+        mm = rng.randrange(0, 20)
+        gaps = rng.randrange(0, 10)
+        if mm + gaps &gt; length:
+            continue
+        if (length - mm - gaps) / length &gt; 0.9:
+            over += 1
+    return f&quot;100 seeded alignments: {over} with an identity above nine tenths and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;length&#x27;: 1000, &#x27;mismatches&#x27;: 100, &#x27;gaps&#x27;: 50}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A length of 1000 with 100 mismatches and 50 gaps gives matches 850, identity 0.85000, distance 0.15000.
+Equation: The matches are 1000 minus 100 minus 50, which is 850.</pre></li><li><h2>The Distance Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. A length of 200 with 8 mismatches and 4 gaps gives matches 188, identity 0.94000, distance 0.06000. Each input is twice the textbook input.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre># genomic-distance-calculator record 19: The Distance Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    length = inp.get(&quot;length&quot;)
+    mm = inp.get(&quot;mismatches&quot;)
+    gaps = inp.get(&quot;gaps&quot;)
+    if not _is_whole(length) or length &lt; 1 or length &gt; 100000:
+        return {&quot;error&quot;: &quot;The length must be a whole number from one to one hundred thousand.&quot;}
+    length = int(length)
+    for key, val in ((&quot;mismatches&quot;, mm), (&quot;gaps&quot;, gaps)):
+        if not _is_whole(val) or val &lt; 0 or val &gt; 100000:
+            return {&quot;error&quot;: &quot;Each difference count must be a whole number from zero to one hundred thousand.&quot;}
+    mm, gaps = int(mm), int(gaps)
+    if mm + gaps &gt; length:
+        return {&quot;error&quot;: &quot;The mismatches and gaps together must not exceed the length.&quot;}
+    matches = length - mm - gaps
+    return {&quot;length&quot;: length, &quot;mismatches&quot;: mm, &quot;gaps&quot;: gaps,
+            &quot;matches&quot;: matches,
+            &quot;identity&quot;: _r5(matches / length),
+            &quot;distance&quot;: _r5((mm + gaps) / length)}
+
+def _inputs_phrase(inp):
+    return (f&quot;A length of {_fmt(inp.get(&#x27;length&#x27;))} with {_fmt(inp.get(&#x27;mismatches&#x27;))} mismatches &quot;
+            f&quot;and {_fmt(inp.get(&#x27;gaps&#x27;))} gaps&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} &quot;
+            f&quot;minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;,
+            f&quot;The identity is {_fmt(res[&#x27;matches&#x27;])} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;identity&#x27;])}.&quot;,
+            f&quot;The distance is {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it the other way: the matches plus the mismatches plus the gaps are &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;])} plus {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;] + inp.get(&#x27;mismatches&#x27;) + inp.get(&#x27;gaps&#x27;))}, the length.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;matches&quot;] + inp.get(&quot;mismatches&quot;) + inp.get(&quot;gaps&quot;) == res[&quot;length&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;matches {_fmt(res[&#x27;matches&#x27;])}&quot;,
+            f&quot;identity {_fmt(res[&#x27;identity&#x27;])}&quot;,
+            f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        length = rng.randrange(50, 250)
+        mm = rng.randrange(0, 20)
+        gaps = rng.randrange(0, 10)
+        if mm + gaps &gt; length:
+            continue
+        if (length - mm - gaps) / length &gt; 0.9:
+            over += 1
+    return f&quot;100 seeded alignments: {over} with an identity above nine tenths and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;length&#x27;: 200, &#x27;mismatches&#x27;: 8, &#x27;gaps&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: A length of 200 with 8 mismatches and 4 gaps gives matches 188, identity 0.94000, distance 0.06000.
+Equation: The matches are 200 minus 8 minus 4, which is 188.
+Each input is twice the textbook input.</pre></li><li><h2>The Distance Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. A length of 50 with 2 mismatches and 1 gaps gives matches 47, identity 0.94000, distance 0.06000. Each input is half the textbook input.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre># genomic-distance-calculator record 20: The Distance Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    length = inp.get(&quot;length&quot;)
+    mm = inp.get(&quot;mismatches&quot;)
+    gaps = inp.get(&quot;gaps&quot;)
+    if not _is_whole(length) or length &lt; 1 or length &gt; 100000:
+        return {&quot;error&quot;: &quot;The length must be a whole number from one to one hundred thousand.&quot;}
+    length = int(length)
+    for key, val in ((&quot;mismatches&quot;, mm), (&quot;gaps&quot;, gaps)):
+        if not _is_whole(val) or val &lt; 0 or val &gt; 100000:
+            return {&quot;error&quot;: &quot;Each difference count must be a whole number from zero to one hundred thousand.&quot;}
+    mm, gaps = int(mm), int(gaps)
+    if mm + gaps &gt; length:
+        return {&quot;error&quot;: &quot;The mismatches and gaps together must not exceed the length.&quot;}
+    matches = length - mm - gaps
+    return {&quot;length&quot;: length, &quot;mismatches&quot;: mm, &quot;gaps&quot;: gaps,
+            &quot;matches&quot;: matches,
+            &quot;identity&quot;: _r5(matches / length),
+            &quot;distance&quot;: _r5((mm + gaps) / length)}
+
+def _inputs_phrase(inp):
+    return (f&quot;A length of {_fmt(inp.get(&#x27;length&#x27;))} with {_fmt(inp.get(&#x27;mismatches&#x27;))} mismatches &quot;
+            f&quot;and {_fmt(inp.get(&#x27;gaps&#x27;))} gaps&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} &quot;
+            f&quot;minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;,
+            f&quot;The identity is {_fmt(res[&#x27;matches&#x27;])} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;identity&#x27;])}.&quot;,
+            f&quot;The distance is {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it the other way: the matches plus the mismatches plus the gaps are &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;])} plus {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;] + inp.get(&#x27;mismatches&#x27;) + inp.get(&#x27;gaps&#x27;))}, the length.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;matches&quot;] + inp.get(&quot;mismatches&quot;) + inp.get(&quot;gaps&quot;) == res[&quot;length&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;matches {_fmt(res[&#x27;matches&#x27;])}&quot;,
+            f&quot;identity {_fmt(res[&#x27;identity&#x27;])}&quot;,
+            f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        length = rng.randrange(50, 250)
+        mm = rng.randrange(0, 20)
+        gaps = rng.randrange(0, 10)
+        if mm + gaps &gt; length:
+            continue
+        if (length - mm - gaps) / length &gt; 0.9:
+            over += 1
+    return f&quot;100 seeded alignments: {over} with an identity above nine tenths and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;length&#x27;: 50, &#x27;mismatches&#x27;: 2, &#x27;gaps&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: A length of 50 with 2 mismatches and 1 gaps gives matches 47, identity 0.94000, distance 0.06000.
+Equation: The matches are 50 minus 2 minus 1, which is 47.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Genomic Distance Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded genomic distance calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded alignments: 57 with an identity above nine tenths and 43 at or under it.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre># genomic-distance-calculator record 21: A Hundred Genomic Distance Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    length = inp.get(&quot;length&quot;)
+    mm = inp.get(&quot;mismatches&quot;)
+    gaps = inp.get(&quot;gaps&quot;)
+    if not _is_whole(length) or length &lt; 1 or length &gt; 100000:
+        return {&quot;error&quot;: &quot;The length must be a whole number from one to one hundred thousand.&quot;}
+    length = int(length)
+    for key, val in ((&quot;mismatches&quot;, mm), (&quot;gaps&quot;, gaps)):
+        if not _is_whole(val) or val &lt; 0 or val &gt; 100000:
+            return {&quot;error&quot;: &quot;Each difference count must be a whole number from zero to one hundred thousand.&quot;}
+    mm, gaps = int(mm), int(gaps)
+    if mm + gaps &gt; length:
+        return {&quot;error&quot;: &quot;The mismatches and gaps together must not exceed the length.&quot;}
+    matches = length - mm - gaps
+    return {&quot;length&quot;: length, &quot;mismatches&quot;: mm, &quot;gaps&quot;: gaps,
+            &quot;matches&quot;: matches,
+            &quot;identity&quot;: _r5(matches / length),
+            &quot;distance&quot;: _r5((mm + gaps) / length)}
+
+def _inputs_phrase(inp):
+    return (f&quot;A length of {_fmt(inp.get(&#x27;length&#x27;))} with {_fmt(inp.get(&#x27;mismatches&#x27;))} mismatches &quot;
+            f&quot;and {_fmt(inp.get(&#x27;gaps&#x27;))} gaps&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} &quot;
+            f&quot;minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;,
+            f&quot;The identity is {_fmt(res[&#x27;matches&#x27;])} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;identity&#x27;])}.&quot;,
+            f&quot;The distance is {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it the other way: the matches plus the mismatches plus the gaps are &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;])} plus {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;] + inp.get(&#x27;mismatches&#x27;) + inp.get(&#x27;gaps&#x27;))}, the length.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;matches&quot;] + inp.get(&quot;mismatches&quot;) + inp.get(&quot;gaps&quot;) == res[&quot;length&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;matches {_fmt(res[&#x27;matches&#x27;])}&quot;,
+            f&quot;identity {_fmt(res[&#x27;identity&#x27;])}&quot;,
+            f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        length = rng.randrange(50, 250)
+        mm = rng.randrange(0, 20)
+        gaps = rng.randrange(0, 10)
+        if mm + gaps &gt; length:
+            continue
+        if (length - mm - gaps) / length &gt; 0.9:
+            over += 1
+    return f&quot;100 seeded alignments: {over} with an identity above nine tenths and {100 - over} at or under it.&quot;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded alignments: 57 with an identity above nine tenths and 43 at or under it.</pre></li><li><h2>A Final Genomic Distance Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final genomic distance calculator gathers every measure at once, so the whole calculator can be seen in one worked example. A length of 100 with 4 mismatches and 2 gaps gives matches 94, identity 0.94000, distance 0.06000. All measures above come from the same inputs.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre># genomic-distance-calculator record 22: A Final Genomic Distance Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    length = inp.get(&quot;length&quot;)
+    mm = inp.get(&quot;mismatches&quot;)
+    gaps = inp.get(&quot;gaps&quot;)
+    if not _is_whole(length) or length &lt; 1 or length &gt; 100000:
+        return {&quot;error&quot;: &quot;The length must be a whole number from one to one hundred thousand.&quot;}
+    length = int(length)
+    for key, val in ((&quot;mismatches&quot;, mm), (&quot;gaps&quot;, gaps)):
+        if not _is_whole(val) or val &lt; 0 or val &gt; 100000:
+            return {&quot;error&quot;: &quot;Each difference count must be a whole number from zero to one hundred thousand.&quot;}
+    mm, gaps = int(mm), int(gaps)
+    if mm + gaps &gt; length:
+        return {&quot;error&quot;: &quot;The mismatches and gaps together must not exceed the length.&quot;}
+    matches = length - mm - gaps
+    return {&quot;length&quot;: length, &quot;mismatches&quot;: mm, &quot;gaps&quot;: gaps,
+            &quot;matches&quot;: matches,
+            &quot;identity&quot;: _r5(matches / length),
+            &quot;distance&quot;: _r5((mm + gaps) / length)}
+
+def _inputs_phrase(inp):
+    return (f&quot;A length of {_fmt(inp.get(&#x27;length&#x27;))} with {_fmt(inp.get(&#x27;mismatches&#x27;))} mismatches &quot;
+            f&quot;and {_fmt(inp.get(&#x27;gaps&#x27;))} gaps&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} &quot;
+            f&quot;minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;,
+            f&quot;The identity is {_fmt(res[&#x27;matches&#x27;])} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;identity&#x27;])}.&quot;,
+            f&quot;The distance is {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it the other way: the matches plus the mismatches plus the gaps are &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;])} plus {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;] + inp.get(&#x27;mismatches&#x27;) + inp.get(&#x27;gaps&#x27;))}, the length.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;matches&quot;] + inp.get(&quot;mismatches&quot;) + inp.get(&quot;gaps&quot;) == res[&quot;length&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;matches {_fmt(res[&#x27;matches&#x27;])}&quot;,
+            f&quot;identity {_fmt(res[&#x27;identity&#x27;])}&quot;,
+            f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        length = rng.randrange(50, 250)
+        mm = rng.randrange(0, 20)
+        gaps = rng.randrange(0, 10)
+        if mm + gaps &gt; length:
+            continue
+        if (length - mm - gaps) / length &gt; 0.9:
+            over += 1
+    return f&quot;100 seeded alignments: {over} with an identity above nine tenths and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;length&#x27;: 100, &#x27;mismatches&#x27;: 4, &#x27;gaps&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: A length of 100 with 4 mismatches and 2 gaps gives matches 94, identity 0.94000, distance 0.06000.
+Equation: The matches are 100 minus 4 minus 2, which is 94.
+All measures above come from the same inputs.</pre></li><li><h2>The Genomic Distance Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. A length of 100 with 4 mismatches and 2 gaps gives matches 94, identity 0.94000, distance 0.06000. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre># genomic-distance-calculator record 23: The Genomic Distance Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    length = inp.get(&quot;length&quot;)
+    mm = inp.get(&quot;mismatches&quot;)
+    gaps = inp.get(&quot;gaps&quot;)
+    if not _is_whole(length) or length &lt; 1 or length &gt; 100000:
+        return {&quot;error&quot;: &quot;The length must be a whole number from one to one hundred thousand.&quot;}
+    length = int(length)
+    for key, val in ((&quot;mismatches&quot;, mm), (&quot;gaps&quot;, gaps)):
+        if not _is_whole(val) or val &lt; 0 or val &gt; 100000:
+            return {&quot;error&quot;: &quot;Each difference count must be a whole number from zero to one hundred thousand.&quot;}
+    mm, gaps = int(mm), int(gaps)
+    if mm + gaps &gt; length:
+        return {&quot;error&quot;: &quot;The mismatches and gaps together must not exceed the length.&quot;}
+    matches = length - mm - gaps
+    return {&quot;length&quot;: length, &quot;mismatches&quot;: mm, &quot;gaps&quot;: gaps,
+            &quot;matches&quot;: matches,
+            &quot;identity&quot;: _r5(matches / length),
+            &quot;distance&quot;: _r5((mm + gaps) / length)}
+
+def _inputs_phrase(inp):
+    return (f&quot;A length of {_fmt(inp.get(&#x27;length&#x27;))} with {_fmt(inp.get(&#x27;mismatches&#x27;))} mismatches &quot;
+            f&quot;and {_fmt(inp.get(&#x27;gaps&#x27;))} gaps&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} &quot;
+            f&quot;minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The matches are {_fmt(inp.get(&#x27;length&#x27;))} minus {_fmt(inp.get(&#x27;mismatches&#x27;))} minus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is {_fmt(res[&#x27;matches&#x27;])}.&quot;,
+            f&quot;The identity is {_fmt(res[&#x27;matches&#x27;])} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;identity&#x27;])}.&quot;,
+            f&quot;The distance is {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))} over {_fmt(inp.get(&#x27;length&#x27;))}, which is {_fmt(res[&#x27;distance&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it the other way: the matches plus the mismatches plus the gaps are &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;])} plus {_fmt(inp.get(&#x27;mismatches&#x27;))} plus {_fmt(inp.get(&#x27;gaps&#x27;))}, which is &quot;
+            f&quot;{_fmt(res[&#x27;matches&#x27;] + inp.get(&#x27;mismatches&#x27;) + inp.get(&#x27;gaps&#x27;))}, the length.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;matches&quot;] + inp.get(&quot;mismatches&quot;) + inp.get(&quot;gaps&quot;) == res[&quot;length&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;matches {_fmt(res[&#x27;matches&#x27;])}&quot;,
+            f&quot;identity {_fmt(res[&#x27;identity&#x27;])}&quot;,
+            f&quot;distance {_fmt(res[&#x27;distance&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        length = rng.randrange(50, 250)
+        mm = rng.randrange(0, 20)
+        gaps = rng.randrange(0, 10)
+        if mm + gaps &gt; length:
+            continue
+        if (length - mm - gaps) / length &gt; 0.9:
+            over += 1
+    return f&quot;100 seeded alignments: {over} with an identity above nine tenths and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;length&#x27;: 100, &#x27;mismatches&#x27;: 4, &#x27;gaps&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: A length of 100 with 4 mismatches and 2 gaps gives matches 94, identity 0.94000, distance 0.06000.
+Equation: The matches are 100 minus 4 minus 2, which is 94.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Genomic Distance Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole genomic distance calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A Genomic Distance Calculator Is; The Matches; The Identity; The Distance; A Sequence Of One Base; A Rejected Input; The Longest Sequence; A Large Genomic Distance Calculator; A Small Genomic Distance Calculator; A Whole-Number Genomic Distance Calculator; A Second Distance; The Length; The Identity, Again; Checking by Hand; Two Ways to the Same Answer; A Genomic Distance Calculator in the Workshop; The Distance, Again; A Longer Distance; The Distance Doubled; The Distance Halved; A Hundred Genomic Distance Calculators; A Final Genomic Distance Calculator; The Genomic Distance Calculator&#x27;s Limit.</p><p><b>Math proof:</b> Two aligned sequences agree at some positions and differ at others. The matches are the length minus the mismatches minus the gaps. The identity is the matches over the length, and the distance is the differences over the length. Adding the matches, the mismatches, and the gaps returns the length, which is how the answers are checked.</p><p><b>Science proof:</b> Genomic distance turns an alignment of two sequences into a single number for how far apart they are. Identity near one means close cousins; identity near zero means distant relatives. The measure underlies family trees of genes, of species, and of viruses. A calculator that works the identity from plain counts lets a student turn an alignment into the number the field reasons with.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A Genomic Distance Calculator Is; last: The Genomic Distance Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A Genomic Distance Calculator Is; last: The Genomic Distance Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

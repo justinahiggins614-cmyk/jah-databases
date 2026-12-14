@@ -1,0 +1,2796 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Instrument Calibration Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The Instrument Calibration Calculator Database (Public)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. An instrument calibration calculator takes the reference, the measured, the points, and the tolerance of a calibration, and returns the absolute error, the relative error, the correction, and the calibration factor. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/instrument-calibration-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What An Instrument Calibration Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One instrument calibration calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. a calibration of reference 100 against measured 102 over 10 points with tolerance 5 gives absolute error 2, relative error 2, correction -2, calibration factor 0.98039.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre># instrument-calibration-calculator record 1: What An Instrument Calibration Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ref = inp.get(&quot;reference&quot;)
+    meas = inp.get(&quot;measured&quot;)
+    points = inp.get(&quot;points&quot;)
+    tol = inp.get(&quot;tolerance&quot;)
+    if not _is_num(ref) or ref &lt; 0 or ref &gt; 1000000:
+        return {&quot;error&quot;: &quot;The reference must be a number from zero to one million.&quot;}
+    if not _is_num(meas) or meas &lt; 0 or meas &gt; 1000000:
+        return {&quot;error&quot;: &quot;The measured must be a number from zero to one million.&quot;}
+    if not _is_whole(points) or points &lt; 2 or points &gt; 1000:
+        return {&quot;error&quot;: &quot;The points must be a whole number from two to one thousand.&quot;}
+    if not _is_num(tol) or tol &lt; 0 or tol &gt; 100:
+        return {&quot;error&quot;: &quot;The tolerance must be a number from zero to one hundred.&quot;}
+    ae = _r5(meas - ref)
+    re_ = _r5(abs(ae) / ref * 100) if ref != 0 else 0.0
+    corr = _r5(ref - meas)
+    factor = _r5(ref / meas) if meas != 0 else 0.0
+    return {&quot;reference&quot;: ref, &quot;measured&quot;: meas,
+            &quot;points&quot;: int(points), &quot;tolerance&quot;: tol,
+            &quot;absolute_error&quot;: ae, &quot;relative_error_pct&quot;: re_,
+            &quot;correction&quot;: corr, &quot;calibration_factor&quot;: factor}
+def _inputs_phrase(inp):
+    return f&quot;a calibration of reference {_fmt(inp.get(&#x27;reference&#x27;))} against measured {_fmt(inp.get(&#x27;measured&#x27;))} over {_fmt(inp.get(&#x27;points&#x27;))} points with tolerance {_fmt(inp.get(&#x27;tolerance&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; , f&quot;The relative error is the absolute error over {_fmt(inp.get(&#x27;reference&#x27;))} times one hundred, which is {_fmt(res[&#x27;relative_error_pct&#x27;])}.&quot; , f&quot;The correction is {_fmt(inp.get(&#x27;reference&#x27;))} minus {_fmt(inp.get(&#x27;measured&#x27;))}, which is {_fmt(res[&#x27;correction&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the error the other way: the correction plus the measured is {_fmt(_r5(res[&#x27;correction&#x27;] + res[&#x27;measured&#x27;]))}, which is the reference.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;correction&quot;] + res[&quot;measured&quot;]) - res[&quot;reference&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;absolute error {_fmt(res[&#x27;absolute_error&#x27;])}&quot;, f&quot;relative error {_fmt(res[&#x27;relative_error_pct&#x27;])}&quot;, f&quot;correction {_fmt(res[&#x27;correction&#x27;])}&quot;, f&quot;calibration factor {_fmt(res[&#x27;calibration_factor&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        r = rng.randrange(0, 100000001) / 100
+        m = rng.randrange(0, 100000001) / 100
+        if abs(m - r) &gt; 100:
+            over += 1
+    return f&#x27;100 seeded calibrations: {over} with an absolute error over one hundred and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;reference&#x27;: 100, &#x27;measured&#x27;: 102, &#x27;points&#x27;: 10, &#x27;tolerance&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a calibration of reference 100 against measured 102 over 10 points with tolerance 5 gives absolute error 2, relative error 2, correction -2, calibration factor 0.98039.
+Equation: The absolute error is 102 minus 100, which is 2.</pre></li><li><h2>The Absolute Error</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the absolute error of an instrument calibration calculator: the inputs below give the absolute error step by step. a calibration of reference 200 against measured 204 over 20 points with tolerance 10 gives absolute error 4, relative error 2, correction -4, calibration factor 0.98039. The focus here is the absolute error: 4.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre># instrument-calibration-calculator record 2: The Absolute Error
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ref = inp.get(&quot;reference&quot;)
+    meas = inp.get(&quot;measured&quot;)
+    points = inp.get(&quot;points&quot;)
+    tol = inp.get(&quot;tolerance&quot;)
+    if not _is_num(ref) or ref &lt; 0 or ref &gt; 1000000:
+        return {&quot;error&quot;: &quot;The reference must be a number from zero to one million.&quot;}
+    if not _is_num(meas) or meas &lt; 0 or meas &gt; 1000000:
+        return {&quot;error&quot;: &quot;The measured must be a number from zero to one million.&quot;}
+    if not _is_whole(points) or points &lt; 2 or points &gt; 1000:
+        return {&quot;error&quot;: &quot;The points must be a whole number from two to one thousand.&quot;}
+    if not _is_num(tol) or tol &lt; 0 or tol &gt; 100:
+        return {&quot;error&quot;: &quot;The tolerance must be a number from zero to one hundred.&quot;}
+    ae = _r5(meas - ref)
+    re_ = _r5(abs(ae) / ref * 100) if ref != 0 else 0.0
+    corr = _r5(ref - meas)
+    factor = _r5(ref / meas) if meas != 0 else 0.0
+    return {&quot;reference&quot;: ref, &quot;measured&quot;: meas,
+            &quot;points&quot;: int(points), &quot;tolerance&quot;: tol,
+            &quot;absolute_error&quot;: ae, &quot;relative_error_pct&quot;: re_,
+            &quot;correction&quot;: corr, &quot;calibration_factor&quot;: factor}
+def _inputs_phrase(inp):
+    return f&quot;a calibration of reference {_fmt(inp.get(&#x27;reference&#x27;))} against measured {_fmt(inp.get(&#x27;measured&#x27;))} over {_fmt(inp.get(&#x27;points&#x27;))} points with tolerance {_fmt(inp.get(&#x27;tolerance&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; , f&quot;The relative error is the absolute error over {_fmt(inp.get(&#x27;reference&#x27;))} times one hundred, which is {_fmt(res[&#x27;relative_error_pct&#x27;])}.&quot; , f&quot;The correction is {_fmt(inp.get(&#x27;reference&#x27;))} minus {_fmt(inp.get(&#x27;measured&#x27;))}, which is {_fmt(res[&#x27;correction&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the error the other way: the correction plus the measured is {_fmt(_r5(res[&#x27;correction&#x27;] + res[&#x27;measured&#x27;]))}, which is the reference.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;correction&quot;] + res[&quot;measured&quot;]) - res[&quot;reference&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;absolute error {_fmt(res[&#x27;absolute_error&#x27;])}&quot;, f&quot;relative error {_fmt(res[&#x27;relative_error_pct&#x27;])}&quot;, f&quot;correction {_fmt(res[&#x27;correction&#x27;])}&quot;, f&quot;calibration factor {_fmt(res[&#x27;calibration_factor&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        r = rng.randrange(0, 100000001) / 100
+        m = rng.randrange(0, 100000001) / 100
+        if abs(m - r) &gt; 100:
+            over += 1
+    return f&#x27;100 seeded calibrations: {over} with an absolute error over one hundred and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;reference&#x27;: 200, &#x27;measured&#x27;: 204, &#x27;points&#x27;: 20, &#x27;tolerance&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;absolute error&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;absolute_error&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a calibration of reference 200 against measured 204 over 20 points with tolerance 10 gives absolute error 4, relative error 2, correction -4, calibration factor 0.98039.
+Equation: The absolute error is 204 minus 200, which is 4.
+Focus: The focus here is the absolute error: 4.</pre></li><li><h2>The Relative Error</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the relative error of an instrument calibration calculator: the inputs below give the relative error step by step. a calibration of reference 50 against measured 51 over 5 points with tolerance 2.50000 gives absolute error 1, relative error 2, correction -1, calibration factor 0.98039. The focus here is the relative error: 2.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre># instrument-calibration-calculator record 3: The Relative Error
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ref = inp.get(&quot;reference&quot;)
+    meas = inp.get(&quot;measured&quot;)
+    points = inp.get(&quot;points&quot;)
+    tol = inp.get(&quot;tolerance&quot;)
+    if not _is_num(ref) or ref &lt; 0 or ref &gt; 1000000:
+        return {&quot;error&quot;: &quot;The reference must be a number from zero to one million.&quot;}
+    if not _is_num(meas) or meas &lt; 0 or meas &gt; 1000000:
+        return {&quot;error&quot;: &quot;The measured must be a number from zero to one million.&quot;}
+    if not _is_whole(points) or points &lt; 2 or points &gt; 1000:
+        return {&quot;error&quot;: &quot;The points must be a whole number from two to one thousand.&quot;}
+    if not _is_num(tol) or tol &lt; 0 or tol &gt; 100:
+        return {&quot;error&quot;: &quot;The tolerance must be a number from zero to one hundred.&quot;}
+    ae = _r5(meas - ref)
+    re_ = _r5(abs(ae) / ref * 100) if ref != 0 else 0.0
+    corr = _r5(ref - meas)
+    factor = _r5(ref / meas) if meas != 0 else 0.0
+    return {&quot;reference&quot;: ref, &quot;measured&quot;: meas,
+            &quot;points&quot;: int(points), &quot;tolerance&quot;: tol,
+            &quot;absolute_error&quot;: ae, &quot;relative_error_pct&quot;: re_,
+            &quot;correction&quot;: corr, &quot;calibration_factor&quot;: factor}
+def _inputs_phrase(inp):
+    return f&quot;a calibration of reference {_fmt(inp.get(&#x27;reference&#x27;))} against measured {_fmt(inp.get(&#x27;measured&#x27;))} over {_fmt(inp.get(&#x27;points&#x27;))} points with tolerance {_fmt(inp.get(&#x27;tolerance&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; , f&quot;The relative error is the absolute error over {_fmt(inp.get(&#x27;reference&#x27;))} times one hundred, which is {_fmt(res[&#x27;relative_error_pct&#x27;])}.&quot; , f&quot;The correction is {_fmt(inp.get(&#x27;reference&#x27;))} minus {_fmt(inp.get(&#x27;measured&#x27;))}, which is {_fmt(res[&#x27;correction&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the error the other way: the correction plus the measured is {_fmt(_r5(res[&#x27;correction&#x27;] + res[&#x27;measured&#x27;]))}, which is the reference.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;correction&quot;] + res[&quot;measured&quot;]) - res[&quot;reference&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;absolute error {_fmt(res[&#x27;absolute_error&#x27;])}&quot;, f&quot;relative error {_fmt(res[&#x27;relative_error_pct&#x27;])}&quot;, f&quot;correction {_fmt(res[&#x27;correction&#x27;])}&quot;, f&quot;calibration factor {_fmt(res[&#x27;calibration_factor&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        r = rng.randrange(0, 100000001) / 100
+        m = rng.randrange(0, 100000001) / 100
+        if abs(m - r) &gt; 100:
+            over += 1
+    return f&#x27;100 seeded calibrations: {over} with an absolute error over one hundred and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;reference&#x27;: 50, &#x27;measured&#x27;: 51, &#x27;points&#x27;: 5, &#x27;tolerance&#x27;: 2.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;relative error&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;relative_error_pct&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a calibration of reference 50 against measured 51 over 5 points with tolerance 2.50000 gives absolute error 1, relative error 2, correction -1, calibration factor 0.98039.
+Equation: The absolute error is 51 minus 50, which is 1.
+Focus: The focus here is the relative error: 2.</pre></li><li><h2>The Correction</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the correction of an instrument calibration calculator: the inputs below give the correction step by step. a calibration of reference 400 against measured 408 over 40 points with tolerance 20 gives absolute error 8, relative error 2, correction -8, calibration factor 0.98039. The focus here is the correction: -8.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre># instrument-calibration-calculator record 4: The Correction
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ref = inp.get(&quot;reference&quot;)
+    meas = inp.get(&quot;measured&quot;)
+    points = inp.get(&quot;points&quot;)
+    tol = inp.get(&quot;tolerance&quot;)
+    if not _is_num(ref) or ref &lt; 0 or ref &gt; 1000000:
+        return {&quot;error&quot;: &quot;The reference must be a number from zero to one million.&quot;}
+    if not _is_num(meas) or meas &lt; 0 or meas &gt; 1000000:
+        return {&quot;error&quot;: &quot;The measured must be a number from zero to one million.&quot;}
+    if not _is_whole(points) or points &lt; 2 or points &gt; 1000:
+        return {&quot;error&quot;: &quot;The points must be a whole number from two to one thousand.&quot;}
+    if not _is_num(tol) or tol &lt; 0 or tol &gt; 100:
+        return {&quot;error&quot;: &quot;The tolerance must be a number from zero to one hundred.&quot;}
+    ae = _r5(meas - ref)
+    re_ = _r5(abs(ae) / ref * 100) if ref != 0 else 0.0
+    corr = _r5(ref - meas)
+    factor = _r5(ref / meas) if meas != 0 else 0.0
+    return {&quot;reference&quot;: ref, &quot;measured&quot;: meas,
+            &quot;points&quot;: int(points), &quot;tolerance&quot;: tol,
+            &quot;absolute_error&quot;: ae, &quot;relative_error_pct&quot;: re_,
+            &quot;correction&quot;: corr, &quot;calibration_factor&quot;: factor}
+def _inputs_phrase(inp):
+    return f&quot;a calibration of reference {_fmt(inp.get(&#x27;reference&#x27;))} against measured {_fmt(inp.get(&#x27;measured&#x27;))} over {_fmt(inp.get(&#x27;points&#x27;))} points with tolerance {_fmt(inp.get(&#x27;tolerance&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; , f&quot;The relative error is the absolute error over {_fmt(inp.get(&#x27;reference&#x27;))} times one hundred, which is {_fmt(res[&#x27;relative_error_pct&#x27;])}.&quot; , f&quot;The correction is {_fmt(inp.get(&#x27;reference&#x27;))} minus {_fmt(inp.get(&#x27;measured&#x27;))}, which is {_fmt(res[&#x27;correction&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the error the other way: the correction plus the measured is {_fmt(_r5(res[&#x27;correction&#x27;] + res[&#x27;measured&#x27;]))}, which is the reference.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;correction&quot;] + res[&quot;measured&quot;]) - res[&quot;reference&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;absolute error {_fmt(res[&#x27;absolute_error&#x27;])}&quot;, f&quot;relative error {_fmt(res[&#x27;relative_error_pct&#x27;])}&quot;, f&quot;correction {_fmt(res[&#x27;correction&#x27;])}&quot;, f&quot;calibration factor {_fmt(res[&#x27;calibration_factor&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        r = rng.randrange(0, 100000001) / 100
+        m = rng.randrange(0, 100000001) / 100
+        if abs(m - r) &gt; 100:
+            over += 1
+    return f&#x27;100 seeded calibrations: {over} with an absolute error over one hundred and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;reference&#x27;: 400, &#x27;measured&#x27;: 408, &#x27;points&#x27;: 40, &#x27;tolerance&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;correction&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;correction&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a calibration of reference 400 against measured 408 over 40 points with tolerance 20 gives absolute error 8, relative error 2, correction -8, calibration factor 0.98039.
+Equation: The absolute error is 408 minus 400, which is 8.
+Focus: The focus here is the correction: -8.</pre></li><li><h2>A Perfect Match</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. a calibration of reference 0.10000 against measured 0.10000 over 2 points with tolerance 0 gives absolute error 0, relative error 0, correction 0, calibration factor 1.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre># instrument-calibration-calculator record 5: A Perfect Match
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ref = inp.get(&quot;reference&quot;)
+    meas = inp.get(&quot;measured&quot;)
+    points = inp.get(&quot;points&quot;)
+    tol = inp.get(&quot;tolerance&quot;)
+    if not _is_num(ref) or ref &lt; 0 or ref &gt; 1000000:
+        return {&quot;error&quot;: &quot;The reference must be a number from zero to one million.&quot;}
+    if not _is_num(meas) or meas &lt; 0 or meas &gt; 1000000:
+        return {&quot;error&quot;: &quot;The measured must be a number from zero to one million.&quot;}
+    if not _is_whole(points) or points &lt; 2 or points &gt; 1000:
+        return {&quot;error&quot;: &quot;The points must be a whole number from two to one thousand.&quot;}
+    if not _is_num(tol) or tol &lt; 0 or tol &gt; 100:
+        return {&quot;error&quot;: &quot;The tolerance must be a number from zero to one hundred.&quot;}
+    ae = _r5(meas - ref)
+    re_ = _r5(abs(ae) / ref * 100) if ref != 0 else 0.0
+    corr = _r5(ref - meas)
+    factor = _r5(ref / meas) if meas != 0 else 0.0
+    return {&quot;reference&quot;: ref, &quot;measured&quot;: meas,
+            &quot;points&quot;: int(points), &quot;tolerance&quot;: tol,
+            &quot;absolute_error&quot;: ae, &quot;relative_error_pct&quot;: re_,
+            &quot;correction&quot;: corr, &quot;calibration_factor&quot;: factor}
+def _inputs_phrase(inp):
+    return f&quot;a calibration of reference {_fmt(inp.get(&#x27;reference&#x27;))} against measured {_fmt(inp.get(&#x27;measured&#x27;))} over {_fmt(inp.get(&#x27;points&#x27;))} points with tolerance {_fmt(inp.get(&#x27;tolerance&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; , f&quot;The relative error is the absolute error over {_fmt(inp.get(&#x27;reference&#x27;))} times one hundred, which is {_fmt(res[&#x27;relative_error_pct&#x27;])}.&quot; , f&quot;The correction is {_fmt(inp.get(&#x27;reference&#x27;))} minus {_fmt(inp.get(&#x27;measured&#x27;))}, which is {_fmt(res[&#x27;correction&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the error the other way: the correction plus the measured is {_fmt(_r5(res[&#x27;correction&#x27;] + res[&#x27;measured&#x27;]))}, which is the reference.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;correction&quot;] + res[&quot;measured&quot;]) - res[&quot;reference&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;absolute error {_fmt(res[&#x27;absolute_error&#x27;])}&quot;, f&quot;relative error {_fmt(res[&#x27;relative_error_pct&#x27;])}&quot;, f&quot;correction {_fmt(res[&#x27;correction&#x27;])}&quot;, f&quot;calibration factor {_fmt(res[&#x27;calibration_factor&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        r = rng.randrange(0, 100000001) / 100
+        m = rng.randrange(0, 100000001) / 100
+        if abs(m - r) &gt; 100:
+            over += 1
+    return f&#x27;100 seeded calibrations: {over} with an absolute error over one hundred and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;reference&#x27;: 0.1, &#x27;measured&#x27;: 0.1, &#x27;points&#x27;: 2, &#x27;tolerance&#x27;: 0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a calibration of reference 0.10000 against measured 0.10000 over 2 points with tolerance 0 gives absolute error 0, relative error 0, correction 0, calibration factor 1.
+Equation: The absolute error is 0.10000 minus 0.10000, which is 0.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. a calibration of reference -1 against measured 102 over 10 points with tolerance 5 is rejected: The reference must be a number from zero to one million.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre># instrument-calibration-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ref = inp.get(&quot;reference&quot;)
+    meas = inp.get(&quot;measured&quot;)
+    points = inp.get(&quot;points&quot;)
+    tol = inp.get(&quot;tolerance&quot;)
+    if not _is_num(ref) or ref &lt; 0 or ref &gt; 1000000:
+        return {&quot;error&quot;: &quot;The reference must be a number from zero to one million.&quot;}
+    if not _is_num(meas) or meas &lt; 0 or meas &gt; 1000000:
+        return {&quot;error&quot;: &quot;The measured must be a number from zero to one million.&quot;}
+    if not _is_whole(points) or points &lt; 2 or points &gt; 1000:
+        return {&quot;error&quot;: &quot;The points must be a whole number from two to one thousand.&quot;}
+    if not _is_num(tol) or tol &lt; 0 or tol &gt; 100:
+        return {&quot;error&quot;: &quot;The tolerance must be a number from zero to one hundred.&quot;}
+    ae = _r5(meas - ref)
+    re_ = _r5(abs(ae) / ref * 100) if ref != 0 else 0.0
+    corr = _r5(ref - meas)
+    factor = _r5(ref / meas) if meas != 0 else 0.0
+    return {&quot;reference&quot;: ref, &quot;measured&quot;: meas,
+            &quot;points&quot;: int(points), &quot;tolerance&quot;: tol,
+            &quot;absolute_error&quot;: ae, &quot;relative_error_pct&quot;: re_,
+            &quot;correction&quot;: corr, &quot;calibration_factor&quot;: factor}
+def _inputs_phrase(inp):
+    return f&quot;a calibration of reference {_fmt(inp.get(&#x27;reference&#x27;))} against measured {_fmt(inp.get(&#x27;measured&#x27;))} over {_fmt(inp.get(&#x27;points&#x27;))} points with tolerance {_fmt(inp.get(&#x27;tolerance&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; , f&quot;The relative error is the absolute error over {_fmt(inp.get(&#x27;reference&#x27;))} times one hundred, which is {_fmt(res[&#x27;relative_error_pct&#x27;])}.&quot; , f&quot;The correction is {_fmt(inp.get(&#x27;reference&#x27;))} minus {_fmt(inp.get(&#x27;measured&#x27;))}, which is {_fmt(res[&#x27;correction&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the error the other way: the correction plus the measured is {_fmt(_r5(res[&#x27;correction&#x27;] + res[&#x27;measured&#x27;]))}, which is the reference.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;correction&quot;] + res[&quot;measured&quot;]) - res[&quot;reference&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;absolute error {_fmt(res[&#x27;absolute_error&#x27;])}&quot;, f&quot;relative error {_fmt(res[&#x27;relative_error_pct&#x27;])}&quot;, f&quot;correction {_fmt(res[&#x27;correction&#x27;])}&quot;, f&quot;calibration factor {_fmt(res[&#x27;calibration_factor&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        r = rng.randrange(0, 100000001) / 100
+        m = rng.randrange(0, 100000001) / 100
+        if abs(m - r) &gt; 100:
+            over += 1
+    return f&#x27;100 seeded calibrations: {over} with an absolute error over one hundred and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;reference&#x27;: -1, &#x27;measured&#x27;: 102, &#x27;points&#x27;: 10, &#x27;tolerance&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a calibration of reference -1 against measured 102 over 10 points with tolerance 5 is rejected: The reference must be a number from zero to one million.</pre></li><li><h2>The Largest Calibration</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. a calibration of reference 1000000 against measured 1000000 over 1000 points with tolerance 100 gives absolute error 0, relative error 0, correction 0, calibration factor 1.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre># instrument-calibration-calculator record 7: The Largest Calibration
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ref = inp.get(&quot;reference&quot;)
+    meas = inp.get(&quot;measured&quot;)
+    points = inp.get(&quot;points&quot;)
+    tol = inp.get(&quot;tolerance&quot;)
+    if not _is_num(ref) or ref &lt; 0 or ref &gt; 1000000:
+        return {&quot;error&quot;: &quot;The reference must be a number from zero to one million.&quot;}
+    if not _is_num(meas) or meas &lt; 0 or meas &gt; 1000000:
+        return {&quot;error&quot;: &quot;The measured must be a number from zero to one million.&quot;}
+    if not _is_whole(points) or points &lt; 2 or points &gt; 1000:
+        return {&quot;error&quot;: &quot;The points must be a whole number from two to one thousand.&quot;}
+    if not _is_num(tol) or tol &lt; 0 or tol &gt; 100:
+        return {&quot;error&quot;: &quot;The tolerance must be a number from zero to one hundred.&quot;}
+    ae = _r5(meas - ref)
+    re_ = _r5(abs(ae) / ref * 100) if ref != 0 else 0.0
+    corr = _r5(ref - meas)
+    factor = _r5(ref / meas) if meas != 0 else 0.0
+    return {&quot;reference&quot;: ref, &quot;measured&quot;: meas,
+            &quot;points&quot;: int(points), &quot;tolerance&quot;: tol,
+            &quot;absolute_error&quot;: ae, &quot;relative_error_pct&quot;: re_,
+            &quot;correction&quot;: corr, &quot;calibration_factor&quot;: factor}
+def _inputs_phrase(inp):
+    return f&quot;a calibration of reference {_fmt(inp.get(&#x27;reference&#x27;))} against measured {_fmt(inp.get(&#x27;measured&#x27;))} over {_fmt(inp.get(&#x27;points&#x27;))} points with tolerance {_fmt(inp.get(&#x27;tolerance&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; , f&quot;The relative error is the absolute error over {_fmt(inp.get(&#x27;reference&#x27;))} times one hundred, which is {_fmt(res[&#x27;relative_error_pct&#x27;])}.&quot; , f&quot;The correction is {_fmt(inp.get(&#x27;reference&#x27;))} minus {_fmt(inp.get(&#x27;measured&#x27;))}, which is {_fmt(res[&#x27;correction&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the error the other way: the correction plus the measured is {_fmt(_r5(res[&#x27;correction&#x27;] + res[&#x27;measured&#x27;]))}, which is the reference.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;correction&quot;] + res[&quot;measured&quot;]) - res[&quot;reference&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;absolute error {_fmt(res[&#x27;absolute_error&#x27;])}&quot;, f&quot;relative error {_fmt(res[&#x27;relative_error_pct&#x27;])}&quot;, f&quot;correction {_fmt(res[&#x27;correction&#x27;])}&quot;, f&quot;calibration factor {_fmt(res[&#x27;calibration_factor&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        r = rng.randrange(0, 100000001) / 100
+        m = rng.randrange(0, 100000001) / 100
+        if abs(m - r) &gt; 100:
+            over += 1
+    return f&#x27;100 seeded calibrations: {over} with an absolute error over one hundred and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;reference&#x27;: 1000000, &#x27;measured&#x27;: 1000000, &#x27;points&#x27;: 1000, &#x27;tolerance&#x27;: 100}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a calibration of reference 1000000 against measured 1000000 over 1000 points with tolerance 100 gives absolute error 0, relative error 0, correction 0, calibration factor 1.
+Equation: The absolute error is 1000000 minus 1000000, which is 0.</pre></li><li><h2>A Large Instrument Calibration Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large instrument calibration calculator follows the same rules as a small one: only the size changes. a calibration of reference 500000 against measured 500100 over 500 points with tolerance 50 gives absolute error 100, relative error 0.02000, correction -100, calibration factor 0.99980.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre># instrument-calibration-calculator record 8: A Large Instrument Calibration Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ref = inp.get(&quot;reference&quot;)
+    meas = inp.get(&quot;measured&quot;)
+    points = inp.get(&quot;points&quot;)
+    tol = inp.get(&quot;tolerance&quot;)
+    if not _is_num(ref) or ref &lt; 0 or ref &gt; 1000000:
+        return {&quot;error&quot;: &quot;The reference must be a number from zero to one million.&quot;}
+    if not _is_num(meas) or meas &lt; 0 or meas &gt; 1000000:
+        return {&quot;error&quot;: &quot;The measured must be a number from zero to one million.&quot;}
+    if not _is_whole(points) or points &lt; 2 or points &gt; 1000:
+        return {&quot;error&quot;: &quot;The points must be a whole number from two to one thousand.&quot;}
+    if not _is_num(tol) or tol &lt; 0 or tol &gt; 100:
+        return {&quot;error&quot;: &quot;The tolerance must be a number from zero to one hundred.&quot;}
+    ae = _r5(meas - ref)
+    re_ = _r5(abs(ae) / ref * 100) if ref != 0 else 0.0
+    corr = _r5(ref - meas)
+    factor = _r5(ref / meas) if meas != 0 else 0.0
+    return {&quot;reference&quot;: ref, &quot;measured&quot;: meas,
+            &quot;points&quot;: int(points), &quot;tolerance&quot;: tol,
+            &quot;absolute_error&quot;: ae, &quot;relative_error_pct&quot;: re_,
+            &quot;correction&quot;: corr, &quot;calibration_factor&quot;: factor}
+def _inputs_phrase(inp):
+    return f&quot;a calibration of reference {_fmt(inp.get(&#x27;reference&#x27;))} against measured {_fmt(inp.get(&#x27;measured&#x27;))} over {_fmt(inp.get(&#x27;points&#x27;))} points with tolerance {_fmt(inp.get(&#x27;tolerance&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; , f&quot;The relative error is the absolute error over {_fmt(inp.get(&#x27;reference&#x27;))} times one hundred, which is {_fmt(res[&#x27;relative_error_pct&#x27;])}.&quot; , f&quot;The correction is {_fmt(inp.get(&#x27;reference&#x27;))} minus {_fmt(inp.get(&#x27;measured&#x27;))}, which is {_fmt(res[&#x27;correction&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the error the other way: the correction plus the measured is {_fmt(_r5(res[&#x27;correction&#x27;] + res[&#x27;measured&#x27;]))}, which is the reference.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;correction&quot;] + res[&quot;measured&quot;]) - res[&quot;reference&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;absolute error {_fmt(res[&#x27;absolute_error&#x27;])}&quot;, f&quot;relative error {_fmt(res[&#x27;relative_error_pct&#x27;])}&quot;, f&quot;correction {_fmt(res[&#x27;correction&#x27;])}&quot;, f&quot;calibration factor {_fmt(res[&#x27;calibration_factor&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        r = rng.randrange(0, 100000001) / 100
+        m = rng.randrange(0, 100000001) / 100
+        if abs(m - r) &gt; 100:
+            over += 1
+    return f&#x27;100 seeded calibrations: {over} with an absolute error over one hundred and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;reference&#x27;: 500000, &#x27;measured&#x27;: 500100, &#x27;points&#x27;: 500, &#x27;tolerance&#x27;: 50}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a calibration of reference 500000 against measured 500100 over 500 points with tolerance 50 gives absolute error 100, relative error 0.02000, correction -100, calibration factor 0.99980.
+Equation: The absolute error is 500100 minus 500000, which is 100.</pre></li><li><h2>A Small Instrument Calibration Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small instrument calibration calculator follows the same rules as a large one: only the size changes. a calibration of reference 10 against measured 11 over 5 points with tolerance 1 gives absolute error 1, relative error 10, correction -1, calibration factor 0.90909.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre># instrument-calibration-calculator record 9: A Small Instrument Calibration Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ref = inp.get(&quot;reference&quot;)
+    meas = inp.get(&quot;measured&quot;)
+    points = inp.get(&quot;points&quot;)
+    tol = inp.get(&quot;tolerance&quot;)
+    if not _is_num(ref) or ref &lt; 0 or ref &gt; 1000000:
+        return {&quot;error&quot;: &quot;The reference must be a number from zero to one million.&quot;}
+    if not _is_num(meas) or meas &lt; 0 or meas &gt; 1000000:
+        return {&quot;error&quot;: &quot;The measured must be a number from zero to one million.&quot;}
+    if not _is_whole(points) or points &lt; 2 or points &gt; 1000:
+        return {&quot;error&quot;: &quot;The points must be a whole number from two to one thousand.&quot;}
+    if not _is_num(tol) or tol &lt; 0 or tol &gt; 100:
+        return {&quot;error&quot;: &quot;The tolerance must be a number from zero to one hundred.&quot;}
+    ae = _r5(meas - ref)
+    re_ = _r5(abs(ae) / ref * 100) if ref != 0 else 0.0
+    corr = _r5(ref - meas)
+    factor = _r5(ref / meas) if meas != 0 else 0.0
+    return {&quot;reference&quot;: ref, &quot;measured&quot;: meas,
+            &quot;points&quot;: int(points), &quot;tolerance&quot;: tol,
+            &quot;absolute_error&quot;: ae, &quot;relative_error_pct&quot;: re_,
+            &quot;correction&quot;: corr, &quot;calibration_factor&quot;: factor}
+def _inputs_phrase(inp):
+    return f&quot;a calibration of reference {_fmt(inp.get(&#x27;reference&#x27;))} against measured {_fmt(inp.get(&#x27;measured&#x27;))} over {_fmt(inp.get(&#x27;points&#x27;))} points with tolerance {_fmt(inp.get(&#x27;tolerance&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; , f&quot;The relative error is the absolute error over {_fmt(inp.get(&#x27;reference&#x27;))} times one hundred, which is {_fmt(res[&#x27;relative_error_pct&#x27;])}.&quot; , f&quot;The correction is {_fmt(inp.get(&#x27;reference&#x27;))} minus {_fmt(inp.get(&#x27;measured&#x27;))}, which is {_fmt(res[&#x27;correction&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the error the other way: the correction plus the measured is {_fmt(_r5(res[&#x27;correction&#x27;] + res[&#x27;measured&#x27;]))}, which is the reference.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;correction&quot;] + res[&quot;measured&quot;]) - res[&quot;reference&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;absolute error {_fmt(res[&#x27;absolute_error&#x27;])}&quot;, f&quot;relative error {_fmt(res[&#x27;relative_error_pct&#x27;])}&quot;, f&quot;correction {_fmt(res[&#x27;correction&#x27;])}&quot;, f&quot;calibration factor {_fmt(res[&#x27;calibration_factor&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        r = rng.randrange(0, 100000001) / 100
+        m = rng.randrange(0, 100000001) / 100
+        if abs(m - r) &gt; 100:
+            over += 1
+    return f&#x27;100 seeded calibrations: {over} with an absolute error over one hundred and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;reference&#x27;: 10, &#x27;measured&#x27;: 11, &#x27;points&#x27;: 5, &#x27;tolerance&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a calibration of reference 10 against measured 11 over 5 points with tolerance 1 gives absolute error 1, relative error 10, correction -1, calibration factor 0.90909.
+Equation: The absolute error is 11 minus 10, which is 1.</pre></li><li><h2>A Whole-Number Instrument Calibration Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. a calibration of reference 200 against measured 204 over 20 points with tolerance 10 gives absolute error 4, relative error 2, correction -4, calibration factor 0.98039.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre># instrument-calibration-calculator record 10: A Whole-Number Instrument Calibration Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ref = inp.get(&quot;reference&quot;)
+    meas = inp.get(&quot;measured&quot;)
+    points = inp.get(&quot;points&quot;)
+    tol = inp.get(&quot;tolerance&quot;)
+    if not _is_num(ref) or ref &lt; 0 or ref &gt; 1000000:
+        return {&quot;error&quot;: &quot;The reference must be a number from zero to one million.&quot;}
+    if not _is_num(meas) or meas &lt; 0 or meas &gt; 1000000:
+        return {&quot;error&quot;: &quot;The measured must be a number from zero to one million.&quot;}
+    if not _is_whole(points) or points &lt; 2 or points &gt; 1000:
+        return {&quot;error&quot;: &quot;The points must be a whole number from two to one thousand.&quot;}
+    if not _is_num(tol) or tol &lt; 0 or tol &gt; 100:
+        return {&quot;error&quot;: &quot;The tolerance must be a number from zero to one hundred.&quot;}
+    ae = _r5(meas - ref)
+    re_ = _r5(abs(ae) / ref * 100) if ref != 0 else 0.0
+    corr = _r5(ref - meas)
+    factor = _r5(ref / meas) if meas != 0 else 0.0
+    return {&quot;reference&quot;: ref, &quot;measured&quot;: meas,
+            &quot;points&quot;: int(points), &quot;tolerance&quot;: tol,
+            &quot;absolute_error&quot;: ae, &quot;relative_error_pct&quot;: re_,
+            &quot;correction&quot;: corr, &quot;calibration_factor&quot;: factor}
+def _inputs_phrase(inp):
+    return f&quot;a calibration of reference {_fmt(inp.get(&#x27;reference&#x27;))} against measured {_fmt(inp.get(&#x27;measured&#x27;))} over {_fmt(inp.get(&#x27;points&#x27;))} points with tolerance {_fmt(inp.get(&#x27;tolerance&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; , f&quot;The relative error is the absolute error over {_fmt(inp.get(&#x27;reference&#x27;))} times one hundred, which is {_fmt(res[&#x27;relative_error_pct&#x27;])}.&quot; , f&quot;The correction is {_fmt(inp.get(&#x27;reference&#x27;))} minus {_fmt(inp.get(&#x27;measured&#x27;))}, which is {_fmt(res[&#x27;correction&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the error the other way: the correction plus the measured is {_fmt(_r5(res[&#x27;correction&#x27;] + res[&#x27;measured&#x27;]))}, which is the reference.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;correction&quot;] + res[&quot;measured&quot;]) - res[&quot;reference&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;absolute error {_fmt(res[&#x27;absolute_error&#x27;])}&quot;, f&quot;relative error {_fmt(res[&#x27;relative_error_pct&#x27;])}&quot;, f&quot;correction {_fmt(res[&#x27;correction&#x27;])}&quot;, f&quot;calibration factor {_fmt(res[&#x27;calibration_factor&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        r = rng.randrange(0, 100000001) / 100
+        m = rng.randrange(0, 100000001) / 100
+        if abs(m - r) &gt; 100:
+            over += 1
+    return f&#x27;100 seeded calibrations: {over} with an absolute error over one hundred and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;reference&#x27;: 200, &#x27;measured&#x27;: 204, &#x27;points&#x27;: 20, &#x27;tolerance&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a calibration of reference 200 against measured 204 over 20 points with tolerance 10 gives absolute error 4, relative error 2, correction -4, calibration factor 0.98039.
+Equation: The absolute error is 204 minus 200, which is 4.</pre></li><li><h2>A Decimal Calibration</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. a calibration of reference 100.50000 against measured 102.50000 over 10 points with tolerance 5 gives absolute error 2, relative error 1.99005, correction -2, calibration factor 0.98049.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre># instrument-calibration-calculator record 11: A Decimal Calibration
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ref = inp.get(&quot;reference&quot;)
+    meas = inp.get(&quot;measured&quot;)
+    points = inp.get(&quot;points&quot;)
+    tol = inp.get(&quot;tolerance&quot;)
+    if not _is_num(ref) or ref &lt; 0 or ref &gt; 1000000:
+        return {&quot;error&quot;: &quot;The reference must be a number from zero to one million.&quot;}
+    if not _is_num(meas) or meas &lt; 0 or meas &gt; 1000000:
+        return {&quot;error&quot;: &quot;The measured must be a number from zero to one million.&quot;}
+    if not _is_whole(points) or points &lt; 2 or points &gt; 1000:
+        return {&quot;error&quot;: &quot;The points must be a whole number from two to one thousand.&quot;}
+    if not _is_num(tol) or tol &lt; 0 or tol &gt; 100:
+        return {&quot;error&quot;: &quot;The tolerance must be a number from zero to one hundred.&quot;}
+    ae = _r5(meas - ref)
+    re_ = _r5(abs(ae) / ref * 100) if ref != 0 else 0.0
+    corr = _r5(ref - meas)
+    factor = _r5(ref / meas) if meas != 0 else 0.0
+    return {&quot;reference&quot;: ref, &quot;measured&quot;: meas,
+            &quot;points&quot;: int(points), &quot;tolerance&quot;: tol,
+            &quot;absolute_error&quot;: ae, &quot;relative_error_pct&quot;: re_,
+            &quot;correction&quot;: corr, &quot;calibration_factor&quot;: factor}
+def _inputs_phrase(inp):
+    return f&quot;a calibration of reference {_fmt(inp.get(&#x27;reference&#x27;))} against measured {_fmt(inp.get(&#x27;measured&#x27;))} over {_fmt(inp.get(&#x27;points&#x27;))} points with tolerance {_fmt(inp.get(&#x27;tolerance&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; , f&quot;The relative error is the absolute error over {_fmt(inp.get(&#x27;reference&#x27;))} times one hundred, which is {_fmt(res[&#x27;relative_error_pct&#x27;])}.&quot; , f&quot;The correction is {_fmt(inp.get(&#x27;reference&#x27;))} minus {_fmt(inp.get(&#x27;measured&#x27;))}, which is {_fmt(res[&#x27;correction&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the error the other way: the correction plus the measured is {_fmt(_r5(res[&#x27;correction&#x27;] + res[&#x27;measured&#x27;]))}, which is the reference.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;correction&quot;] + res[&quot;measured&quot;]) - res[&quot;reference&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;absolute error {_fmt(res[&#x27;absolute_error&#x27;])}&quot;, f&quot;relative error {_fmt(res[&#x27;relative_error_pct&#x27;])}&quot;, f&quot;correction {_fmt(res[&#x27;correction&#x27;])}&quot;, f&quot;calibration factor {_fmt(res[&#x27;calibration_factor&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        r = rng.randrange(0, 100000001) / 100
+        m = rng.randrange(0, 100000001) / 100
+        if abs(m - r) &gt; 100:
+            over += 1
+    return f&#x27;100 seeded calibrations: {over} with an absolute error over one hundred and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;reference&#x27;: 100.5, &#x27;measured&#x27;: 102.5, &#x27;points&#x27;: 10, &#x27;tolerance&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a calibration of reference 100.50000 against measured 102.50000 over 10 points with tolerance 5 gives absolute error 2, relative error 1.99005, correction -2, calibration factor 0.98049.
+Equation: The absolute error is 102.50000 minus 100.50000, which is 2.</pre></li><li><h2>The Calibration Factor</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the calibration factor of an instrument calibration calculator: the inputs below give the calibration factor step by step. a calibration of reference 200 against measured 204 over 20 points with tolerance 10 gives absolute error 4, relative error 2, correction -4, calibration factor 0.98039. The focus here is the calibration factor: 0.98039.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre># instrument-calibration-calculator record 12: The Calibration Factor
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ref = inp.get(&quot;reference&quot;)
+    meas = inp.get(&quot;measured&quot;)
+    points = inp.get(&quot;points&quot;)
+    tol = inp.get(&quot;tolerance&quot;)
+    if not _is_num(ref) or ref &lt; 0 or ref &gt; 1000000:
+        return {&quot;error&quot;: &quot;The reference must be a number from zero to one million.&quot;}
+    if not _is_num(meas) or meas &lt; 0 or meas &gt; 1000000:
+        return {&quot;error&quot;: &quot;The measured must be a number from zero to one million.&quot;}
+    if not _is_whole(points) or points &lt; 2 or points &gt; 1000:
+        return {&quot;error&quot;: &quot;The points must be a whole number from two to one thousand.&quot;}
+    if not _is_num(tol) or tol &lt; 0 or tol &gt; 100:
+        return {&quot;error&quot;: &quot;The tolerance must be a number from zero to one hundred.&quot;}
+    ae = _r5(meas - ref)
+    re_ = _r5(abs(ae) / ref * 100) if ref != 0 else 0.0
+    corr = _r5(ref - meas)
+    factor = _r5(ref / meas) if meas != 0 else 0.0
+    return {&quot;reference&quot;: ref, &quot;measured&quot;: meas,
+            &quot;points&quot;: int(points), &quot;tolerance&quot;: tol,
+            &quot;absolute_error&quot;: ae, &quot;relative_error_pct&quot;: re_,
+            &quot;correction&quot;: corr, &quot;calibration_factor&quot;: factor}
+def _inputs_phrase(inp):
+    return f&quot;a calibration of reference {_fmt(inp.get(&#x27;reference&#x27;))} against measured {_fmt(inp.get(&#x27;measured&#x27;))} over {_fmt(inp.get(&#x27;points&#x27;))} points with tolerance {_fmt(inp.get(&#x27;tolerance&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; , f&quot;The relative error is the absolute error over {_fmt(inp.get(&#x27;reference&#x27;))} times one hundred, which is {_fmt(res[&#x27;relative_error_pct&#x27;])}.&quot; , f&quot;The correction is {_fmt(inp.get(&#x27;reference&#x27;))} minus {_fmt(inp.get(&#x27;measured&#x27;))}, which is {_fmt(res[&#x27;correction&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the error the other way: the correction plus the measured is {_fmt(_r5(res[&#x27;correction&#x27;] + res[&#x27;measured&#x27;]))}, which is the reference.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;correction&quot;] + res[&quot;measured&quot;]) - res[&quot;reference&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;absolute error {_fmt(res[&#x27;absolute_error&#x27;])}&quot;, f&quot;relative error {_fmt(res[&#x27;relative_error_pct&#x27;])}&quot;, f&quot;correction {_fmt(res[&#x27;correction&#x27;])}&quot;, f&quot;calibration factor {_fmt(res[&#x27;calibration_factor&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        r = rng.randrange(0, 100000001) / 100
+        m = rng.randrange(0, 100000001) / 100
+        if abs(m - r) &gt; 100:
+            over += 1
+    return f&#x27;100 seeded calibrations: {over} with an absolute error over one hundred and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;reference&#x27;: 200, &#x27;measured&#x27;: 204, &#x27;points&#x27;: 20, &#x27;tolerance&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;calibration factor&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;calibration_factor&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a calibration of reference 200 against measured 204 over 20 points with tolerance 10 gives absolute error 4, relative error 2, correction -4, calibration factor 0.98039.
+Equation: The absolute error is 204 minus 200, which is 4.
+Focus: The focus here is the calibration factor: 0.98039.</pre></li><li><h2>The Absolute Error, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the absolute error, again of an instrument calibration calculator: the inputs below give the absolute error, again step by step. a calibration of reference 50 against measured 51 over 5 points with tolerance 2.50000 gives absolute error 1, relative error 2, correction -1, calibration factor 0.98039. The focus here is the absolute error, again: 1.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre># instrument-calibration-calculator record 13: The Absolute Error, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ref = inp.get(&quot;reference&quot;)
+    meas = inp.get(&quot;measured&quot;)
+    points = inp.get(&quot;points&quot;)
+    tol = inp.get(&quot;tolerance&quot;)
+    if not _is_num(ref) or ref &lt; 0 or ref &gt; 1000000:
+        return {&quot;error&quot;: &quot;The reference must be a number from zero to one million.&quot;}
+    if not _is_num(meas) or meas &lt; 0 or meas &gt; 1000000:
+        return {&quot;error&quot;: &quot;The measured must be a number from zero to one million.&quot;}
+    if not _is_whole(points) or points &lt; 2 or points &gt; 1000:
+        return {&quot;error&quot;: &quot;The points must be a whole number from two to one thousand.&quot;}
+    if not _is_num(tol) or tol &lt; 0 or tol &gt; 100:
+        return {&quot;error&quot;: &quot;The tolerance must be a number from zero to one hundred.&quot;}
+    ae = _r5(meas - ref)
+    re_ = _r5(abs(ae) / ref * 100) if ref != 0 else 0.0
+    corr = _r5(ref - meas)
+    factor = _r5(ref / meas) if meas != 0 else 0.0
+    return {&quot;reference&quot;: ref, &quot;measured&quot;: meas,
+            &quot;points&quot;: int(points), &quot;tolerance&quot;: tol,
+            &quot;absolute_error&quot;: ae, &quot;relative_error_pct&quot;: re_,
+            &quot;correction&quot;: corr, &quot;calibration_factor&quot;: factor}
+def _inputs_phrase(inp):
+    return f&quot;a calibration of reference {_fmt(inp.get(&#x27;reference&#x27;))} against measured {_fmt(inp.get(&#x27;measured&#x27;))} over {_fmt(inp.get(&#x27;points&#x27;))} points with tolerance {_fmt(inp.get(&#x27;tolerance&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; , f&quot;The relative error is the absolute error over {_fmt(inp.get(&#x27;reference&#x27;))} times one hundred, which is {_fmt(res[&#x27;relative_error_pct&#x27;])}.&quot; , f&quot;The correction is {_fmt(inp.get(&#x27;reference&#x27;))} minus {_fmt(inp.get(&#x27;measured&#x27;))}, which is {_fmt(res[&#x27;correction&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the error the other way: the correction plus the measured is {_fmt(_r5(res[&#x27;correction&#x27;] + res[&#x27;measured&#x27;]))}, which is the reference.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;correction&quot;] + res[&quot;measured&quot;]) - res[&quot;reference&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;absolute error {_fmt(res[&#x27;absolute_error&#x27;])}&quot;, f&quot;relative error {_fmt(res[&#x27;relative_error_pct&#x27;])}&quot;, f&quot;correction {_fmt(res[&#x27;correction&#x27;])}&quot;, f&quot;calibration factor {_fmt(res[&#x27;calibration_factor&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        r = rng.randrange(0, 100000001) / 100
+        m = rng.randrange(0, 100000001) / 100
+        if abs(m - r) &gt; 100:
+            over += 1
+    return f&#x27;100 seeded calibrations: {over} with an absolute error over one hundred and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;reference&#x27;: 50, &#x27;measured&#x27;: 51, &#x27;points&#x27;: 5, &#x27;tolerance&#x27;: 2.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;absolute error, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;absolute_error&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a calibration of reference 50 against measured 51 over 5 points with tolerance 2.50000 gives absolute error 1, relative error 2, correction -1, calibration factor 0.98039.
+Equation: The absolute error is 51 minus 50, which is 1.
+Focus: The focus here is the absolute error, again: 1.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. a calibration of reference 100 against measured 102 over 10 points with tolerance 5 gives absolute error 2, relative error 2, correction -2, calibration factor 0.98039.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre># instrument-calibration-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ref = inp.get(&quot;reference&quot;)
+    meas = inp.get(&quot;measured&quot;)
+    points = inp.get(&quot;points&quot;)
+    tol = inp.get(&quot;tolerance&quot;)
+    if not _is_num(ref) or ref &lt; 0 or ref &gt; 1000000:
+        return {&quot;error&quot;: &quot;The reference must be a number from zero to one million.&quot;}
+    if not _is_num(meas) or meas &lt; 0 or meas &gt; 1000000:
+        return {&quot;error&quot;: &quot;The measured must be a number from zero to one million.&quot;}
+    if not _is_whole(points) or points &lt; 2 or points &gt; 1000:
+        return {&quot;error&quot;: &quot;The points must be a whole number from two to one thousand.&quot;}
+    if not _is_num(tol) or tol &lt; 0 or tol &gt; 100:
+        return {&quot;error&quot;: &quot;The tolerance must be a number from zero to one hundred.&quot;}
+    ae = _r5(meas - ref)
+    re_ = _r5(abs(ae) / ref * 100) if ref != 0 else 0.0
+    corr = _r5(ref - meas)
+    factor = _r5(ref / meas) if meas != 0 else 0.0
+    return {&quot;reference&quot;: ref, &quot;measured&quot;: meas,
+            &quot;points&quot;: int(points), &quot;tolerance&quot;: tol,
+            &quot;absolute_error&quot;: ae, &quot;relative_error_pct&quot;: re_,
+            &quot;correction&quot;: corr, &quot;calibration_factor&quot;: factor}
+def _inputs_phrase(inp):
+    return f&quot;a calibration of reference {_fmt(inp.get(&#x27;reference&#x27;))} against measured {_fmt(inp.get(&#x27;measured&#x27;))} over {_fmt(inp.get(&#x27;points&#x27;))} points with tolerance {_fmt(inp.get(&#x27;tolerance&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; , f&quot;The relative error is the absolute error over {_fmt(inp.get(&#x27;reference&#x27;))} times one hundred, which is {_fmt(res[&#x27;relative_error_pct&#x27;])}.&quot; , f&quot;The correction is {_fmt(inp.get(&#x27;reference&#x27;))} minus {_fmt(inp.get(&#x27;measured&#x27;))}, which is {_fmt(res[&#x27;correction&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the error the other way: the correction plus the measured is {_fmt(_r5(res[&#x27;correction&#x27;] + res[&#x27;measured&#x27;]))}, which is the reference.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;correction&quot;] + res[&quot;measured&quot;]) - res[&quot;reference&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;absolute error {_fmt(res[&#x27;absolute_error&#x27;])}&quot;, f&quot;relative error {_fmt(res[&#x27;relative_error_pct&#x27;])}&quot;, f&quot;correction {_fmt(res[&#x27;correction&#x27;])}&quot;, f&quot;calibration factor {_fmt(res[&#x27;calibration_factor&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        r = rng.randrange(0, 100000001) / 100
+        m = rng.randrange(0, 100000001) / 100
+        if abs(m - r) &gt; 100:
+            over += 1
+    return f&#x27;100 seeded calibrations: {over} with an absolute error over one hundred and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;reference&#x27;: 100, &#x27;measured&#x27;: 102, &#x27;points&#x27;: 10, &#x27;tolerance&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: a calibration of reference 100 against measured 102 over 10 points with tolerance 5 gives absolute error 2, relative error 2, correction -2, calibration factor 0.98039.
+Equation: The absolute error is 102 minus 100, which is 2.
+Step: The absolute error is 102 minus 100, which is 2.
+Step: The relative error is the absolute error over 100 times one hundred, which is 2.
+Step: The correction is 100 minus 102, which is -2.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. a calibration of reference 100 against measured 102 over 10 points with tolerance 5 gives absolute error 2, relative error 2, correction -2, calibration factor 0.98039.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre># instrument-calibration-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ref = inp.get(&quot;reference&quot;)
+    meas = inp.get(&quot;measured&quot;)
+    points = inp.get(&quot;points&quot;)
+    tol = inp.get(&quot;tolerance&quot;)
+    if not _is_num(ref) or ref &lt; 0 or ref &gt; 1000000:
+        return {&quot;error&quot;: &quot;The reference must be a number from zero to one million.&quot;}
+    if not _is_num(meas) or meas &lt; 0 or meas &gt; 1000000:
+        return {&quot;error&quot;: &quot;The measured must be a number from zero to one million.&quot;}
+    if not _is_whole(points) or points &lt; 2 or points &gt; 1000:
+        return {&quot;error&quot;: &quot;The points must be a whole number from two to one thousand.&quot;}
+    if not _is_num(tol) or tol &lt; 0 or tol &gt; 100:
+        return {&quot;error&quot;: &quot;The tolerance must be a number from zero to one hundred.&quot;}
+    ae = _r5(meas - ref)
+    re_ = _r5(abs(ae) / ref * 100) if ref != 0 else 0.0
+    corr = _r5(ref - meas)
+    factor = _r5(ref / meas) if meas != 0 else 0.0
+    return {&quot;reference&quot;: ref, &quot;measured&quot;: meas,
+            &quot;points&quot;: int(points), &quot;tolerance&quot;: tol,
+            &quot;absolute_error&quot;: ae, &quot;relative_error_pct&quot;: re_,
+            &quot;correction&quot;: corr, &quot;calibration_factor&quot;: factor}
+def _inputs_phrase(inp):
+    return f&quot;a calibration of reference {_fmt(inp.get(&#x27;reference&#x27;))} against measured {_fmt(inp.get(&#x27;measured&#x27;))} over {_fmt(inp.get(&#x27;points&#x27;))} points with tolerance {_fmt(inp.get(&#x27;tolerance&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; , f&quot;The relative error is the absolute error over {_fmt(inp.get(&#x27;reference&#x27;))} times one hundred, which is {_fmt(res[&#x27;relative_error_pct&#x27;])}.&quot; , f&quot;The correction is {_fmt(inp.get(&#x27;reference&#x27;))} minus {_fmt(inp.get(&#x27;measured&#x27;))}, which is {_fmt(res[&#x27;correction&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the error the other way: the correction plus the measured is {_fmt(_r5(res[&#x27;correction&#x27;] + res[&#x27;measured&#x27;]))}, which is the reference.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;correction&quot;] + res[&quot;measured&quot;]) - res[&quot;reference&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;absolute error {_fmt(res[&#x27;absolute_error&#x27;])}&quot;, f&quot;relative error {_fmt(res[&#x27;relative_error_pct&#x27;])}&quot;, f&quot;correction {_fmt(res[&#x27;correction&#x27;])}&quot;, f&quot;calibration factor {_fmt(res[&#x27;calibration_factor&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        r = rng.randrange(0, 100000001) / 100
+        m = rng.randrange(0, 100000001) / 100
+        if abs(m - r) &gt; 100:
+            over += 1
+    return f&#x27;100 seeded calibrations: {over} with an absolute error over one hundred and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;reference&#x27;: 100, &#x27;measured&#x27;: 102, &#x27;points&#x27;: 10, &#x27;tolerance&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a calibration of reference 100 against measured 102 over 10 points with tolerance 5 gives absolute error 2, relative error 2, correction -2, calibration factor 0.98039.
+Equation: The absolute error is 102 minus 100, which is 2.
+Second way: Check the error the other way: the correction plus the measured is 100, which is the reference.
+The two ways agree: True.</pre></li><li><h2>An Instrument Calibration Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A instrument calibration calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. a calibration of reference 150 against measured 153 over 15 points with tolerance 7.50000 gives absolute error 3, relative error 2, correction -3, calibration factor 0.98039.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre># instrument-calibration-calculator record 16: An Instrument Calibration Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ref = inp.get(&quot;reference&quot;)
+    meas = inp.get(&quot;measured&quot;)
+    points = inp.get(&quot;points&quot;)
+    tol = inp.get(&quot;tolerance&quot;)
+    if not _is_num(ref) or ref &lt; 0 or ref &gt; 1000000:
+        return {&quot;error&quot;: &quot;The reference must be a number from zero to one million.&quot;}
+    if not _is_num(meas) or meas &lt; 0 or meas &gt; 1000000:
+        return {&quot;error&quot;: &quot;The measured must be a number from zero to one million.&quot;}
+    if not _is_whole(points) or points &lt; 2 or points &gt; 1000:
+        return {&quot;error&quot;: &quot;The points must be a whole number from two to one thousand.&quot;}
+    if not _is_num(tol) or tol &lt; 0 or tol &gt; 100:
+        return {&quot;error&quot;: &quot;The tolerance must be a number from zero to one hundred.&quot;}
+    ae = _r5(meas - ref)
+    re_ = _r5(abs(ae) / ref * 100) if ref != 0 else 0.0
+    corr = _r5(ref - meas)
+    factor = _r5(ref / meas) if meas != 0 else 0.0
+    return {&quot;reference&quot;: ref, &quot;measured&quot;: meas,
+            &quot;points&quot;: int(points), &quot;tolerance&quot;: tol,
+            &quot;absolute_error&quot;: ae, &quot;relative_error_pct&quot;: re_,
+            &quot;correction&quot;: corr, &quot;calibration_factor&quot;: factor}
+def _inputs_phrase(inp):
+    return f&quot;a calibration of reference {_fmt(inp.get(&#x27;reference&#x27;))} against measured {_fmt(inp.get(&#x27;measured&#x27;))} over {_fmt(inp.get(&#x27;points&#x27;))} points with tolerance {_fmt(inp.get(&#x27;tolerance&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; , f&quot;The relative error is the absolute error over {_fmt(inp.get(&#x27;reference&#x27;))} times one hundred, which is {_fmt(res[&#x27;relative_error_pct&#x27;])}.&quot; , f&quot;The correction is {_fmt(inp.get(&#x27;reference&#x27;))} minus {_fmt(inp.get(&#x27;measured&#x27;))}, which is {_fmt(res[&#x27;correction&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the error the other way: the correction plus the measured is {_fmt(_r5(res[&#x27;correction&#x27;] + res[&#x27;measured&#x27;]))}, which is the reference.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;correction&quot;] + res[&quot;measured&quot;]) - res[&quot;reference&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;absolute error {_fmt(res[&#x27;absolute_error&#x27;])}&quot;, f&quot;relative error {_fmt(res[&#x27;relative_error_pct&#x27;])}&quot;, f&quot;correction {_fmt(res[&#x27;correction&#x27;])}&quot;, f&quot;calibration factor {_fmt(res[&#x27;calibration_factor&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        r = rng.randrange(0, 100000001) / 100
+        m = rng.randrange(0, 100000001) / 100
+        if abs(m - r) &gt; 100:
+            over += 1
+    return f&#x27;100 seeded calibrations: {over} with an absolute error over one hundred and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;reference&#x27;: 150, &#x27;measured&#x27;: 153, &#x27;points&#x27;: 15, &#x27;tolerance&#x27;: 7.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a calibration of reference 150 against measured 153 over 15 points with tolerance 7.50000 gives absolute error 3, relative error 2, correction -3, calibration factor 0.98039.
+Equation: The absolute error is 153 minus 150, which is 3.</pre></li><li><h2>The Correction, Once More</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the correction, once more of an instrument calibration calculator: the inputs below give the correction, once more step by step. a calibration of reference 400 against measured 408 over 40 points with tolerance 20 gives absolute error 8, relative error 2, correction -8, calibration factor 0.98039. The focus here is the correction, once more: -8.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre># instrument-calibration-calculator record 17: The Correction, Once More
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ref = inp.get(&quot;reference&quot;)
+    meas = inp.get(&quot;measured&quot;)
+    points = inp.get(&quot;points&quot;)
+    tol = inp.get(&quot;tolerance&quot;)
+    if not _is_num(ref) or ref &lt; 0 or ref &gt; 1000000:
+        return {&quot;error&quot;: &quot;The reference must be a number from zero to one million.&quot;}
+    if not _is_num(meas) or meas &lt; 0 or meas &gt; 1000000:
+        return {&quot;error&quot;: &quot;The measured must be a number from zero to one million.&quot;}
+    if not _is_whole(points) or points &lt; 2 or points &gt; 1000:
+        return {&quot;error&quot;: &quot;The points must be a whole number from two to one thousand.&quot;}
+    if not _is_num(tol) or tol &lt; 0 or tol &gt; 100:
+        return {&quot;error&quot;: &quot;The tolerance must be a number from zero to one hundred.&quot;}
+    ae = _r5(meas - ref)
+    re_ = _r5(abs(ae) / ref * 100) if ref != 0 else 0.0
+    corr = _r5(ref - meas)
+    factor = _r5(ref / meas) if meas != 0 else 0.0
+    return {&quot;reference&quot;: ref, &quot;measured&quot;: meas,
+            &quot;points&quot;: int(points), &quot;tolerance&quot;: tol,
+            &quot;absolute_error&quot;: ae, &quot;relative_error_pct&quot;: re_,
+            &quot;correction&quot;: corr, &quot;calibration_factor&quot;: factor}
+def _inputs_phrase(inp):
+    return f&quot;a calibration of reference {_fmt(inp.get(&#x27;reference&#x27;))} against measured {_fmt(inp.get(&#x27;measured&#x27;))} over {_fmt(inp.get(&#x27;points&#x27;))} points with tolerance {_fmt(inp.get(&#x27;tolerance&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; , f&quot;The relative error is the absolute error over {_fmt(inp.get(&#x27;reference&#x27;))} times one hundred, which is {_fmt(res[&#x27;relative_error_pct&#x27;])}.&quot; , f&quot;The correction is {_fmt(inp.get(&#x27;reference&#x27;))} minus {_fmt(inp.get(&#x27;measured&#x27;))}, which is {_fmt(res[&#x27;correction&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the error the other way: the correction plus the measured is {_fmt(_r5(res[&#x27;correction&#x27;] + res[&#x27;measured&#x27;]))}, which is the reference.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;correction&quot;] + res[&quot;measured&quot;]) - res[&quot;reference&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;absolute error {_fmt(res[&#x27;absolute_error&#x27;])}&quot;, f&quot;relative error {_fmt(res[&#x27;relative_error_pct&#x27;])}&quot;, f&quot;correction {_fmt(res[&#x27;correction&#x27;])}&quot;, f&quot;calibration factor {_fmt(res[&#x27;calibration_factor&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        r = rng.randrange(0, 100000001) / 100
+        m = rng.randrange(0, 100000001) / 100
+        if abs(m - r) &gt; 100:
+            over += 1
+    return f&#x27;100 seeded calibrations: {over} with an absolute error over one hundred and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;reference&#x27;: 400, &#x27;measured&#x27;: 408, &#x27;points&#x27;: 40, &#x27;tolerance&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;correction, once more&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;correction&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a calibration of reference 400 against measured 408 over 40 points with tolerance 20 gives absolute error 8, relative error 2, correction -8, calibration factor 0.98039.
+Equation: The absolute error is 408 minus 400, which is 8.
+Focus: The focus here is the correction, once more: -8.</pre></li><li><h2>A Longer Calibration</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. a calibration of reference 1000 against measured 1020 over 100 points with tolerance 10 gives absolute error 20, relative error 2, correction -20, calibration factor 0.98039.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre># instrument-calibration-calculator record 18: A Longer Calibration
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ref = inp.get(&quot;reference&quot;)
+    meas = inp.get(&quot;measured&quot;)
+    points = inp.get(&quot;points&quot;)
+    tol = inp.get(&quot;tolerance&quot;)
+    if not _is_num(ref) or ref &lt; 0 or ref &gt; 1000000:
+        return {&quot;error&quot;: &quot;The reference must be a number from zero to one million.&quot;}
+    if not _is_num(meas) or meas &lt; 0 or meas &gt; 1000000:
+        return {&quot;error&quot;: &quot;The measured must be a number from zero to one million.&quot;}
+    if not _is_whole(points) or points &lt; 2 or points &gt; 1000:
+        return {&quot;error&quot;: &quot;The points must be a whole number from two to one thousand.&quot;}
+    if not _is_num(tol) or tol &lt; 0 or tol &gt; 100:
+        return {&quot;error&quot;: &quot;The tolerance must be a number from zero to one hundred.&quot;}
+    ae = _r5(meas - ref)
+    re_ = _r5(abs(ae) / ref * 100) if ref != 0 else 0.0
+    corr = _r5(ref - meas)
+    factor = _r5(ref / meas) if meas != 0 else 0.0
+    return {&quot;reference&quot;: ref, &quot;measured&quot;: meas,
+            &quot;points&quot;: int(points), &quot;tolerance&quot;: tol,
+            &quot;absolute_error&quot;: ae, &quot;relative_error_pct&quot;: re_,
+            &quot;correction&quot;: corr, &quot;calibration_factor&quot;: factor}
+def _inputs_phrase(inp):
+    return f&quot;a calibration of reference {_fmt(inp.get(&#x27;reference&#x27;))} against measured {_fmt(inp.get(&#x27;measured&#x27;))} over {_fmt(inp.get(&#x27;points&#x27;))} points with tolerance {_fmt(inp.get(&#x27;tolerance&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; , f&quot;The relative error is the absolute error over {_fmt(inp.get(&#x27;reference&#x27;))} times one hundred, which is {_fmt(res[&#x27;relative_error_pct&#x27;])}.&quot; , f&quot;The correction is {_fmt(inp.get(&#x27;reference&#x27;))} minus {_fmt(inp.get(&#x27;measured&#x27;))}, which is {_fmt(res[&#x27;correction&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the error the other way: the correction plus the measured is {_fmt(_r5(res[&#x27;correction&#x27;] + res[&#x27;measured&#x27;]))}, which is the reference.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;correction&quot;] + res[&quot;measured&quot;]) - res[&quot;reference&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;absolute error {_fmt(res[&#x27;absolute_error&#x27;])}&quot;, f&quot;relative error {_fmt(res[&#x27;relative_error_pct&#x27;])}&quot;, f&quot;correction {_fmt(res[&#x27;correction&#x27;])}&quot;, f&quot;calibration factor {_fmt(res[&#x27;calibration_factor&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        r = rng.randrange(0, 100000001) / 100
+        m = rng.randrange(0, 100000001) / 100
+        if abs(m - r) &gt; 100:
+            over += 1
+    return f&#x27;100 seeded calibrations: {over} with an absolute error over one hundred and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;reference&#x27;: 1000, &#x27;measured&#x27;: 1020, &#x27;points&#x27;: 100, &#x27;tolerance&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a calibration of reference 1000 against measured 1020 over 100 points with tolerance 10 gives absolute error 20, relative error 2, correction -20, calibration factor 0.98039.
+Equation: The absolute error is 1020 minus 1000, which is 20.</pre></li><li><h2>The Calibration Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. a calibration of reference 200 against measured 204 over 20 points with tolerance 10 gives absolute error 4, relative error 2, correction -4, calibration factor 0.98039. Each input is twice the textbook input.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre># instrument-calibration-calculator record 19: The Calibration Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ref = inp.get(&quot;reference&quot;)
+    meas = inp.get(&quot;measured&quot;)
+    points = inp.get(&quot;points&quot;)
+    tol = inp.get(&quot;tolerance&quot;)
+    if not _is_num(ref) or ref &lt; 0 or ref &gt; 1000000:
+        return {&quot;error&quot;: &quot;The reference must be a number from zero to one million.&quot;}
+    if not _is_num(meas) or meas &lt; 0 or meas &gt; 1000000:
+        return {&quot;error&quot;: &quot;The measured must be a number from zero to one million.&quot;}
+    if not _is_whole(points) or points &lt; 2 or points &gt; 1000:
+        return {&quot;error&quot;: &quot;The points must be a whole number from two to one thousand.&quot;}
+    if not _is_num(tol) or tol &lt; 0 or tol &gt; 100:
+        return {&quot;error&quot;: &quot;The tolerance must be a number from zero to one hundred.&quot;}
+    ae = _r5(meas - ref)
+    re_ = _r5(abs(ae) / ref * 100) if ref != 0 else 0.0
+    corr = _r5(ref - meas)
+    factor = _r5(ref / meas) if meas != 0 else 0.0
+    return {&quot;reference&quot;: ref, &quot;measured&quot;: meas,
+            &quot;points&quot;: int(points), &quot;tolerance&quot;: tol,
+            &quot;absolute_error&quot;: ae, &quot;relative_error_pct&quot;: re_,
+            &quot;correction&quot;: corr, &quot;calibration_factor&quot;: factor}
+def _inputs_phrase(inp):
+    return f&quot;a calibration of reference {_fmt(inp.get(&#x27;reference&#x27;))} against measured {_fmt(inp.get(&#x27;measured&#x27;))} over {_fmt(inp.get(&#x27;points&#x27;))} points with tolerance {_fmt(inp.get(&#x27;tolerance&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; , f&quot;The relative error is the absolute error over {_fmt(inp.get(&#x27;reference&#x27;))} times one hundred, which is {_fmt(res[&#x27;relative_error_pct&#x27;])}.&quot; , f&quot;The correction is {_fmt(inp.get(&#x27;reference&#x27;))} minus {_fmt(inp.get(&#x27;measured&#x27;))}, which is {_fmt(res[&#x27;correction&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the error the other way: the correction plus the measured is {_fmt(_r5(res[&#x27;correction&#x27;] + res[&#x27;measured&#x27;]))}, which is the reference.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;correction&quot;] + res[&quot;measured&quot;]) - res[&quot;reference&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;absolute error {_fmt(res[&#x27;absolute_error&#x27;])}&quot;, f&quot;relative error {_fmt(res[&#x27;relative_error_pct&#x27;])}&quot;, f&quot;correction {_fmt(res[&#x27;correction&#x27;])}&quot;, f&quot;calibration factor {_fmt(res[&#x27;calibration_factor&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        r = rng.randrange(0, 100000001) / 100
+        m = rng.randrange(0, 100000001) / 100
+        if abs(m - r) &gt; 100:
+            over += 1
+    return f&#x27;100 seeded calibrations: {over} with an absolute error over one hundred and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;reference&#x27;: 200, &#x27;measured&#x27;: 204, &#x27;points&#x27;: 20, &#x27;tolerance&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a calibration of reference 200 against measured 204 over 20 points with tolerance 10 gives absolute error 4, relative error 2, correction -4, calibration factor 0.98039.
+Equation: The absolute error is 204 minus 200, which is 4.
+Each input is twice the textbook input.</pre></li><li><h2>The Calibration Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. a calibration of reference 50 against measured 51 over 5 points with tolerance 2.50000 gives absolute error 1, relative error 2, correction -1, calibration factor 0.98039. Each input is half the textbook input.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre># instrument-calibration-calculator record 20: The Calibration Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ref = inp.get(&quot;reference&quot;)
+    meas = inp.get(&quot;measured&quot;)
+    points = inp.get(&quot;points&quot;)
+    tol = inp.get(&quot;tolerance&quot;)
+    if not _is_num(ref) or ref &lt; 0 or ref &gt; 1000000:
+        return {&quot;error&quot;: &quot;The reference must be a number from zero to one million.&quot;}
+    if not _is_num(meas) or meas &lt; 0 or meas &gt; 1000000:
+        return {&quot;error&quot;: &quot;The measured must be a number from zero to one million.&quot;}
+    if not _is_whole(points) or points &lt; 2 or points &gt; 1000:
+        return {&quot;error&quot;: &quot;The points must be a whole number from two to one thousand.&quot;}
+    if not _is_num(tol) or tol &lt; 0 or tol &gt; 100:
+        return {&quot;error&quot;: &quot;The tolerance must be a number from zero to one hundred.&quot;}
+    ae = _r5(meas - ref)
+    re_ = _r5(abs(ae) / ref * 100) if ref != 0 else 0.0
+    corr = _r5(ref - meas)
+    factor = _r5(ref / meas) if meas != 0 else 0.0
+    return {&quot;reference&quot;: ref, &quot;measured&quot;: meas,
+            &quot;points&quot;: int(points), &quot;tolerance&quot;: tol,
+            &quot;absolute_error&quot;: ae, &quot;relative_error_pct&quot;: re_,
+            &quot;correction&quot;: corr, &quot;calibration_factor&quot;: factor}
+def _inputs_phrase(inp):
+    return f&quot;a calibration of reference {_fmt(inp.get(&#x27;reference&#x27;))} against measured {_fmt(inp.get(&#x27;measured&#x27;))} over {_fmt(inp.get(&#x27;points&#x27;))} points with tolerance {_fmt(inp.get(&#x27;tolerance&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; , f&quot;The relative error is the absolute error over {_fmt(inp.get(&#x27;reference&#x27;))} times one hundred, which is {_fmt(res[&#x27;relative_error_pct&#x27;])}.&quot; , f&quot;The correction is {_fmt(inp.get(&#x27;reference&#x27;))} minus {_fmt(inp.get(&#x27;measured&#x27;))}, which is {_fmt(res[&#x27;correction&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the error the other way: the correction plus the measured is {_fmt(_r5(res[&#x27;correction&#x27;] + res[&#x27;measured&#x27;]))}, which is the reference.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;correction&quot;] + res[&quot;measured&quot;]) - res[&quot;reference&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;absolute error {_fmt(res[&#x27;absolute_error&#x27;])}&quot;, f&quot;relative error {_fmt(res[&#x27;relative_error_pct&#x27;])}&quot;, f&quot;correction {_fmt(res[&#x27;correction&#x27;])}&quot;, f&quot;calibration factor {_fmt(res[&#x27;calibration_factor&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        r = rng.randrange(0, 100000001) / 100
+        m = rng.randrange(0, 100000001) / 100
+        if abs(m - r) &gt; 100:
+            over += 1
+    return f&#x27;100 seeded calibrations: {over} with an absolute error over one hundred and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;reference&#x27;: 50, &#x27;measured&#x27;: 51, &#x27;points&#x27;: 5, &#x27;tolerance&#x27;: 2.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a calibration of reference 50 against measured 51 over 5 points with tolerance 2.50000 gives absolute error 1, relative error 2, correction -1, calibration factor 0.98039.
+Equation: The absolute error is 51 minus 50, which is 1.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Instrument Calibration Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded instrument calibration calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded calibrations: 100 with an absolute error over one hundred and 0 at or under it.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre># instrument-calibration-calculator record 21: A Hundred Instrument Calibration Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ref = inp.get(&quot;reference&quot;)
+    meas = inp.get(&quot;measured&quot;)
+    points = inp.get(&quot;points&quot;)
+    tol = inp.get(&quot;tolerance&quot;)
+    if not _is_num(ref) or ref &lt; 0 or ref &gt; 1000000:
+        return {&quot;error&quot;: &quot;The reference must be a number from zero to one million.&quot;}
+    if not _is_num(meas) or meas &lt; 0 or meas &gt; 1000000:
+        return {&quot;error&quot;: &quot;The measured must be a number from zero to one million.&quot;}
+    if not _is_whole(points) or points &lt; 2 or points &gt; 1000:
+        return {&quot;error&quot;: &quot;The points must be a whole number from two to one thousand.&quot;}
+    if not _is_num(tol) or tol &lt; 0 or tol &gt; 100:
+        return {&quot;error&quot;: &quot;The tolerance must be a number from zero to one hundred.&quot;}
+    ae = _r5(meas - ref)
+    re_ = _r5(abs(ae) / ref * 100) if ref != 0 else 0.0
+    corr = _r5(ref - meas)
+    factor = _r5(ref / meas) if meas != 0 else 0.0
+    return {&quot;reference&quot;: ref, &quot;measured&quot;: meas,
+            &quot;points&quot;: int(points), &quot;tolerance&quot;: tol,
+            &quot;absolute_error&quot;: ae, &quot;relative_error_pct&quot;: re_,
+            &quot;correction&quot;: corr, &quot;calibration_factor&quot;: factor}
+def _inputs_phrase(inp):
+    return f&quot;a calibration of reference {_fmt(inp.get(&#x27;reference&#x27;))} against measured {_fmt(inp.get(&#x27;measured&#x27;))} over {_fmt(inp.get(&#x27;points&#x27;))} points with tolerance {_fmt(inp.get(&#x27;tolerance&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; , f&quot;The relative error is the absolute error over {_fmt(inp.get(&#x27;reference&#x27;))} times one hundred, which is {_fmt(res[&#x27;relative_error_pct&#x27;])}.&quot; , f&quot;The correction is {_fmt(inp.get(&#x27;reference&#x27;))} minus {_fmt(inp.get(&#x27;measured&#x27;))}, which is {_fmt(res[&#x27;correction&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the error the other way: the correction plus the measured is {_fmt(_r5(res[&#x27;correction&#x27;] + res[&#x27;measured&#x27;]))}, which is the reference.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;correction&quot;] + res[&quot;measured&quot;]) - res[&quot;reference&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;absolute error {_fmt(res[&#x27;absolute_error&#x27;])}&quot;, f&quot;relative error {_fmt(res[&#x27;relative_error_pct&#x27;])}&quot;, f&quot;correction {_fmt(res[&#x27;correction&#x27;])}&quot;, f&quot;calibration factor {_fmt(res[&#x27;calibration_factor&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        r = rng.randrange(0, 100000001) / 100
+        m = rng.randrange(0, 100000001) / 100
+        if abs(m - r) &gt; 100:
+            over += 1
+    return f&#x27;100 seeded calibrations: {over} with an absolute error over one hundred and {100 - over} at or under it.&#x27;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded calibrations: 100 with an absolute error over one hundred and 0 at or under it.</pre></li><li><h2>A Final Instrument Calibration Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final instrument calibration calculator gathers every measure at once, so the whole calculator can be seen in one worked example. a calibration of reference 100 against measured 102 over 10 points with tolerance 5 gives absolute error 2, relative error 2, correction -2, calibration factor 0.98039. All measures above come from the same inputs.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre># instrument-calibration-calculator record 22: A Final Instrument Calibration Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ref = inp.get(&quot;reference&quot;)
+    meas = inp.get(&quot;measured&quot;)
+    points = inp.get(&quot;points&quot;)
+    tol = inp.get(&quot;tolerance&quot;)
+    if not _is_num(ref) or ref &lt; 0 or ref &gt; 1000000:
+        return {&quot;error&quot;: &quot;The reference must be a number from zero to one million.&quot;}
+    if not _is_num(meas) or meas &lt; 0 or meas &gt; 1000000:
+        return {&quot;error&quot;: &quot;The measured must be a number from zero to one million.&quot;}
+    if not _is_whole(points) or points &lt; 2 or points &gt; 1000:
+        return {&quot;error&quot;: &quot;The points must be a whole number from two to one thousand.&quot;}
+    if not _is_num(tol) or tol &lt; 0 or tol &gt; 100:
+        return {&quot;error&quot;: &quot;The tolerance must be a number from zero to one hundred.&quot;}
+    ae = _r5(meas - ref)
+    re_ = _r5(abs(ae) / ref * 100) if ref != 0 else 0.0
+    corr = _r5(ref - meas)
+    factor = _r5(ref / meas) if meas != 0 else 0.0
+    return {&quot;reference&quot;: ref, &quot;measured&quot;: meas,
+            &quot;points&quot;: int(points), &quot;tolerance&quot;: tol,
+            &quot;absolute_error&quot;: ae, &quot;relative_error_pct&quot;: re_,
+            &quot;correction&quot;: corr, &quot;calibration_factor&quot;: factor}
+def _inputs_phrase(inp):
+    return f&quot;a calibration of reference {_fmt(inp.get(&#x27;reference&#x27;))} against measured {_fmt(inp.get(&#x27;measured&#x27;))} over {_fmt(inp.get(&#x27;points&#x27;))} points with tolerance {_fmt(inp.get(&#x27;tolerance&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; , f&quot;The relative error is the absolute error over {_fmt(inp.get(&#x27;reference&#x27;))} times one hundred, which is {_fmt(res[&#x27;relative_error_pct&#x27;])}.&quot; , f&quot;The correction is {_fmt(inp.get(&#x27;reference&#x27;))} minus {_fmt(inp.get(&#x27;measured&#x27;))}, which is {_fmt(res[&#x27;correction&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the error the other way: the correction plus the measured is {_fmt(_r5(res[&#x27;correction&#x27;] + res[&#x27;measured&#x27;]))}, which is the reference.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;correction&quot;] + res[&quot;measured&quot;]) - res[&quot;reference&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;absolute error {_fmt(res[&#x27;absolute_error&#x27;])}&quot;, f&quot;relative error {_fmt(res[&#x27;relative_error_pct&#x27;])}&quot;, f&quot;correction {_fmt(res[&#x27;correction&#x27;])}&quot;, f&quot;calibration factor {_fmt(res[&#x27;calibration_factor&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        r = rng.randrange(0, 100000001) / 100
+        m = rng.randrange(0, 100000001) / 100
+        if abs(m - r) &gt; 100:
+            over += 1
+    return f&#x27;100 seeded calibrations: {over} with an absolute error over one hundred and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;reference&#x27;: 100, &#x27;measured&#x27;: 102, &#x27;points&#x27;: 10, &#x27;tolerance&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a calibration of reference 100 against measured 102 over 10 points with tolerance 5 gives absolute error 2, relative error 2, correction -2, calibration factor 0.98039.
+Equation: The absolute error is 102 minus 100, which is 2.
+All measures above come from the same inputs.</pre></li><li><h2>The Instrument Calibration Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. a calibration of reference 100 against measured 102 over 10 points with tolerance 5 gives absolute error 2, relative error 2, correction -2, calibration factor 0.98039. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre># instrument-calibration-calculator record 23: The Instrument Calibration Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ref = inp.get(&quot;reference&quot;)
+    meas = inp.get(&quot;measured&quot;)
+    points = inp.get(&quot;points&quot;)
+    tol = inp.get(&quot;tolerance&quot;)
+    if not _is_num(ref) or ref &lt; 0 or ref &gt; 1000000:
+        return {&quot;error&quot;: &quot;The reference must be a number from zero to one million.&quot;}
+    if not _is_num(meas) or meas &lt; 0 or meas &gt; 1000000:
+        return {&quot;error&quot;: &quot;The measured must be a number from zero to one million.&quot;}
+    if not _is_whole(points) or points &lt; 2 or points &gt; 1000:
+        return {&quot;error&quot;: &quot;The points must be a whole number from two to one thousand.&quot;}
+    if not _is_num(tol) or tol &lt; 0 or tol &gt; 100:
+        return {&quot;error&quot;: &quot;The tolerance must be a number from zero to one hundred.&quot;}
+    ae = _r5(meas - ref)
+    re_ = _r5(abs(ae) / ref * 100) if ref != 0 else 0.0
+    corr = _r5(ref - meas)
+    factor = _r5(ref / meas) if meas != 0 else 0.0
+    return {&quot;reference&quot;: ref, &quot;measured&quot;: meas,
+            &quot;points&quot;: int(points), &quot;tolerance&quot;: tol,
+            &quot;absolute_error&quot;: ae, &quot;relative_error_pct&quot;: re_,
+            &quot;correction&quot;: corr, &quot;calibration_factor&quot;: factor}
+def _inputs_phrase(inp):
+    return f&quot;a calibration of reference {_fmt(inp.get(&#x27;reference&#x27;))} against measured {_fmt(inp.get(&#x27;measured&#x27;))} over {_fmt(inp.get(&#x27;points&#x27;))} points with tolerance {_fmt(inp.get(&#x27;tolerance&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The absolute error is {_fmt(inp.get(&#x27;measured&#x27;))} minus {_fmt(inp.get(&#x27;reference&#x27;))}, which is {_fmt(res[&#x27;absolute_error&#x27;])}.&quot; , f&quot;The relative error is the absolute error over {_fmt(inp.get(&#x27;reference&#x27;))} times one hundred, which is {_fmt(res[&#x27;relative_error_pct&#x27;])}.&quot; , f&quot;The correction is {_fmt(inp.get(&#x27;reference&#x27;))} minus {_fmt(inp.get(&#x27;measured&#x27;))}, which is {_fmt(res[&#x27;correction&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the error the other way: the correction plus the measured is {_fmt(_r5(res[&#x27;correction&#x27;] + res[&#x27;measured&#x27;]))}, which is the reference.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;correction&quot;] + res[&quot;measured&quot;]) - res[&quot;reference&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;absolute error {_fmt(res[&#x27;absolute_error&#x27;])}&quot;, f&quot;relative error {_fmt(res[&#x27;relative_error_pct&#x27;])}&quot;, f&quot;correction {_fmt(res[&#x27;correction&#x27;])}&quot;, f&quot;calibration factor {_fmt(res[&#x27;calibration_factor&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        r = rng.randrange(0, 100000001) / 100
+        m = rng.randrange(0, 100000001) / 100
+        if abs(m - r) &gt; 100:
+            over += 1
+    return f&#x27;100 seeded calibrations: {over} with an absolute error over one hundred and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;reference&#x27;: 100, &#x27;measured&#x27;: 102, &#x27;points&#x27;: 10, &#x27;tolerance&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a calibration of reference 100 against measured 102 over 10 points with tolerance 5 gives absolute error 2, relative error 2, correction -2, calibration factor 0.98039.
+Equation: The absolute error is 102 minus 100, which is 2.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Instrument Calibration Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole instrument calibration calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What An Instrument Calibration Calculator Is; The Absolute Error; The Relative Error; The Correction; A Perfect Match; A Rejected Input; The Largest Calibration; A Large Instrument Calibration Calculator; A Small Instrument Calibration Calculator; A Whole-Number Instrument Calibration Calculator; A Decimal Calibration; The Calibration Factor; The Absolute Error, Again; Checking by Hand; Two Ways to the Same Answer; An Instrument Calibration Calculator in the Workshop; The Correction, Once More; A Longer Calibration; The Calibration Doubled; The Calibration Halved; A Hundred Instrument Calibration Calculators; A Final Instrument Calibration Calculator; The Instrument Calibration Calculator&#x27;s Limit.</p><p><b>Math proof:</b> Absolute error is the measured minus the reference. Relative error is the absolute error over the reference times one hundred. Correction is the reference minus the measured. Calibration factor is the reference over the measured. The correction plus the measured returns the reference, which is how the answers are checked.</p><p><b>Science proof:</b> An instrument is only as honest as its last calibration: a known reference is measured, the gap is weighed, and the correction brings the readings back to truth. The calculator weighs that gap.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What An Instrument Calibration Calculator Is; last: The Instrument Calibration Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What An Instrument Calibration Calculator Is; last: The Instrument Calibration Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

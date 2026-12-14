@@ -1,0 +1,3533 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Hash Rate Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The Hash Rate Calculator Database (Public)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. A hash rate calculator works out the mining arithmetic of a chain: the hashes per block, the time to find a block, the blocks per day, and the hashes per day, from the hash rate and the difficulty. It runs entirely in the browser, with no sign-in and no payment, and each answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/hash-rate-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What A Hash Rate Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One hash rate calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. A miner at 1000000000 hashes per second, on a chain of difficulty 1000, gives hashes per block 4294967296000, time per block 4294.96730 seconds, blocks per day 20.11657, hashes per day 86400000000000.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre># hash-rate-calculator record 1: What A Hash Rate Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _snap(v):
+    # Snap a value within 1e-9 relative of a whole number to that whole
+    # number (one-ulp log divergence between Python and Node, e.g. an
+    # entropy of exactly one bit, must not straddle a rounding boundary).
+    r = round(float(v))
+    if abs(float(v) - r) &lt;= 1e-9 * max(1.0, abs(r)):
+        return float(r)
+    return float(v)
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+def segments(res):
+    out = []
+    for label, key, unit in SEGMENTS:
+        s = label + &quot; &quot; + _fmt(res[key])
+        if unit:
+            s += &quot; &quot; + unit
+        out.append(s)
+    return out
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return _describe(inp) + &quot;, gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;
+
+def reject_line(inp, res):
+    return _describe(inp) + &quot;, is rejected: &quot; + res[&quot;error&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def _seeded100(make_inputs, check, label, over_phrase, under_phrase):
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = make_inputs(rng)
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and check(inp, res):
+            over += 1
+    return f&quot;100 seeded {label}: {over} {over_phrase} and {100 - over} {under_phrase}.&quot;
+
+
+SEGMENTS = [(&quot;hashes per block&quot;, &quot;hashes_per_block&quot;, &quot;&quot;),
+            (&quot;time per block&quot;, &quot;time_to_block_s&quot;, &quot;seconds&quot;),
+            (&quot;blocks per day&quot;, &quot;blocks_per_day&quot;, &quot;&quot;),
+            (&quot;hashes per day&quot;, &quot;daily_hashes&quot;, &quot;&quot;)]
+
+def _describe(inp):
+    return (&quot;A miner at &quot; + _fmt(inp.get(&quot;hash_rate_h_per_s&quot;)) +
+            &quot; hashes per second, on a chain of difficulty &quot; +
+            _fmt(inp.get(&quot;difficulty&quot;)))
+
+def _whole_or_float(v):
+    if _is_whole(v):
+        return int(v)
+    return v
+
+def calc_compute(inp):
+    rate = inp.get(&quot;hash_rate_h_per_s&quot;)
+    diff = inp.get(&quot;difficulty&quot;)
+    if not _is_num(rate) or rate &lt; 0:
+        return {&quot;error&quot;: &quot;The hash rate must be a number zero or larger.&quot;}
+    if not _is_num(diff) or diff &lt; 0:
+        return {&quot;error&quot;: &quot;The difficulty must be a number zero or larger.&quot;}
+    hashes = _whole_or_float(diff * 4294967296)
+    time_s = hashes / rate if rate &gt; 0 else 0.0
+    per_day = 86400.0 / time_s if time_s &gt; 0 else 0.0
+    daily = _whole_or_float(rate * 86400.0)
+    return {&quot;hash_rate_h_per_s&quot;: rate, &quot;difficulty&quot;: diff,
+            &quot;hashes_per_block&quot;: hashes, &quot;time_to_block_s&quot;: _r5(time_s),
+            &quot;blocks_per_day&quot;: _r5(per_day), &quot;daily_hashes&quot;: daily}
+
+def record_equation(inp, res):
+    return (&quot;The hashes per block are the difficulty times two to the thirty-second power: &quot; +
+            _fmt(res[&quot;difficulty&quot;]) + &quot; times 4294967296, is &quot; +
+            _fmt(res[&quot;hashes_per_block&quot;]) + &quot;.&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.&quot;,
+            &quot;At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.&quot;,
+            &quot;The blocks per day are 86400 over 4294.9673, which is 20.11657.&quot;,
+            &quot;The hashes per day are 1000000000 times 86400, which is 86400000000000.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The blocks per day times the time per block are &quot; +
+            _fmt(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;]) +
+            &quot;, close to eighty-six thousand four hundred seconds in a day.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;] - 86400.0) &lt;= 1.0
+
+def seeded_hundred():
+    return _seeded100(
+        lambda rng: {&quot;hash_rate_h_per_s&quot;: rng.choice([1000000, 10000000, 100000000, 1000000000, 10000000000]),
+                     &quot;difficulty&quot;: rng.choice([1, 10, 100, 1000, 10000])},
+        lambda inp, res: res[&quot;time_to_block_s&quot;] &gt; 100,
+        &quot;miners&quot;, &quot;with a time per block over one hundred seconds&quot;, &quot;at or under it&quot;)
+
+inputs = {&#x27;hash_rate_h_per_s&#x27;: 1000000000, &#x27;difficulty&#x27;: 1000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A miner at 1000000000 hashes per second, on a chain of difficulty 1000, gives hashes per block 4294967296000, time per block 4294.96730 seconds, blocks per day 20.11657, hashes per day 86400000000000.
+Equation: The hashes per block are the difficulty times two to the thirty-second power: 1000 times 4294967296, is 4294967296000.</pre></li><li><h2>The Hashes per Block</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the hashes per block of a hash rate calculator: the inputs below give the hashes per block step by step. A miner at 5000000000 hashes per second, on a chain of difficulty 2000, gives hashes per block 8589934592000, time per block 1717.98692 seconds, blocks per day 50.29142, hashes per day 432000000000000. The focus here is the hashes per block: 8589934592000.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre># hash-rate-calculator record 2: The Hashes per Block
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _snap(v):
+    # Snap a value within 1e-9 relative of a whole number to that whole
+    # number (one-ulp log divergence between Python and Node, e.g. an
+    # entropy of exactly one bit, must not straddle a rounding boundary).
+    r = round(float(v))
+    if abs(float(v) - r) &lt;= 1e-9 * max(1.0, abs(r)):
+        return float(r)
+    return float(v)
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+def segments(res):
+    out = []
+    for label, key, unit in SEGMENTS:
+        s = label + &quot; &quot; + _fmt(res[key])
+        if unit:
+            s += &quot; &quot; + unit
+        out.append(s)
+    return out
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return _describe(inp) + &quot;, gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;
+
+def reject_line(inp, res):
+    return _describe(inp) + &quot;, is rejected: &quot; + res[&quot;error&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def _seeded100(make_inputs, check, label, over_phrase, under_phrase):
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = make_inputs(rng)
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and check(inp, res):
+            over += 1
+    return f&quot;100 seeded {label}: {over} {over_phrase} and {100 - over} {under_phrase}.&quot;
+
+
+SEGMENTS = [(&quot;hashes per block&quot;, &quot;hashes_per_block&quot;, &quot;&quot;),
+            (&quot;time per block&quot;, &quot;time_to_block_s&quot;, &quot;seconds&quot;),
+            (&quot;blocks per day&quot;, &quot;blocks_per_day&quot;, &quot;&quot;),
+            (&quot;hashes per day&quot;, &quot;daily_hashes&quot;, &quot;&quot;)]
+
+def _describe(inp):
+    return (&quot;A miner at &quot; + _fmt(inp.get(&quot;hash_rate_h_per_s&quot;)) +
+            &quot; hashes per second, on a chain of difficulty &quot; +
+            _fmt(inp.get(&quot;difficulty&quot;)))
+
+def _whole_or_float(v):
+    if _is_whole(v):
+        return int(v)
+    return v
+
+def calc_compute(inp):
+    rate = inp.get(&quot;hash_rate_h_per_s&quot;)
+    diff = inp.get(&quot;difficulty&quot;)
+    if not _is_num(rate) or rate &lt; 0:
+        return {&quot;error&quot;: &quot;The hash rate must be a number zero or larger.&quot;}
+    if not _is_num(diff) or diff &lt; 0:
+        return {&quot;error&quot;: &quot;The difficulty must be a number zero or larger.&quot;}
+    hashes = _whole_or_float(diff * 4294967296)
+    time_s = hashes / rate if rate &gt; 0 else 0.0
+    per_day = 86400.0 / time_s if time_s &gt; 0 else 0.0
+    daily = _whole_or_float(rate * 86400.0)
+    return {&quot;hash_rate_h_per_s&quot;: rate, &quot;difficulty&quot;: diff,
+            &quot;hashes_per_block&quot;: hashes, &quot;time_to_block_s&quot;: _r5(time_s),
+            &quot;blocks_per_day&quot;: _r5(per_day), &quot;daily_hashes&quot;: daily}
+
+def record_equation(inp, res):
+    return (&quot;The hashes per block are the difficulty times two to the thirty-second power: &quot; +
+            _fmt(res[&quot;difficulty&quot;]) + &quot; times 4294967296, is &quot; +
+            _fmt(res[&quot;hashes_per_block&quot;]) + &quot;.&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.&quot;,
+            &quot;At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.&quot;,
+            &quot;The blocks per day are 86400 over 4294.9673, which is 20.11657.&quot;,
+            &quot;The hashes per day are 1000000000 times 86400, which is 86400000000000.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The blocks per day times the time per block are &quot; +
+            _fmt(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;]) +
+            &quot;, close to eighty-six thousand four hundred seconds in a day.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;] - 86400.0) &lt;= 1.0
+
+def seeded_hundred():
+    return _seeded100(
+        lambda rng: {&quot;hash_rate_h_per_s&quot;: rng.choice([1000000, 10000000, 100000000, 1000000000, 10000000000]),
+                     &quot;difficulty&quot;: rng.choice([1, 10, 100, 1000, 10000])},
+        lambda inp, res: res[&quot;time_to_block_s&quot;] &gt; 100,
+        &quot;miners&quot;, &quot;with a time per block over one hundred seconds&quot;, &quot;at or under it&quot;)
+
+inputs = {&#x27;hash_rate_h_per_s&#x27;: 5000000000, &#x27;difficulty&#x27;: 2000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;hashes per block&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;hashes_per_block&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A miner at 5000000000 hashes per second, on a chain of difficulty 2000, gives hashes per block 8589934592000, time per block 1717.98692 seconds, blocks per day 50.29142, hashes per day 432000000000000.
+Equation: The hashes per block are the difficulty times two to the thirty-second power: 2000 times 4294967296, is 8589934592000.
+Focus: The focus here is the hashes per block: 8589934592000.</pre></li><li><h2>The Time per Block</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the time per block of a hash rate calculator: the inputs below give the time per block step by step. A miner at 100000000 hashes per second, on a chain of difficulty 100, gives hashes per block 429496729600, time per block 4294.96730 seconds, blocks per day 20.11657, hashes per day 8640000000000. The focus here is the time per block: 4294.96730.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre># hash-rate-calculator record 3: The Time per Block
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _snap(v):
+    # Snap a value within 1e-9 relative of a whole number to that whole
+    # number (one-ulp log divergence between Python and Node, e.g. an
+    # entropy of exactly one bit, must not straddle a rounding boundary).
+    r = round(float(v))
+    if abs(float(v) - r) &lt;= 1e-9 * max(1.0, abs(r)):
+        return float(r)
+    return float(v)
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+def segments(res):
+    out = []
+    for label, key, unit in SEGMENTS:
+        s = label + &quot; &quot; + _fmt(res[key])
+        if unit:
+            s += &quot; &quot; + unit
+        out.append(s)
+    return out
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return _describe(inp) + &quot;, gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;
+
+def reject_line(inp, res):
+    return _describe(inp) + &quot;, is rejected: &quot; + res[&quot;error&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def _seeded100(make_inputs, check, label, over_phrase, under_phrase):
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = make_inputs(rng)
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and check(inp, res):
+            over += 1
+    return f&quot;100 seeded {label}: {over} {over_phrase} and {100 - over} {under_phrase}.&quot;
+
+
+SEGMENTS = [(&quot;hashes per block&quot;, &quot;hashes_per_block&quot;, &quot;&quot;),
+            (&quot;time per block&quot;, &quot;time_to_block_s&quot;, &quot;seconds&quot;),
+            (&quot;blocks per day&quot;, &quot;blocks_per_day&quot;, &quot;&quot;),
+            (&quot;hashes per day&quot;, &quot;daily_hashes&quot;, &quot;&quot;)]
+
+def _describe(inp):
+    return (&quot;A miner at &quot; + _fmt(inp.get(&quot;hash_rate_h_per_s&quot;)) +
+            &quot; hashes per second, on a chain of difficulty &quot; +
+            _fmt(inp.get(&quot;difficulty&quot;)))
+
+def _whole_or_float(v):
+    if _is_whole(v):
+        return int(v)
+    return v
+
+def calc_compute(inp):
+    rate = inp.get(&quot;hash_rate_h_per_s&quot;)
+    diff = inp.get(&quot;difficulty&quot;)
+    if not _is_num(rate) or rate &lt; 0:
+        return {&quot;error&quot;: &quot;The hash rate must be a number zero or larger.&quot;}
+    if not _is_num(diff) or diff &lt; 0:
+        return {&quot;error&quot;: &quot;The difficulty must be a number zero or larger.&quot;}
+    hashes = _whole_or_float(diff * 4294967296)
+    time_s = hashes / rate if rate &gt; 0 else 0.0
+    per_day = 86400.0 / time_s if time_s &gt; 0 else 0.0
+    daily = _whole_or_float(rate * 86400.0)
+    return {&quot;hash_rate_h_per_s&quot;: rate, &quot;difficulty&quot;: diff,
+            &quot;hashes_per_block&quot;: hashes, &quot;time_to_block_s&quot;: _r5(time_s),
+            &quot;blocks_per_day&quot;: _r5(per_day), &quot;daily_hashes&quot;: daily}
+
+def record_equation(inp, res):
+    return (&quot;The hashes per block are the difficulty times two to the thirty-second power: &quot; +
+            _fmt(res[&quot;difficulty&quot;]) + &quot; times 4294967296, is &quot; +
+            _fmt(res[&quot;hashes_per_block&quot;]) + &quot;.&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.&quot;,
+            &quot;At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.&quot;,
+            &quot;The blocks per day are 86400 over 4294.9673, which is 20.11657.&quot;,
+            &quot;The hashes per day are 1000000000 times 86400, which is 86400000000000.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The blocks per day times the time per block are &quot; +
+            _fmt(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;]) +
+            &quot;, close to eighty-six thousand four hundred seconds in a day.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;] - 86400.0) &lt;= 1.0
+
+def seeded_hundred():
+    return _seeded100(
+        lambda rng: {&quot;hash_rate_h_per_s&quot;: rng.choice([1000000, 10000000, 100000000, 1000000000, 10000000000]),
+                     &quot;difficulty&quot;: rng.choice([1, 10, 100, 1000, 10000])},
+        lambda inp, res: res[&quot;time_to_block_s&quot;] &gt; 100,
+        &quot;miners&quot;, &quot;with a time per block over one hundred seconds&quot;, &quot;at or under it&quot;)
+
+inputs = {&#x27;hash_rate_h_per_s&#x27;: 100000000, &#x27;difficulty&#x27;: 100}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;time per block&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;time_to_block_s&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A miner at 100000000 hashes per second, on a chain of difficulty 100, gives hashes per block 429496729600, time per block 4294.96730 seconds, blocks per day 20.11657, hashes per day 8640000000000.
+Equation: The hashes per block are the difficulty times two to the thirty-second power: 100 times 4294967296, is 429496729600.
+Focus: The focus here is the time per block: 4294.96730.</pre></li><li><h2>The Blocks per Day</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the blocks per day of a hash rate calculator: the inputs below give the blocks per day step by step. A miner at 10000000000 hashes per second, on a chain of difficulty 5000, gives hashes per block 21474836480000, time per block 2147.48365 seconds, blocks per day 40.23314, hashes per day 864000000000000. The focus here is the blocks per day: 40.23314.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre># hash-rate-calculator record 4: The Blocks per Day
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _snap(v):
+    # Snap a value within 1e-9 relative of a whole number to that whole
+    # number (one-ulp log divergence between Python and Node, e.g. an
+    # entropy of exactly one bit, must not straddle a rounding boundary).
+    r = round(float(v))
+    if abs(float(v) - r) &lt;= 1e-9 * max(1.0, abs(r)):
+        return float(r)
+    return float(v)
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+def segments(res):
+    out = []
+    for label, key, unit in SEGMENTS:
+        s = label + &quot; &quot; + _fmt(res[key])
+        if unit:
+            s += &quot; &quot; + unit
+        out.append(s)
+    return out
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return _describe(inp) + &quot;, gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;
+
+def reject_line(inp, res):
+    return _describe(inp) + &quot;, is rejected: &quot; + res[&quot;error&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def _seeded100(make_inputs, check, label, over_phrase, under_phrase):
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = make_inputs(rng)
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and check(inp, res):
+            over += 1
+    return f&quot;100 seeded {label}: {over} {over_phrase} and {100 - over} {under_phrase}.&quot;
+
+
+SEGMENTS = [(&quot;hashes per block&quot;, &quot;hashes_per_block&quot;, &quot;&quot;),
+            (&quot;time per block&quot;, &quot;time_to_block_s&quot;, &quot;seconds&quot;),
+            (&quot;blocks per day&quot;, &quot;blocks_per_day&quot;, &quot;&quot;),
+            (&quot;hashes per day&quot;, &quot;daily_hashes&quot;, &quot;&quot;)]
+
+def _describe(inp):
+    return (&quot;A miner at &quot; + _fmt(inp.get(&quot;hash_rate_h_per_s&quot;)) +
+            &quot; hashes per second, on a chain of difficulty &quot; +
+            _fmt(inp.get(&quot;difficulty&quot;)))
+
+def _whole_or_float(v):
+    if _is_whole(v):
+        return int(v)
+    return v
+
+def calc_compute(inp):
+    rate = inp.get(&quot;hash_rate_h_per_s&quot;)
+    diff = inp.get(&quot;difficulty&quot;)
+    if not _is_num(rate) or rate &lt; 0:
+        return {&quot;error&quot;: &quot;The hash rate must be a number zero or larger.&quot;}
+    if not _is_num(diff) or diff &lt; 0:
+        return {&quot;error&quot;: &quot;The difficulty must be a number zero or larger.&quot;}
+    hashes = _whole_or_float(diff * 4294967296)
+    time_s = hashes / rate if rate &gt; 0 else 0.0
+    per_day = 86400.0 / time_s if time_s &gt; 0 else 0.0
+    daily = _whole_or_float(rate * 86400.0)
+    return {&quot;hash_rate_h_per_s&quot;: rate, &quot;difficulty&quot;: diff,
+            &quot;hashes_per_block&quot;: hashes, &quot;time_to_block_s&quot;: _r5(time_s),
+            &quot;blocks_per_day&quot;: _r5(per_day), &quot;daily_hashes&quot;: daily}
+
+def record_equation(inp, res):
+    return (&quot;The hashes per block are the difficulty times two to the thirty-second power: &quot; +
+            _fmt(res[&quot;difficulty&quot;]) + &quot; times 4294967296, is &quot; +
+            _fmt(res[&quot;hashes_per_block&quot;]) + &quot;.&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.&quot;,
+            &quot;At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.&quot;,
+            &quot;The blocks per day are 86400 over 4294.9673, which is 20.11657.&quot;,
+            &quot;The hashes per day are 1000000000 times 86400, which is 86400000000000.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The blocks per day times the time per block are &quot; +
+            _fmt(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;]) +
+            &quot;, close to eighty-six thousand four hundred seconds in a day.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;] - 86400.0) &lt;= 1.0
+
+def seeded_hundred():
+    return _seeded100(
+        lambda rng: {&quot;hash_rate_h_per_s&quot;: rng.choice([1000000, 10000000, 100000000, 1000000000, 10000000000]),
+                     &quot;difficulty&quot;: rng.choice([1, 10, 100, 1000, 10000])},
+        lambda inp, res: res[&quot;time_to_block_s&quot;] &gt; 100,
+        &quot;miners&quot;, &quot;with a time per block over one hundred seconds&quot;, &quot;at or under it&quot;)
+
+inputs = {&#x27;hash_rate_h_per_s&#x27;: 10000000000, &#x27;difficulty&#x27;: 5000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;blocks per day&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;blocks_per_day&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A miner at 10000000000 hashes per second, on a chain of difficulty 5000, gives hashes per block 21474836480000, time per block 2147.48365 seconds, blocks per day 40.23314, hashes per day 864000000000000.
+Equation: The hashes per block are the difficulty times two to the thirty-second power: 5000 times 4294967296, is 21474836480000.
+Focus: The focus here is the blocks per day: 40.23314.</pre></li><li><h2>Zero Rate, Zero Difficulty</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. A miner at 0 hashes per second, on a chain of difficulty 0, gives hashes per block 0, time per block 0 seconds, blocks per day 0, hashes per day 0.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre># hash-rate-calculator record 5: Zero Rate, Zero Difficulty
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _snap(v):
+    # Snap a value within 1e-9 relative of a whole number to that whole
+    # number (one-ulp log divergence between Python and Node, e.g. an
+    # entropy of exactly one bit, must not straddle a rounding boundary).
+    r = round(float(v))
+    if abs(float(v) - r) &lt;= 1e-9 * max(1.0, abs(r)):
+        return float(r)
+    return float(v)
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+def segments(res):
+    out = []
+    for label, key, unit in SEGMENTS:
+        s = label + &quot; &quot; + _fmt(res[key])
+        if unit:
+            s += &quot; &quot; + unit
+        out.append(s)
+    return out
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return _describe(inp) + &quot;, gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;
+
+def reject_line(inp, res):
+    return _describe(inp) + &quot;, is rejected: &quot; + res[&quot;error&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def _seeded100(make_inputs, check, label, over_phrase, under_phrase):
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = make_inputs(rng)
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and check(inp, res):
+            over += 1
+    return f&quot;100 seeded {label}: {over} {over_phrase} and {100 - over} {under_phrase}.&quot;
+
+
+SEGMENTS = [(&quot;hashes per block&quot;, &quot;hashes_per_block&quot;, &quot;&quot;),
+            (&quot;time per block&quot;, &quot;time_to_block_s&quot;, &quot;seconds&quot;),
+            (&quot;blocks per day&quot;, &quot;blocks_per_day&quot;, &quot;&quot;),
+            (&quot;hashes per day&quot;, &quot;daily_hashes&quot;, &quot;&quot;)]
+
+def _describe(inp):
+    return (&quot;A miner at &quot; + _fmt(inp.get(&quot;hash_rate_h_per_s&quot;)) +
+            &quot; hashes per second, on a chain of difficulty &quot; +
+            _fmt(inp.get(&quot;difficulty&quot;)))
+
+def _whole_or_float(v):
+    if _is_whole(v):
+        return int(v)
+    return v
+
+def calc_compute(inp):
+    rate = inp.get(&quot;hash_rate_h_per_s&quot;)
+    diff = inp.get(&quot;difficulty&quot;)
+    if not _is_num(rate) or rate &lt; 0:
+        return {&quot;error&quot;: &quot;The hash rate must be a number zero or larger.&quot;}
+    if not _is_num(diff) or diff &lt; 0:
+        return {&quot;error&quot;: &quot;The difficulty must be a number zero or larger.&quot;}
+    hashes = _whole_or_float(diff * 4294967296)
+    time_s = hashes / rate if rate &gt; 0 else 0.0
+    per_day = 86400.0 / time_s if time_s &gt; 0 else 0.0
+    daily = _whole_or_float(rate * 86400.0)
+    return {&quot;hash_rate_h_per_s&quot;: rate, &quot;difficulty&quot;: diff,
+            &quot;hashes_per_block&quot;: hashes, &quot;time_to_block_s&quot;: _r5(time_s),
+            &quot;blocks_per_day&quot;: _r5(per_day), &quot;daily_hashes&quot;: daily}
+
+def record_equation(inp, res):
+    return (&quot;The hashes per block are the difficulty times two to the thirty-second power: &quot; +
+            _fmt(res[&quot;difficulty&quot;]) + &quot; times 4294967296, is &quot; +
+            _fmt(res[&quot;hashes_per_block&quot;]) + &quot;.&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.&quot;,
+            &quot;At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.&quot;,
+            &quot;The blocks per day are 86400 over 4294.9673, which is 20.11657.&quot;,
+            &quot;The hashes per day are 1000000000 times 86400, which is 86400000000000.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The blocks per day times the time per block are &quot; +
+            _fmt(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;]) +
+            &quot;, close to eighty-six thousand four hundred seconds in a day.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;] - 86400.0) &lt;= 1.0
+
+def seeded_hundred():
+    return _seeded100(
+        lambda rng: {&quot;hash_rate_h_per_s&quot;: rng.choice([1000000, 10000000, 100000000, 1000000000, 10000000000]),
+                     &quot;difficulty&quot;: rng.choice([1, 10, 100, 1000, 10000])},
+        lambda inp, res: res[&quot;time_to_block_s&quot;] &gt; 100,
+        &quot;miners&quot;, &quot;with a time per block over one hundred seconds&quot;, &quot;at or under it&quot;)
+
+inputs = {&#x27;hash_rate_h_per_s&#x27;: 0, &#x27;difficulty&#x27;: 0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A miner at 0 hashes per second, on a chain of difficulty 0, gives hashes per block 0, time per block 0 seconds, blocks per day 0, hashes per day 0.
+Equation: The hashes per block are the difficulty times two to the thirty-second power: 0 times 4294967296, is 0.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. A miner at -1 hashes per second, on a chain of difficulty 1000, is rejected: The hash rate must be a number zero or larger.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre># hash-rate-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _snap(v):
+    # Snap a value within 1e-9 relative of a whole number to that whole
+    # number (one-ulp log divergence between Python and Node, e.g. an
+    # entropy of exactly one bit, must not straddle a rounding boundary).
+    r = round(float(v))
+    if abs(float(v) - r) &lt;= 1e-9 * max(1.0, abs(r)):
+        return float(r)
+    return float(v)
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+def segments(res):
+    out = []
+    for label, key, unit in SEGMENTS:
+        s = label + &quot; &quot; + _fmt(res[key])
+        if unit:
+            s += &quot; &quot; + unit
+        out.append(s)
+    return out
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return _describe(inp) + &quot;, gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;
+
+def reject_line(inp, res):
+    return _describe(inp) + &quot;, is rejected: &quot; + res[&quot;error&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def _seeded100(make_inputs, check, label, over_phrase, under_phrase):
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = make_inputs(rng)
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and check(inp, res):
+            over += 1
+    return f&quot;100 seeded {label}: {over} {over_phrase} and {100 - over} {under_phrase}.&quot;
+
+
+SEGMENTS = [(&quot;hashes per block&quot;, &quot;hashes_per_block&quot;, &quot;&quot;),
+            (&quot;time per block&quot;, &quot;time_to_block_s&quot;, &quot;seconds&quot;),
+            (&quot;blocks per day&quot;, &quot;blocks_per_day&quot;, &quot;&quot;),
+            (&quot;hashes per day&quot;, &quot;daily_hashes&quot;, &quot;&quot;)]
+
+def _describe(inp):
+    return (&quot;A miner at &quot; + _fmt(inp.get(&quot;hash_rate_h_per_s&quot;)) +
+            &quot; hashes per second, on a chain of difficulty &quot; +
+            _fmt(inp.get(&quot;difficulty&quot;)))
+
+def _whole_or_float(v):
+    if _is_whole(v):
+        return int(v)
+    return v
+
+def calc_compute(inp):
+    rate = inp.get(&quot;hash_rate_h_per_s&quot;)
+    diff = inp.get(&quot;difficulty&quot;)
+    if not _is_num(rate) or rate &lt; 0:
+        return {&quot;error&quot;: &quot;The hash rate must be a number zero or larger.&quot;}
+    if not _is_num(diff) or diff &lt; 0:
+        return {&quot;error&quot;: &quot;The difficulty must be a number zero or larger.&quot;}
+    hashes = _whole_or_float(diff * 4294967296)
+    time_s = hashes / rate if rate &gt; 0 else 0.0
+    per_day = 86400.0 / time_s if time_s &gt; 0 else 0.0
+    daily = _whole_or_float(rate * 86400.0)
+    return {&quot;hash_rate_h_per_s&quot;: rate, &quot;difficulty&quot;: diff,
+            &quot;hashes_per_block&quot;: hashes, &quot;time_to_block_s&quot;: _r5(time_s),
+            &quot;blocks_per_day&quot;: _r5(per_day), &quot;daily_hashes&quot;: daily}
+
+def record_equation(inp, res):
+    return (&quot;The hashes per block are the difficulty times two to the thirty-second power: &quot; +
+            _fmt(res[&quot;difficulty&quot;]) + &quot; times 4294967296, is &quot; +
+            _fmt(res[&quot;hashes_per_block&quot;]) + &quot;.&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.&quot;,
+            &quot;At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.&quot;,
+            &quot;The blocks per day are 86400 over 4294.9673, which is 20.11657.&quot;,
+            &quot;The hashes per day are 1000000000 times 86400, which is 86400000000000.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The blocks per day times the time per block are &quot; +
+            _fmt(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;]) +
+            &quot;, close to eighty-six thousand four hundred seconds in a day.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;] - 86400.0) &lt;= 1.0
+
+def seeded_hundred():
+    return _seeded100(
+        lambda rng: {&quot;hash_rate_h_per_s&quot;: rng.choice([1000000, 10000000, 100000000, 1000000000, 10000000000]),
+                     &quot;difficulty&quot;: rng.choice([1, 10, 100, 1000, 10000])},
+        lambda inp, res: res[&quot;time_to_block_s&quot;] &gt; 100,
+        &quot;miners&quot;, &quot;with a time per block over one hundred seconds&quot;, &quot;at or under it&quot;)
+
+inputs = {&#x27;hash_rate_h_per_s&#x27;: -1, &#x27;difficulty&#x27;: 1000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A miner at -1 hashes per second, on a chain of difficulty 1000, is rejected: The hash rate must be a number zero or larger.</pre></li><li><h2>One Hash per Second</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. A miner at 1 hashes per second, on a chain of difficulty 1, gives hashes per block 4294967296, time per block 4294967296 seconds, blocks per day 0.00002, hashes per day 86400.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre># hash-rate-calculator record 7: One Hash per Second
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _snap(v):
+    # Snap a value within 1e-9 relative of a whole number to that whole
+    # number (one-ulp log divergence between Python and Node, e.g. an
+    # entropy of exactly one bit, must not straddle a rounding boundary).
+    r = round(float(v))
+    if abs(float(v) - r) &lt;= 1e-9 * max(1.0, abs(r)):
+        return float(r)
+    return float(v)
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+def segments(res):
+    out = []
+    for label, key, unit in SEGMENTS:
+        s = label + &quot; &quot; + _fmt(res[key])
+        if unit:
+            s += &quot; &quot; + unit
+        out.append(s)
+    return out
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return _describe(inp) + &quot;, gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;
+
+def reject_line(inp, res):
+    return _describe(inp) + &quot;, is rejected: &quot; + res[&quot;error&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def _seeded100(make_inputs, check, label, over_phrase, under_phrase):
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = make_inputs(rng)
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and check(inp, res):
+            over += 1
+    return f&quot;100 seeded {label}: {over} {over_phrase} and {100 - over} {under_phrase}.&quot;
+
+
+SEGMENTS = [(&quot;hashes per block&quot;, &quot;hashes_per_block&quot;, &quot;&quot;),
+            (&quot;time per block&quot;, &quot;time_to_block_s&quot;, &quot;seconds&quot;),
+            (&quot;blocks per day&quot;, &quot;blocks_per_day&quot;, &quot;&quot;),
+            (&quot;hashes per day&quot;, &quot;daily_hashes&quot;, &quot;&quot;)]
+
+def _describe(inp):
+    return (&quot;A miner at &quot; + _fmt(inp.get(&quot;hash_rate_h_per_s&quot;)) +
+            &quot; hashes per second, on a chain of difficulty &quot; +
+            _fmt(inp.get(&quot;difficulty&quot;)))
+
+def _whole_or_float(v):
+    if _is_whole(v):
+        return int(v)
+    return v
+
+def calc_compute(inp):
+    rate = inp.get(&quot;hash_rate_h_per_s&quot;)
+    diff = inp.get(&quot;difficulty&quot;)
+    if not _is_num(rate) or rate &lt; 0:
+        return {&quot;error&quot;: &quot;The hash rate must be a number zero or larger.&quot;}
+    if not _is_num(diff) or diff &lt; 0:
+        return {&quot;error&quot;: &quot;The difficulty must be a number zero or larger.&quot;}
+    hashes = _whole_or_float(diff * 4294967296)
+    time_s = hashes / rate if rate &gt; 0 else 0.0
+    per_day = 86400.0 / time_s if time_s &gt; 0 else 0.0
+    daily = _whole_or_float(rate * 86400.0)
+    return {&quot;hash_rate_h_per_s&quot;: rate, &quot;difficulty&quot;: diff,
+            &quot;hashes_per_block&quot;: hashes, &quot;time_to_block_s&quot;: _r5(time_s),
+            &quot;blocks_per_day&quot;: _r5(per_day), &quot;daily_hashes&quot;: daily}
+
+def record_equation(inp, res):
+    return (&quot;The hashes per block are the difficulty times two to the thirty-second power: &quot; +
+            _fmt(res[&quot;difficulty&quot;]) + &quot; times 4294967296, is &quot; +
+            _fmt(res[&quot;hashes_per_block&quot;]) + &quot;.&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.&quot;,
+            &quot;At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.&quot;,
+            &quot;The blocks per day are 86400 over 4294.9673, which is 20.11657.&quot;,
+            &quot;The hashes per day are 1000000000 times 86400, which is 86400000000000.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The blocks per day times the time per block are &quot; +
+            _fmt(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;]) +
+            &quot;, close to eighty-six thousand four hundred seconds in a day.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;] - 86400.0) &lt;= 1.0
+
+def seeded_hundred():
+    return _seeded100(
+        lambda rng: {&quot;hash_rate_h_per_s&quot;: rng.choice([1000000, 10000000, 100000000, 1000000000, 10000000000]),
+                     &quot;difficulty&quot;: rng.choice([1, 10, 100, 1000, 10000])},
+        lambda inp, res: res[&quot;time_to_block_s&quot;] &gt; 100,
+        &quot;miners&quot;, &quot;with a time per block over one hundred seconds&quot;, &quot;at or under it&quot;)
+
+inputs = {&#x27;hash_rate_h_per_s&#x27;: 1, &#x27;difficulty&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A miner at 1 hashes per second, on a chain of difficulty 1, gives hashes per block 4294967296, time per block 4294967296 seconds, blocks per day 0.00002, hashes per day 86400.
+Equation: The hashes per block are the difficulty times two to the thirty-second power: 1 times 4294967296, is 4294967296.</pre></li><li><h2>A Large Hash Rate Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large hash rate calculator follows the same rules as a small one: only the size changes. A miner at 1000000000000 hashes per second, on a chain of difficulty 1000000, gives hashes per block 4294967296000000, time per block 4294.96730 seconds, blocks per day 20.11657, hashes per day 86400000000000000.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre># hash-rate-calculator record 8: A Large Hash Rate Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _snap(v):
+    # Snap a value within 1e-9 relative of a whole number to that whole
+    # number (one-ulp log divergence between Python and Node, e.g. an
+    # entropy of exactly one bit, must not straddle a rounding boundary).
+    r = round(float(v))
+    if abs(float(v) - r) &lt;= 1e-9 * max(1.0, abs(r)):
+        return float(r)
+    return float(v)
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+def segments(res):
+    out = []
+    for label, key, unit in SEGMENTS:
+        s = label + &quot; &quot; + _fmt(res[key])
+        if unit:
+            s += &quot; &quot; + unit
+        out.append(s)
+    return out
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return _describe(inp) + &quot;, gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;
+
+def reject_line(inp, res):
+    return _describe(inp) + &quot;, is rejected: &quot; + res[&quot;error&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def _seeded100(make_inputs, check, label, over_phrase, under_phrase):
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = make_inputs(rng)
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and check(inp, res):
+            over += 1
+    return f&quot;100 seeded {label}: {over} {over_phrase} and {100 - over} {under_phrase}.&quot;
+
+
+SEGMENTS = [(&quot;hashes per block&quot;, &quot;hashes_per_block&quot;, &quot;&quot;),
+            (&quot;time per block&quot;, &quot;time_to_block_s&quot;, &quot;seconds&quot;),
+            (&quot;blocks per day&quot;, &quot;blocks_per_day&quot;, &quot;&quot;),
+            (&quot;hashes per day&quot;, &quot;daily_hashes&quot;, &quot;&quot;)]
+
+def _describe(inp):
+    return (&quot;A miner at &quot; + _fmt(inp.get(&quot;hash_rate_h_per_s&quot;)) +
+            &quot; hashes per second, on a chain of difficulty &quot; +
+            _fmt(inp.get(&quot;difficulty&quot;)))
+
+def _whole_or_float(v):
+    if _is_whole(v):
+        return int(v)
+    return v
+
+def calc_compute(inp):
+    rate = inp.get(&quot;hash_rate_h_per_s&quot;)
+    diff = inp.get(&quot;difficulty&quot;)
+    if not _is_num(rate) or rate &lt; 0:
+        return {&quot;error&quot;: &quot;The hash rate must be a number zero or larger.&quot;}
+    if not _is_num(diff) or diff &lt; 0:
+        return {&quot;error&quot;: &quot;The difficulty must be a number zero or larger.&quot;}
+    hashes = _whole_or_float(diff * 4294967296)
+    time_s = hashes / rate if rate &gt; 0 else 0.0
+    per_day = 86400.0 / time_s if time_s &gt; 0 else 0.0
+    daily = _whole_or_float(rate * 86400.0)
+    return {&quot;hash_rate_h_per_s&quot;: rate, &quot;difficulty&quot;: diff,
+            &quot;hashes_per_block&quot;: hashes, &quot;time_to_block_s&quot;: _r5(time_s),
+            &quot;blocks_per_day&quot;: _r5(per_day), &quot;daily_hashes&quot;: daily}
+
+def record_equation(inp, res):
+    return (&quot;The hashes per block are the difficulty times two to the thirty-second power: &quot; +
+            _fmt(res[&quot;difficulty&quot;]) + &quot; times 4294967296, is &quot; +
+            _fmt(res[&quot;hashes_per_block&quot;]) + &quot;.&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.&quot;,
+            &quot;At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.&quot;,
+            &quot;The blocks per day are 86400 over 4294.9673, which is 20.11657.&quot;,
+            &quot;The hashes per day are 1000000000 times 86400, which is 86400000000000.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The blocks per day times the time per block are &quot; +
+            _fmt(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;]) +
+            &quot;, close to eighty-six thousand four hundred seconds in a day.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;] - 86400.0) &lt;= 1.0
+
+def seeded_hundred():
+    return _seeded100(
+        lambda rng: {&quot;hash_rate_h_per_s&quot;: rng.choice([1000000, 10000000, 100000000, 1000000000, 10000000000]),
+                     &quot;difficulty&quot;: rng.choice([1, 10, 100, 1000, 10000])},
+        lambda inp, res: res[&quot;time_to_block_s&quot;] &gt; 100,
+        &quot;miners&quot;, &quot;with a time per block over one hundred seconds&quot;, &quot;at or under it&quot;)
+
+inputs = {&#x27;hash_rate_h_per_s&#x27;: 1000000000000, &#x27;difficulty&#x27;: 1000000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A miner at 1000000000000 hashes per second, on a chain of difficulty 1000000, gives hashes per block 4294967296000000, time per block 4294.96730 seconds, blocks per day 20.11657, hashes per day 86400000000000000.
+Equation: The hashes per block are the difficulty times two to the thirty-second power: 1000000 times 4294967296, is 4294967296000000.</pre></li><li><h2>A Small Hash Rate Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small hash rate calculator follows the same rules as a large one: only the size changes. A miner at 1000000 hashes per second, on a chain of difficulty 10, gives hashes per block 42949672960, time per block 42949.67296 seconds, blocks per day 2.01166, hashes per day 86400000000.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre># hash-rate-calculator record 9: A Small Hash Rate Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _snap(v):
+    # Snap a value within 1e-9 relative of a whole number to that whole
+    # number (one-ulp log divergence between Python and Node, e.g. an
+    # entropy of exactly one bit, must not straddle a rounding boundary).
+    r = round(float(v))
+    if abs(float(v) - r) &lt;= 1e-9 * max(1.0, abs(r)):
+        return float(r)
+    return float(v)
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+def segments(res):
+    out = []
+    for label, key, unit in SEGMENTS:
+        s = label + &quot; &quot; + _fmt(res[key])
+        if unit:
+            s += &quot; &quot; + unit
+        out.append(s)
+    return out
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return _describe(inp) + &quot;, gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;
+
+def reject_line(inp, res):
+    return _describe(inp) + &quot;, is rejected: &quot; + res[&quot;error&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def _seeded100(make_inputs, check, label, over_phrase, under_phrase):
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = make_inputs(rng)
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and check(inp, res):
+            over += 1
+    return f&quot;100 seeded {label}: {over} {over_phrase} and {100 - over} {under_phrase}.&quot;
+
+
+SEGMENTS = [(&quot;hashes per block&quot;, &quot;hashes_per_block&quot;, &quot;&quot;),
+            (&quot;time per block&quot;, &quot;time_to_block_s&quot;, &quot;seconds&quot;),
+            (&quot;blocks per day&quot;, &quot;blocks_per_day&quot;, &quot;&quot;),
+            (&quot;hashes per day&quot;, &quot;daily_hashes&quot;, &quot;&quot;)]
+
+def _describe(inp):
+    return (&quot;A miner at &quot; + _fmt(inp.get(&quot;hash_rate_h_per_s&quot;)) +
+            &quot; hashes per second, on a chain of difficulty &quot; +
+            _fmt(inp.get(&quot;difficulty&quot;)))
+
+def _whole_or_float(v):
+    if _is_whole(v):
+        return int(v)
+    return v
+
+def calc_compute(inp):
+    rate = inp.get(&quot;hash_rate_h_per_s&quot;)
+    diff = inp.get(&quot;difficulty&quot;)
+    if not _is_num(rate) or rate &lt; 0:
+        return {&quot;error&quot;: &quot;The hash rate must be a number zero or larger.&quot;}
+    if not _is_num(diff) or diff &lt; 0:
+        return {&quot;error&quot;: &quot;The difficulty must be a number zero or larger.&quot;}
+    hashes = _whole_or_float(diff * 4294967296)
+    time_s = hashes / rate if rate &gt; 0 else 0.0
+    per_day = 86400.0 / time_s if time_s &gt; 0 else 0.0
+    daily = _whole_or_float(rate * 86400.0)
+    return {&quot;hash_rate_h_per_s&quot;: rate, &quot;difficulty&quot;: diff,
+            &quot;hashes_per_block&quot;: hashes, &quot;time_to_block_s&quot;: _r5(time_s),
+            &quot;blocks_per_day&quot;: _r5(per_day), &quot;daily_hashes&quot;: daily}
+
+def record_equation(inp, res):
+    return (&quot;The hashes per block are the difficulty times two to the thirty-second power: &quot; +
+            _fmt(res[&quot;difficulty&quot;]) + &quot; times 4294967296, is &quot; +
+            _fmt(res[&quot;hashes_per_block&quot;]) + &quot;.&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.&quot;,
+            &quot;At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.&quot;,
+            &quot;The blocks per day are 86400 over 4294.9673, which is 20.11657.&quot;,
+            &quot;The hashes per day are 1000000000 times 86400, which is 86400000000000.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The blocks per day times the time per block are &quot; +
+            _fmt(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;]) +
+            &quot;, close to eighty-six thousand four hundred seconds in a day.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;] - 86400.0) &lt;= 1.0
+
+def seeded_hundred():
+    return _seeded100(
+        lambda rng: {&quot;hash_rate_h_per_s&quot;: rng.choice([1000000, 10000000, 100000000, 1000000000, 10000000000]),
+                     &quot;difficulty&quot;: rng.choice([1, 10, 100, 1000, 10000])},
+        lambda inp, res: res[&quot;time_to_block_s&quot;] &gt; 100,
+        &quot;miners&quot;, &quot;with a time per block over one hundred seconds&quot;, &quot;at or under it&quot;)
+
+inputs = {&#x27;hash_rate_h_per_s&#x27;: 1000000, &#x27;difficulty&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A miner at 1000000 hashes per second, on a chain of difficulty 10, gives hashes per block 42949672960, time per block 42949.67296 seconds, blocks per day 2.01166, hashes per day 86400000000.
+Equation: The hashes per block are the difficulty times two to the thirty-second power: 10 times 4294967296, is 42949672960.</pre></li><li><h2>A Whole-Number Hash Rate Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. A miner at 100000000 hashes per second, on a chain of difficulty 100, gives hashes per block 429496729600, time per block 4294.96730 seconds, blocks per day 20.11657, hashes per day 8640000000000.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre># hash-rate-calculator record 10: A Whole-Number Hash Rate Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _snap(v):
+    # Snap a value within 1e-9 relative of a whole number to that whole
+    # number (one-ulp log divergence between Python and Node, e.g. an
+    # entropy of exactly one bit, must not straddle a rounding boundary).
+    r = round(float(v))
+    if abs(float(v) - r) &lt;= 1e-9 * max(1.0, abs(r)):
+        return float(r)
+    return float(v)
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+def segments(res):
+    out = []
+    for label, key, unit in SEGMENTS:
+        s = label + &quot; &quot; + _fmt(res[key])
+        if unit:
+            s += &quot; &quot; + unit
+        out.append(s)
+    return out
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return _describe(inp) + &quot;, gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;
+
+def reject_line(inp, res):
+    return _describe(inp) + &quot;, is rejected: &quot; + res[&quot;error&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def _seeded100(make_inputs, check, label, over_phrase, under_phrase):
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = make_inputs(rng)
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and check(inp, res):
+            over += 1
+    return f&quot;100 seeded {label}: {over} {over_phrase} and {100 - over} {under_phrase}.&quot;
+
+
+SEGMENTS = [(&quot;hashes per block&quot;, &quot;hashes_per_block&quot;, &quot;&quot;),
+            (&quot;time per block&quot;, &quot;time_to_block_s&quot;, &quot;seconds&quot;),
+            (&quot;blocks per day&quot;, &quot;blocks_per_day&quot;, &quot;&quot;),
+            (&quot;hashes per day&quot;, &quot;daily_hashes&quot;, &quot;&quot;)]
+
+def _describe(inp):
+    return (&quot;A miner at &quot; + _fmt(inp.get(&quot;hash_rate_h_per_s&quot;)) +
+            &quot; hashes per second, on a chain of difficulty &quot; +
+            _fmt(inp.get(&quot;difficulty&quot;)))
+
+def _whole_or_float(v):
+    if _is_whole(v):
+        return int(v)
+    return v
+
+def calc_compute(inp):
+    rate = inp.get(&quot;hash_rate_h_per_s&quot;)
+    diff = inp.get(&quot;difficulty&quot;)
+    if not _is_num(rate) or rate &lt; 0:
+        return {&quot;error&quot;: &quot;The hash rate must be a number zero or larger.&quot;}
+    if not _is_num(diff) or diff &lt; 0:
+        return {&quot;error&quot;: &quot;The difficulty must be a number zero or larger.&quot;}
+    hashes = _whole_or_float(diff * 4294967296)
+    time_s = hashes / rate if rate &gt; 0 else 0.0
+    per_day = 86400.0 / time_s if time_s &gt; 0 else 0.0
+    daily = _whole_or_float(rate * 86400.0)
+    return {&quot;hash_rate_h_per_s&quot;: rate, &quot;difficulty&quot;: diff,
+            &quot;hashes_per_block&quot;: hashes, &quot;time_to_block_s&quot;: _r5(time_s),
+            &quot;blocks_per_day&quot;: _r5(per_day), &quot;daily_hashes&quot;: daily}
+
+def record_equation(inp, res):
+    return (&quot;The hashes per block are the difficulty times two to the thirty-second power: &quot; +
+            _fmt(res[&quot;difficulty&quot;]) + &quot; times 4294967296, is &quot; +
+            _fmt(res[&quot;hashes_per_block&quot;]) + &quot;.&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.&quot;,
+            &quot;At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.&quot;,
+            &quot;The blocks per day are 86400 over 4294.9673, which is 20.11657.&quot;,
+            &quot;The hashes per day are 1000000000 times 86400, which is 86400000000000.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The blocks per day times the time per block are &quot; +
+            _fmt(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;]) +
+            &quot;, close to eighty-six thousand four hundred seconds in a day.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;] - 86400.0) &lt;= 1.0
+
+def seeded_hundred():
+    return _seeded100(
+        lambda rng: {&quot;hash_rate_h_per_s&quot;: rng.choice([1000000, 10000000, 100000000, 1000000000, 10000000000]),
+                     &quot;difficulty&quot;: rng.choice([1, 10, 100, 1000, 10000])},
+        lambda inp, res: res[&quot;time_to_block_s&quot;] &gt; 100,
+        &quot;miners&quot;, &quot;with a time per block over one hundred seconds&quot;, &quot;at or under it&quot;)
+
+inputs = {&#x27;hash_rate_h_per_s&#x27;: 100000000, &#x27;difficulty&#x27;: 100}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A miner at 100000000 hashes per second, on a chain of difficulty 100, gives hashes per block 429496729600, time per block 4294.96730 seconds, blocks per day 20.11657, hashes per day 8640000000000.
+Equation: The hashes per block are the difficulty times two to the thirty-second power: 100 times 4294967296, is 429496729600.</pre></li><li><h2>A Decimal Rate</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. A miner at 2500000000 hashes per second, on a chain of difficulty 500, gives hashes per block 2147483648000, time per block 858.99346 seconds, blocks per day 100.58284, hashes per day 216000000000000.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre># hash-rate-calculator record 11: A Decimal Rate
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _snap(v):
+    # Snap a value within 1e-9 relative of a whole number to that whole
+    # number (one-ulp log divergence between Python and Node, e.g. an
+    # entropy of exactly one bit, must not straddle a rounding boundary).
+    r = round(float(v))
+    if abs(float(v) - r) &lt;= 1e-9 * max(1.0, abs(r)):
+        return float(r)
+    return float(v)
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+def segments(res):
+    out = []
+    for label, key, unit in SEGMENTS:
+        s = label + &quot; &quot; + _fmt(res[key])
+        if unit:
+            s += &quot; &quot; + unit
+        out.append(s)
+    return out
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return _describe(inp) + &quot;, gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;
+
+def reject_line(inp, res):
+    return _describe(inp) + &quot;, is rejected: &quot; + res[&quot;error&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def _seeded100(make_inputs, check, label, over_phrase, under_phrase):
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = make_inputs(rng)
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and check(inp, res):
+            over += 1
+    return f&quot;100 seeded {label}: {over} {over_phrase} and {100 - over} {under_phrase}.&quot;
+
+
+SEGMENTS = [(&quot;hashes per block&quot;, &quot;hashes_per_block&quot;, &quot;&quot;),
+            (&quot;time per block&quot;, &quot;time_to_block_s&quot;, &quot;seconds&quot;),
+            (&quot;blocks per day&quot;, &quot;blocks_per_day&quot;, &quot;&quot;),
+            (&quot;hashes per day&quot;, &quot;daily_hashes&quot;, &quot;&quot;)]
+
+def _describe(inp):
+    return (&quot;A miner at &quot; + _fmt(inp.get(&quot;hash_rate_h_per_s&quot;)) +
+            &quot; hashes per second, on a chain of difficulty &quot; +
+            _fmt(inp.get(&quot;difficulty&quot;)))
+
+def _whole_or_float(v):
+    if _is_whole(v):
+        return int(v)
+    return v
+
+def calc_compute(inp):
+    rate = inp.get(&quot;hash_rate_h_per_s&quot;)
+    diff = inp.get(&quot;difficulty&quot;)
+    if not _is_num(rate) or rate &lt; 0:
+        return {&quot;error&quot;: &quot;The hash rate must be a number zero or larger.&quot;}
+    if not _is_num(diff) or diff &lt; 0:
+        return {&quot;error&quot;: &quot;The difficulty must be a number zero or larger.&quot;}
+    hashes = _whole_or_float(diff * 4294967296)
+    time_s = hashes / rate if rate &gt; 0 else 0.0
+    per_day = 86400.0 / time_s if time_s &gt; 0 else 0.0
+    daily = _whole_or_float(rate * 86400.0)
+    return {&quot;hash_rate_h_per_s&quot;: rate, &quot;difficulty&quot;: diff,
+            &quot;hashes_per_block&quot;: hashes, &quot;time_to_block_s&quot;: _r5(time_s),
+            &quot;blocks_per_day&quot;: _r5(per_day), &quot;daily_hashes&quot;: daily}
+
+def record_equation(inp, res):
+    return (&quot;The hashes per block are the difficulty times two to the thirty-second power: &quot; +
+            _fmt(res[&quot;difficulty&quot;]) + &quot; times 4294967296, is &quot; +
+            _fmt(res[&quot;hashes_per_block&quot;]) + &quot;.&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.&quot;,
+            &quot;At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.&quot;,
+            &quot;The blocks per day are 86400 over 4294.9673, which is 20.11657.&quot;,
+            &quot;The hashes per day are 1000000000 times 86400, which is 86400000000000.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The blocks per day times the time per block are &quot; +
+            _fmt(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;]) +
+            &quot;, close to eighty-six thousand four hundred seconds in a day.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;] - 86400.0) &lt;= 1.0
+
+def seeded_hundred():
+    return _seeded100(
+        lambda rng: {&quot;hash_rate_h_per_s&quot;: rng.choice([1000000, 10000000, 100000000, 1000000000, 10000000000]),
+                     &quot;difficulty&quot;: rng.choice([1, 10, 100, 1000, 10000])},
+        lambda inp, res: res[&quot;time_to_block_s&quot;] &gt; 100,
+        &quot;miners&quot;, &quot;with a time per block over one hundred seconds&quot;, &quot;at or under it&quot;)
+
+inputs = {&#x27;hash_rate_h_per_s&#x27;: 2500000000, &#x27;difficulty&#x27;: 500}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A miner at 2500000000 hashes per second, on a chain of difficulty 500, gives hashes per block 2147483648000, time per block 858.99346 seconds, blocks per day 100.58284, hashes per day 216000000000000.
+Equation: The hashes per block are the difficulty times two to the thirty-second power: 500 times 4294967296, is 2147483648000.</pre></li><li><h2>The Hashes per Day</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the hashes per day of a hash rate calculator: the inputs below give the hashes per day step by step. A miner at 3000000000 hashes per second, on a chain of difficulty 1500, gives hashes per block 6442450944000, time per block 2147.48365 seconds, blocks per day 40.23314, hashes per day 259200000000000. The focus here is the hashes per day: 259200000000000.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre># hash-rate-calculator record 12: The Hashes per Day
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _snap(v):
+    # Snap a value within 1e-9 relative of a whole number to that whole
+    # number (one-ulp log divergence between Python and Node, e.g. an
+    # entropy of exactly one bit, must not straddle a rounding boundary).
+    r = round(float(v))
+    if abs(float(v) - r) &lt;= 1e-9 * max(1.0, abs(r)):
+        return float(r)
+    return float(v)
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+def segments(res):
+    out = []
+    for label, key, unit in SEGMENTS:
+        s = label + &quot; &quot; + _fmt(res[key])
+        if unit:
+            s += &quot; &quot; + unit
+        out.append(s)
+    return out
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return _describe(inp) + &quot;, gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;
+
+def reject_line(inp, res):
+    return _describe(inp) + &quot;, is rejected: &quot; + res[&quot;error&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def _seeded100(make_inputs, check, label, over_phrase, under_phrase):
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = make_inputs(rng)
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and check(inp, res):
+            over += 1
+    return f&quot;100 seeded {label}: {over} {over_phrase} and {100 - over} {under_phrase}.&quot;
+
+
+SEGMENTS = [(&quot;hashes per block&quot;, &quot;hashes_per_block&quot;, &quot;&quot;),
+            (&quot;time per block&quot;, &quot;time_to_block_s&quot;, &quot;seconds&quot;),
+            (&quot;blocks per day&quot;, &quot;blocks_per_day&quot;, &quot;&quot;),
+            (&quot;hashes per day&quot;, &quot;daily_hashes&quot;, &quot;&quot;)]
+
+def _describe(inp):
+    return (&quot;A miner at &quot; + _fmt(inp.get(&quot;hash_rate_h_per_s&quot;)) +
+            &quot; hashes per second, on a chain of difficulty &quot; +
+            _fmt(inp.get(&quot;difficulty&quot;)))
+
+def _whole_or_float(v):
+    if _is_whole(v):
+        return int(v)
+    return v
+
+def calc_compute(inp):
+    rate = inp.get(&quot;hash_rate_h_per_s&quot;)
+    diff = inp.get(&quot;difficulty&quot;)
+    if not _is_num(rate) or rate &lt; 0:
+        return {&quot;error&quot;: &quot;The hash rate must be a number zero or larger.&quot;}
+    if not _is_num(diff) or diff &lt; 0:
+        return {&quot;error&quot;: &quot;The difficulty must be a number zero or larger.&quot;}
+    hashes = _whole_or_float(diff * 4294967296)
+    time_s = hashes / rate if rate &gt; 0 else 0.0
+    per_day = 86400.0 / time_s if time_s &gt; 0 else 0.0
+    daily = _whole_or_float(rate * 86400.0)
+    return {&quot;hash_rate_h_per_s&quot;: rate, &quot;difficulty&quot;: diff,
+            &quot;hashes_per_block&quot;: hashes, &quot;time_to_block_s&quot;: _r5(time_s),
+            &quot;blocks_per_day&quot;: _r5(per_day), &quot;daily_hashes&quot;: daily}
+
+def record_equation(inp, res):
+    return (&quot;The hashes per block are the difficulty times two to the thirty-second power: &quot; +
+            _fmt(res[&quot;difficulty&quot;]) + &quot; times 4294967296, is &quot; +
+            _fmt(res[&quot;hashes_per_block&quot;]) + &quot;.&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.&quot;,
+            &quot;At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.&quot;,
+            &quot;The blocks per day are 86400 over 4294.9673, which is 20.11657.&quot;,
+            &quot;The hashes per day are 1000000000 times 86400, which is 86400000000000.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The blocks per day times the time per block are &quot; +
+            _fmt(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;]) +
+            &quot;, close to eighty-six thousand four hundred seconds in a day.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;] - 86400.0) &lt;= 1.0
+
+def seeded_hundred():
+    return _seeded100(
+        lambda rng: {&quot;hash_rate_h_per_s&quot;: rng.choice([1000000, 10000000, 100000000, 1000000000, 10000000000]),
+                     &quot;difficulty&quot;: rng.choice([1, 10, 100, 1000, 10000])},
+        lambda inp, res: res[&quot;time_to_block_s&quot;] &gt; 100,
+        &quot;miners&quot;, &quot;with a time per block over one hundred seconds&quot;, &quot;at or under it&quot;)
+
+inputs = {&#x27;hash_rate_h_per_s&#x27;: 3000000000, &#x27;difficulty&#x27;: 1500}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;hashes per day&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;daily_hashes&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A miner at 3000000000 hashes per second, on a chain of difficulty 1500, gives hashes per block 6442450944000, time per block 2147.48365 seconds, blocks per day 40.23314, hashes per day 259200000000000.
+Equation: The hashes per block are the difficulty times two to the thirty-second power: 1500 times 4294967296, is 6442450944000.
+Focus: The focus here is the hashes per day: 259200000000000.</pre></li><li><h2>The Hashes per Block, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the hashes per block, again of a hash rate calculator: the inputs below give the hashes per block, again step by step. A miner at 7000000000 hashes per second, on a chain of difficulty 700, gives hashes per block 3006477107200, time per block 429.49673 seconds, blocks per day 201.16568, hashes per day 604800000000000. The focus here is the hashes per block, again: 3006477107200.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre># hash-rate-calculator record 13: The Hashes per Block, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _snap(v):
+    # Snap a value within 1e-9 relative of a whole number to that whole
+    # number (one-ulp log divergence between Python and Node, e.g. an
+    # entropy of exactly one bit, must not straddle a rounding boundary).
+    r = round(float(v))
+    if abs(float(v) - r) &lt;= 1e-9 * max(1.0, abs(r)):
+        return float(r)
+    return float(v)
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+def segments(res):
+    out = []
+    for label, key, unit in SEGMENTS:
+        s = label + &quot; &quot; + _fmt(res[key])
+        if unit:
+            s += &quot; &quot; + unit
+        out.append(s)
+    return out
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return _describe(inp) + &quot;, gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;
+
+def reject_line(inp, res):
+    return _describe(inp) + &quot;, is rejected: &quot; + res[&quot;error&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def _seeded100(make_inputs, check, label, over_phrase, under_phrase):
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = make_inputs(rng)
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and check(inp, res):
+            over += 1
+    return f&quot;100 seeded {label}: {over} {over_phrase} and {100 - over} {under_phrase}.&quot;
+
+
+SEGMENTS = [(&quot;hashes per block&quot;, &quot;hashes_per_block&quot;, &quot;&quot;),
+            (&quot;time per block&quot;, &quot;time_to_block_s&quot;, &quot;seconds&quot;),
+            (&quot;blocks per day&quot;, &quot;blocks_per_day&quot;, &quot;&quot;),
+            (&quot;hashes per day&quot;, &quot;daily_hashes&quot;, &quot;&quot;)]
+
+def _describe(inp):
+    return (&quot;A miner at &quot; + _fmt(inp.get(&quot;hash_rate_h_per_s&quot;)) +
+            &quot; hashes per second, on a chain of difficulty &quot; +
+            _fmt(inp.get(&quot;difficulty&quot;)))
+
+def _whole_or_float(v):
+    if _is_whole(v):
+        return int(v)
+    return v
+
+def calc_compute(inp):
+    rate = inp.get(&quot;hash_rate_h_per_s&quot;)
+    diff = inp.get(&quot;difficulty&quot;)
+    if not _is_num(rate) or rate &lt; 0:
+        return {&quot;error&quot;: &quot;The hash rate must be a number zero or larger.&quot;}
+    if not _is_num(diff) or diff &lt; 0:
+        return {&quot;error&quot;: &quot;The difficulty must be a number zero or larger.&quot;}
+    hashes = _whole_or_float(diff * 4294967296)
+    time_s = hashes / rate if rate &gt; 0 else 0.0
+    per_day = 86400.0 / time_s if time_s &gt; 0 else 0.0
+    daily = _whole_or_float(rate * 86400.0)
+    return {&quot;hash_rate_h_per_s&quot;: rate, &quot;difficulty&quot;: diff,
+            &quot;hashes_per_block&quot;: hashes, &quot;time_to_block_s&quot;: _r5(time_s),
+            &quot;blocks_per_day&quot;: _r5(per_day), &quot;daily_hashes&quot;: daily}
+
+def record_equation(inp, res):
+    return (&quot;The hashes per block are the difficulty times two to the thirty-second power: &quot; +
+            _fmt(res[&quot;difficulty&quot;]) + &quot; times 4294967296, is &quot; +
+            _fmt(res[&quot;hashes_per_block&quot;]) + &quot;.&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.&quot;,
+            &quot;At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.&quot;,
+            &quot;The blocks per day are 86400 over 4294.9673, which is 20.11657.&quot;,
+            &quot;The hashes per day are 1000000000 times 86400, which is 86400000000000.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The blocks per day times the time per block are &quot; +
+            _fmt(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;]) +
+            &quot;, close to eighty-six thousand four hundred seconds in a day.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;] - 86400.0) &lt;= 1.0
+
+def seeded_hundred():
+    return _seeded100(
+        lambda rng: {&quot;hash_rate_h_per_s&quot;: rng.choice([1000000, 10000000, 100000000, 1000000000, 10000000000]),
+                     &quot;difficulty&quot;: rng.choice([1, 10, 100, 1000, 10000])},
+        lambda inp, res: res[&quot;time_to_block_s&quot;] &gt; 100,
+        &quot;miners&quot;, &quot;with a time per block over one hundred seconds&quot;, &quot;at or under it&quot;)
+
+inputs = {&#x27;hash_rate_h_per_s&#x27;: 7000000000, &#x27;difficulty&#x27;: 700}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;hashes per block, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;hashes_per_block&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A miner at 7000000000 hashes per second, on a chain of difficulty 700, gives hashes per block 3006477107200, time per block 429.49673 seconds, blocks per day 201.16568, hashes per day 604800000000000.
+Equation: The hashes per block are the difficulty times two to the thirty-second power: 700 times 4294967296, is 3006477107200.
+Focus: The focus here is the hashes per block, again: 3006477107200.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. A miner at 1000000000 hashes per second, on a chain of difficulty 1000, gives hashes per block 4294967296000, time per block 4294.96730 seconds, blocks per day 20.11657, hashes per day 86400000000000.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre># hash-rate-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _snap(v):
+    # Snap a value within 1e-9 relative of a whole number to that whole
+    # number (one-ulp log divergence between Python and Node, e.g. an
+    # entropy of exactly one bit, must not straddle a rounding boundary).
+    r = round(float(v))
+    if abs(float(v) - r) &lt;= 1e-9 * max(1.0, abs(r)):
+        return float(r)
+    return float(v)
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+def segments(res):
+    out = []
+    for label, key, unit in SEGMENTS:
+        s = label + &quot; &quot; + _fmt(res[key])
+        if unit:
+            s += &quot; &quot; + unit
+        out.append(s)
+    return out
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return _describe(inp) + &quot;, gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;
+
+def reject_line(inp, res):
+    return _describe(inp) + &quot;, is rejected: &quot; + res[&quot;error&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def _seeded100(make_inputs, check, label, over_phrase, under_phrase):
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = make_inputs(rng)
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and check(inp, res):
+            over += 1
+    return f&quot;100 seeded {label}: {over} {over_phrase} and {100 - over} {under_phrase}.&quot;
+
+
+SEGMENTS = [(&quot;hashes per block&quot;, &quot;hashes_per_block&quot;, &quot;&quot;),
+            (&quot;time per block&quot;, &quot;time_to_block_s&quot;, &quot;seconds&quot;),
+            (&quot;blocks per day&quot;, &quot;blocks_per_day&quot;, &quot;&quot;),
+            (&quot;hashes per day&quot;, &quot;daily_hashes&quot;, &quot;&quot;)]
+
+def _describe(inp):
+    return (&quot;A miner at &quot; + _fmt(inp.get(&quot;hash_rate_h_per_s&quot;)) +
+            &quot; hashes per second, on a chain of difficulty &quot; +
+            _fmt(inp.get(&quot;difficulty&quot;)))
+
+def _whole_or_float(v):
+    if _is_whole(v):
+        return int(v)
+    return v
+
+def calc_compute(inp):
+    rate = inp.get(&quot;hash_rate_h_per_s&quot;)
+    diff = inp.get(&quot;difficulty&quot;)
+    if not _is_num(rate) or rate &lt; 0:
+        return {&quot;error&quot;: &quot;The hash rate must be a number zero or larger.&quot;}
+    if not _is_num(diff) or diff &lt; 0:
+        return {&quot;error&quot;: &quot;The difficulty must be a number zero or larger.&quot;}
+    hashes = _whole_or_float(diff * 4294967296)
+    time_s = hashes / rate if rate &gt; 0 else 0.0
+    per_day = 86400.0 / time_s if time_s &gt; 0 else 0.0
+    daily = _whole_or_float(rate * 86400.0)
+    return {&quot;hash_rate_h_per_s&quot;: rate, &quot;difficulty&quot;: diff,
+            &quot;hashes_per_block&quot;: hashes, &quot;time_to_block_s&quot;: _r5(time_s),
+            &quot;blocks_per_day&quot;: _r5(per_day), &quot;daily_hashes&quot;: daily}
+
+def record_equation(inp, res):
+    return (&quot;The hashes per block are the difficulty times two to the thirty-second power: &quot; +
+            _fmt(res[&quot;difficulty&quot;]) + &quot; times 4294967296, is &quot; +
+            _fmt(res[&quot;hashes_per_block&quot;]) + &quot;.&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.&quot;,
+            &quot;At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.&quot;,
+            &quot;The blocks per day are 86400 over 4294.9673, which is 20.11657.&quot;,
+            &quot;The hashes per day are 1000000000 times 86400, which is 86400000000000.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The blocks per day times the time per block are &quot; +
+            _fmt(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;]) +
+            &quot;, close to eighty-six thousand four hundred seconds in a day.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;] - 86400.0) &lt;= 1.0
+
+def seeded_hundred():
+    return _seeded100(
+        lambda rng: {&quot;hash_rate_h_per_s&quot;: rng.choice([1000000, 10000000, 100000000, 1000000000, 10000000000]),
+                     &quot;difficulty&quot;: rng.choice([1, 10, 100, 1000, 10000])},
+        lambda inp, res: res[&quot;time_to_block_s&quot;] &gt; 100,
+        &quot;miners&quot;, &quot;with a time per block over one hundred seconds&quot;, &quot;at or under it&quot;)
+
+inputs = {&#x27;hash_rate_h_per_s&#x27;: 1000000000, &#x27;difficulty&#x27;: 1000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: A miner at 1000000000 hashes per second, on a chain of difficulty 1000, gives hashes per block 4294967296000, time per block 4294.96730 seconds, blocks per day 20.11657, hashes per day 86400000000000.
+Equation: The hashes per block are the difficulty times two to the thirty-second power: 1000 times 4294967296, is 4294967296000.
+Step: A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.
+Step: At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.
+Step: The blocks per day are 86400 over 4294.9673, which is 20.11657.
+Step: The hashes per day are 1000000000 times 86400, which is 86400000000000.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. A miner at 1000000000 hashes per second, on a chain of difficulty 1000, gives hashes per block 4294967296000, time per block 4294.96730 seconds, blocks per day 20.11657, hashes per day 86400000000000.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre># hash-rate-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _snap(v):
+    # Snap a value within 1e-9 relative of a whole number to that whole
+    # number (one-ulp log divergence between Python and Node, e.g. an
+    # entropy of exactly one bit, must not straddle a rounding boundary).
+    r = round(float(v))
+    if abs(float(v) - r) &lt;= 1e-9 * max(1.0, abs(r)):
+        return float(r)
+    return float(v)
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+def segments(res):
+    out = []
+    for label, key, unit in SEGMENTS:
+        s = label + &quot; &quot; + _fmt(res[key])
+        if unit:
+            s += &quot; &quot; + unit
+        out.append(s)
+    return out
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return _describe(inp) + &quot;, gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;
+
+def reject_line(inp, res):
+    return _describe(inp) + &quot;, is rejected: &quot; + res[&quot;error&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def _seeded100(make_inputs, check, label, over_phrase, under_phrase):
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = make_inputs(rng)
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and check(inp, res):
+            over += 1
+    return f&quot;100 seeded {label}: {over} {over_phrase} and {100 - over} {under_phrase}.&quot;
+
+
+SEGMENTS = [(&quot;hashes per block&quot;, &quot;hashes_per_block&quot;, &quot;&quot;),
+            (&quot;time per block&quot;, &quot;time_to_block_s&quot;, &quot;seconds&quot;),
+            (&quot;blocks per day&quot;, &quot;blocks_per_day&quot;, &quot;&quot;),
+            (&quot;hashes per day&quot;, &quot;daily_hashes&quot;, &quot;&quot;)]
+
+def _describe(inp):
+    return (&quot;A miner at &quot; + _fmt(inp.get(&quot;hash_rate_h_per_s&quot;)) +
+            &quot; hashes per second, on a chain of difficulty &quot; +
+            _fmt(inp.get(&quot;difficulty&quot;)))
+
+def _whole_or_float(v):
+    if _is_whole(v):
+        return int(v)
+    return v
+
+def calc_compute(inp):
+    rate = inp.get(&quot;hash_rate_h_per_s&quot;)
+    diff = inp.get(&quot;difficulty&quot;)
+    if not _is_num(rate) or rate &lt; 0:
+        return {&quot;error&quot;: &quot;The hash rate must be a number zero or larger.&quot;}
+    if not _is_num(diff) or diff &lt; 0:
+        return {&quot;error&quot;: &quot;The difficulty must be a number zero or larger.&quot;}
+    hashes = _whole_or_float(diff * 4294967296)
+    time_s = hashes / rate if rate &gt; 0 else 0.0
+    per_day = 86400.0 / time_s if time_s &gt; 0 else 0.0
+    daily = _whole_or_float(rate * 86400.0)
+    return {&quot;hash_rate_h_per_s&quot;: rate, &quot;difficulty&quot;: diff,
+            &quot;hashes_per_block&quot;: hashes, &quot;time_to_block_s&quot;: _r5(time_s),
+            &quot;blocks_per_day&quot;: _r5(per_day), &quot;daily_hashes&quot;: daily}
+
+def record_equation(inp, res):
+    return (&quot;The hashes per block are the difficulty times two to the thirty-second power: &quot; +
+            _fmt(res[&quot;difficulty&quot;]) + &quot; times 4294967296, is &quot; +
+            _fmt(res[&quot;hashes_per_block&quot;]) + &quot;.&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.&quot;,
+            &quot;At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.&quot;,
+            &quot;The blocks per day are 86400 over 4294.9673, which is 20.11657.&quot;,
+            &quot;The hashes per day are 1000000000 times 86400, which is 86400000000000.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The blocks per day times the time per block are &quot; +
+            _fmt(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;]) +
+            &quot;, close to eighty-six thousand four hundred seconds in a day.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;] - 86400.0) &lt;= 1.0
+
+def seeded_hundred():
+    return _seeded100(
+        lambda rng: {&quot;hash_rate_h_per_s&quot;: rng.choice([1000000, 10000000, 100000000, 1000000000, 10000000000]),
+                     &quot;difficulty&quot;: rng.choice([1, 10, 100, 1000, 10000])},
+        lambda inp, res: res[&quot;time_to_block_s&quot;] &gt; 100,
+        &quot;miners&quot;, &quot;with a time per block over one hundred seconds&quot;, &quot;at or under it&quot;)
+
+inputs = {&#x27;hash_rate_h_per_s&#x27;: 1000000000, &#x27;difficulty&#x27;: 1000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: A miner at 1000000000 hashes per second, on a chain of difficulty 1000, gives hashes per block 4294967296000, time per block 4294.96730 seconds, blocks per day 20.11657, hashes per day 86400000000000.
+Equation: The hashes per block are the difficulty times two to the thirty-second power: 1000 times 4294967296, is 4294967296000.
+Second way: The blocks per day times the time per block are 86400.01034, close to eighty-six thousand four hundred seconds in a day.
+The two ways agree: True.</pre></li><li><h2>A Hash Rate Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A hash rate calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. A miner at 5000000000 hashes per second, on a chain of difficulty 2000, gives hashes per block 8589934592000, time per block 1717.98692 seconds, blocks per day 50.29142, hashes per day 432000000000000.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre># hash-rate-calculator record 16: A Hash Rate Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _snap(v):
+    # Snap a value within 1e-9 relative of a whole number to that whole
+    # number (one-ulp log divergence between Python and Node, e.g. an
+    # entropy of exactly one bit, must not straddle a rounding boundary).
+    r = round(float(v))
+    if abs(float(v) - r) &lt;= 1e-9 * max(1.0, abs(r)):
+        return float(r)
+    return float(v)
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+def segments(res):
+    out = []
+    for label, key, unit in SEGMENTS:
+        s = label + &quot; &quot; + _fmt(res[key])
+        if unit:
+            s += &quot; &quot; + unit
+        out.append(s)
+    return out
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return _describe(inp) + &quot;, gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;
+
+def reject_line(inp, res):
+    return _describe(inp) + &quot;, is rejected: &quot; + res[&quot;error&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def _seeded100(make_inputs, check, label, over_phrase, under_phrase):
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = make_inputs(rng)
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and check(inp, res):
+            over += 1
+    return f&quot;100 seeded {label}: {over} {over_phrase} and {100 - over} {under_phrase}.&quot;
+
+
+SEGMENTS = [(&quot;hashes per block&quot;, &quot;hashes_per_block&quot;, &quot;&quot;),
+            (&quot;time per block&quot;, &quot;time_to_block_s&quot;, &quot;seconds&quot;),
+            (&quot;blocks per day&quot;, &quot;blocks_per_day&quot;, &quot;&quot;),
+            (&quot;hashes per day&quot;, &quot;daily_hashes&quot;, &quot;&quot;)]
+
+def _describe(inp):
+    return (&quot;A miner at &quot; + _fmt(inp.get(&quot;hash_rate_h_per_s&quot;)) +
+            &quot; hashes per second, on a chain of difficulty &quot; +
+            _fmt(inp.get(&quot;difficulty&quot;)))
+
+def _whole_or_float(v):
+    if _is_whole(v):
+        return int(v)
+    return v
+
+def calc_compute(inp):
+    rate = inp.get(&quot;hash_rate_h_per_s&quot;)
+    diff = inp.get(&quot;difficulty&quot;)
+    if not _is_num(rate) or rate &lt; 0:
+        return {&quot;error&quot;: &quot;The hash rate must be a number zero or larger.&quot;}
+    if not _is_num(diff) or diff &lt; 0:
+        return {&quot;error&quot;: &quot;The difficulty must be a number zero or larger.&quot;}
+    hashes = _whole_or_float(diff * 4294967296)
+    time_s = hashes / rate if rate &gt; 0 else 0.0
+    per_day = 86400.0 / time_s if time_s &gt; 0 else 0.0
+    daily = _whole_or_float(rate * 86400.0)
+    return {&quot;hash_rate_h_per_s&quot;: rate, &quot;difficulty&quot;: diff,
+            &quot;hashes_per_block&quot;: hashes, &quot;time_to_block_s&quot;: _r5(time_s),
+            &quot;blocks_per_day&quot;: _r5(per_day), &quot;daily_hashes&quot;: daily}
+
+def record_equation(inp, res):
+    return (&quot;The hashes per block are the difficulty times two to the thirty-second power: &quot; +
+            _fmt(res[&quot;difficulty&quot;]) + &quot; times 4294967296, is &quot; +
+            _fmt(res[&quot;hashes_per_block&quot;]) + &quot;.&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.&quot;,
+            &quot;At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.&quot;,
+            &quot;The blocks per day are 86400 over 4294.9673, which is 20.11657.&quot;,
+            &quot;The hashes per day are 1000000000 times 86400, which is 86400000000000.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The blocks per day times the time per block are &quot; +
+            _fmt(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;]) +
+            &quot;, close to eighty-six thousand four hundred seconds in a day.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;] - 86400.0) &lt;= 1.0
+
+def seeded_hundred():
+    return _seeded100(
+        lambda rng: {&quot;hash_rate_h_per_s&quot;: rng.choice([1000000, 10000000, 100000000, 1000000000, 10000000000]),
+                     &quot;difficulty&quot;: rng.choice([1, 10, 100, 1000, 10000])},
+        lambda inp, res: res[&quot;time_to_block_s&quot;] &gt; 100,
+        &quot;miners&quot;, &quot;with a time per block over one hundred seconds&quot;, &quot;at or under it&quot;)
+
+inputs = {&#x27;hash_rate_h_per_s&#x27;: 5000000000, &#x27;difficulty&#x27;: 2000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A miner at 5000000000 hashes per second, on a chain of difficulty 2000, gives hashes per block 8589934592000, time per block 1717.98692 seconds, blocks per day 50.29142, hashes per day 432000000000000.
+Equation: The hashes per block are the difficulty times two to the thirty-second power: 2000 times 4294967296, is 8589934592000.</pre></li><li><h2>The Time per Block, Once More</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the time per block, once more of a hash rate calculator: the inputs below give the time per block, once more step by step. A miner at 4000000000 hashes per second, on a chain of difficulty 2500, gives hashes per block 10737418240000, time per block 2684.35456 seconds, blocks per day 32.18651, hashes per day 345600000000000. The focus here is the time per block, once more: 2684.35456.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre># hash-rate-calculator record 17: The Time per Block, Once More
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _snap(v):
+    # Snap a value within 1e-9 relative of a whole number to that whole
+    # number (one-ulp log divergence between Python and Node, e.g. an
+    # entropy of exactly one bit, must not straddle a rounding boundary).
+    r = round(float(v))
+    if abs(float(v) - r) &lt;= 1e-9 * max(1.0, abs(r)):
+        return float(r)
+    return float(v)
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+def segments(res):
+    out = []
+    for label, key, unit in SEGMENTS:
+        s = label + &quot; &quot; + _fmt(res[key])
+        if unit:
+            s += &quot; &quot; + unit
+        out.append(s)
+    return out
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return _describe(inp) + &quot;, gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;
+
+def reject_line(inp, res):
+    return _describe(inp) + &quot;, is rejected: &quot; + res[&quot;error&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def _seeded100(make_inputs, check, label, over_phrase, under_phrase):
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = make_inputs(rng)
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and check(inp, res):
+            over += 1
+    return f&quot;100 seeded {label}: {over} {over_phrase} and {100 - over} {under_phrase}.&quot;
+
+
+SEGMENTS = [(&quot;hashes per block&quot;, &quot;hashes_per_block&quot;, &quot;&quot;),
+            (&quot;time per block&quot;, &quot;time_to_block_s&quot;, &quot;seconds&quot;),
+            (&quot;blocks per day&quot;, &quot;blocks_per_day&quot;, &quot;&quot;),
+            (&quot;hashes per day&quot;, &quot;daily_hashes&quot;, &quot;&quot;)]
+
+def _describe(inp):
+    return (&quot;A miner at &quot; + _fmt(inp.get(&quot;hash_rate_h_per_s&quot;)) +
+            &quot; hashes per second, on a chain of difficulty &quot; +
+            _fmt(inp.get(&quot;difficulty&quot;)))
+
+def _whole_or_float(v):
+    if _is_whole(v):
+        return int(v)
+    return v
+
+def calc_compute(inp):
+    rate = inp.get(&quot;hash_rate_h_per_s&quot;)
+    diff = inp.get(&quot;difficulty&quot;)
+    if not _is_num(rate) or rate &lt; 0:
+        return {&quot;error&quot;: &quot;The hash rate must be a number zero or larger.&quot;}
+    if not _is_num(diff) or diff &lt; 0:
+        return {&quot;error&quot;: &quot;The difficulty must be a number zero or larger.&quot;}
+    hashes = _whole_or_float(diff * 4294967296)
+    time_s = hashes / rate if rate &gt; 0 else 0.0
+    per_day = 86400.0 / time_s if time_s &gt; 0 else 0.0
+    daily = _whole_or_float(rate * 86400.0)
+    return {&quot;hash_rate_h_per_s&quot;: rate, &quot;difficulty&quot;: diff,
+            &quot;hashes_per_block&quot;: hashes, &quot;time_to_block_s&quot;: _r5(time_s),
+            &quot;blocks_per_day&quot;: _r5(per_day), &quot;daily_hashes&quot;: daily}
+
+def record_equation(inp, res):
+    return (&quot;The hashes per block are the difficulty times two to the thirty-second power: &quot; +
+            _fmt(res[&quot;difficulty&quot;]) + &quot; times 4294967296, is &quot; +
+            _fmt(res[&quot;hashes_per_block&quot;]) + &quot;.&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.&quot;,
+            &quot;At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.&quot;,
+            &quot;The blocks per day are 86400 over 4294.9673, which is 20.11657.&quot;,
+            &quot;The hashes per day are 1000000000 times 86400, which is 86400000000000.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The blocks per day times the time per block are &quot; +
+            _fmt(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;]) +
+            &quot;, close to eighty-six thousand four hundred seconds in a day.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;] - 86400.0) &lt;= 1.0
+
+def seeded_hundred():
+    return _seeded100(
+        lambda rng: {&quot;hash_rate_h_per_s&quot;: rng.choice([1000000, 10000000, 100000000, 1000000000, 10000000000]),
+                     &quot;difficulty&quot;: rng.choice([1, 10, 100, 1000, 10000])},
+        lambda inp, res: res[&quot;time_to_block_s&quot;] &gt; 100,
+        &quot;miners&quot;, &quot;with a time per block over one hundred seconds&quot;, &quot;at or under it&quot;)
+
+inputs = {&#x27;hash_rate_h_per_s&#x27;: 4000000000, &#x27;difficulty&#x27;: 2500}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;time per block, once more&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;time_to_block_s&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A miner at 4000000000 hashes per second, on a chain of difficulty 2500, gives hashes per block 10737418240000, time per block 2684.35456 seconds, blocks per day 32.18651, hashes per day 345600000000000.
+Equation: The hashes per block are the difficulty times two to the thirty-second power: 2500 times 4294967296, is 10737418240000.
+Focus: The focus here is the time per block, once more: 2684.35456.</pre></li><li><h2>A Longer Search</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. A miner at 10000000000 hashes per second, on a chain of difficulty 5000, gives hashes per block 21474836480000, time per block 2147.48365 seconds, blocks per day 40.23314, hashes per day 864000000000000.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre># hash-rate-calculator record 18: A Longer Search
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _snap(v):
+    # Snap a value within 1e-9 relative of a whole number to that whole
+    # number (one-ulp log divergence between Python and Node, e.g. an
+    # entropy of exactly one bit, must not straddle a rounding boundary).
+    r = round(float(v))
+    if abs(float(v) - r) &lt;= 1e-9 * max(1.0, abs(r)):
+        return float(r)
+    return float(v)
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+def segments(res):
+    out = []
+    for label, key, unit in SEGMENTS:
+        s = label + &quot; &quot; + _fmt(res[key])
+        if unit:
+            s += &quot; &quot; + unit
+        out.append(s)
+    return out
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return _describe(inp) + &quot;, gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;
+
+def reject_line(inp, res):
+    return _describe(inp) + &quot;, is rejected: &quot; + res[&quot;error&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def _seeded100(make_inputs, check, label, over_phrase, under_phrase):
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = make_inputs(rng)
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and check(inp, res):
+            over += 1
+    return f&quot;100 seeded {label}: {over} {over_phrase} and {100 - over} {under_phrase}.&quot;
+
+
+SEGMENTS = [(&quot;hashes per block&quot;, &quot;hashes_per_block&quot;, &quot;&quot;),
+            (&quot;time per block&quot;, &quot;time_to_block_s&quot;, &quot;seconds&quot;),
+            (&quot;blocks per day&quot;, &quot;blocks_per_day&quot;, &quot;&quot;),
+            (&quot;hashes per day&quot;, &quot;daily_hashes&quot;, &quot;&quot;)]
+
+def _describe(inp):
+    return (&quot;A miner at &quot; + _fmt(inp.get(&quot;hash_rate_h_per_s&quot;)) +
+            &quot; hashes per second, on a chain of difficulty &quot; +
+            _fmt(inp.get(&quot;difficulty&quot;)))
+
+def _whole_or_float(v):
+    if _is_whole(v):
+        return int(v)
+    return v
+
+def calc_compute(inp):
+    rate = inp.get(&quot;hash_rate_h_per_s&quot;)
+    diff = inp.get(&quot;difficulty&quot;)
+    if not _is_num(rate) or rate &lt; 0:
+        return {&quot;error&quot;: &quot;The hash rate must be a number zero or larger.&quot;}
+    if not _is_num(diff) or diff &lt; 0:
+        return {&quot;error&quot;: &quot;The difficulty must be a number zero or larger.&quot;}
+    hashes = _whole_or_float(diff * 4294967296)
+    time_s = hashes / rate if rate &gt; 0 else 0.0
+    per_day = 86400.0 / time_s if time_s &gt; 0 else 0.0
+    daily = _whole_or_float(rate * 86400.0)
+    return {&quot;hash_rate_h_per_s&quot;: rate, &quot;difficulty&quot;: diff,
+            &quot;hashes_per_block&quot;: hashes, &quot;time_to_block_s&quot;: _r5(time_s),
+            &quot;blocks_per_day&quot;: _r5(per_day), &quot;daily_hashes&quot;: daily}
+
+def record_equation(inp, res):
+    return (&quot;The hashes per block are the difficulty times two to the thirty-second power: &quot; +
+            _fmt(res[&quot;difficulty&quot;]) + &quot; times 4294967296, is &quot; +
+            _fmt(res[&quot;hashes_per_block&quot;]) + &quot;.&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.&quot;,
+            &quot;At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.&quot;,
+            &quot;The blocks per day are 86400 over 4294.9673, which is 20.11657.&quot;,
+            &quot;The hashes per day are 1000000000 times 86400, which is 86400000000000.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The blocks per day times the time per block are &quot; +
+            _fmt(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;]) +
+            &quot;, close to eighty-six thousand four hundred seconds in a day.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;] - 86400.0) &lt;= 1.0
+
+def seeded_hundred():
+    return _seeded100(
+        lambda rng: {&quot;hash_rate_h_per_s&quot;: rng.choice([1000000, 10000000, 100000000, 1000000000, 10000000000]),
+                     &quot;difficulty&quot;: rng.choice([1, 10, 100, 1000, 10000])},
+        lambda inp, res: res[&quot;time_to_block_s&quot;] &gt; 100,
+        &quot;miners&quot;, &quot;with a time per block over one hundred seconds&quot;, &quot;at or under it&quot;)
+
+inputs = {&#x27;hash_rate_h_per_s&#x27;: 10000000000, &#x27;difficulty&#x27;: 5000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A miner at 10000000000 hashes per second, on a chain of difficulty 5000, gives hashes per block 21474836480000, time per block 2147.48365 seconds, blocks per day 40.23314, hashes per day 864000000000000.
+Equation: The hashes per block are the difficulty times two to the thirty-second power: 5000 times 4294967296, is 21474836480000.</pre></li><li><h2>The Miner Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. A miner at 2000000000 hashes per second, on a chain of difficulty 2000, gives hashes per block 8589934592000, time per block 4294.96730 seconds, blocks per day 20.11657, hashes per day 172800000000000. Each input is twice the textbook input.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre># hash-rate-calculator record 19: The Miner Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _snap(v):
+    # Snap a value within 1e-9 relative of a whole number to that whole
+    # number (one-ulp log divergence between Python and Node, e.g. an
+    # entropy of exactly one bit, must not straddle a rounding boundary).
+    r = round(float(v))
+    if abs(float(v) - r) &lt;= 1e-9 * max(1.0, abs(r)):
+        return float(r)
+    return float(v)
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+def segments(res):
+    out = []
+    for label, key, unit in SEGMENTS:
+        s = label + &quot; &quot; + _fmt(res[key])
+        if unit:
+            s += &quot; &quot; + unit
+        out.append(s)
+    return out
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return _describe(inp) + &quot;, gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;
+
+def reject_line(inp, res):
+    return _describe(inp) + &quot;, is rejected: &quot; + res[&quot;error&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def _seeded100(make_inputs, check, label, over_phrase, under_phrase):
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = make_inputs(rng)
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and check(inp, res):
+            over += 1
+    return f&quot;100 seeded {label}: {over} {over_phrase} and {100 - over} {under_phrase}.&quot;
+
+
+SEGMENTS = [(&quot;hashes per block&quot;, &quot;hashes_per_block&quot;, &quot;&quot;),
+            (&quot;time per block&quot;, &quot;time_to_block_s&quot;, &quot;seconds&quot;),
+            (&quot;blocks per day&quot;, &quot;blocks_per_day&quot;, &quot;&quot;),
+            (&quot;hashes per day&quot;, &quot;daily_hashes&quot;, &quot;&quot;)]
+
+def _describe(inp):
+    return (&quot;A miner at &quot; + _fmt(inp.get(&quot;hash_rate_h_per_s&quot;)) +
+            &quot; hashes per second, on a chain of difficulty &quot; +
+            _fmt(inp.get(&quot;difficulty&quot;)))
+
+def _whole_or_float(v):
+    if _is_whole(v):
+        return int(v)
+    return v
+
+def calc_compute(inp):
+    rate = inp.get(&quot;hash_rate_h_per_s&quot;)
+    diff = inp.get(&quot;difficulty&quot;)
+    if not _is_num(rate) or rate &lt; 0:
+        return {&quot;error&quot;: &quot;The hash rate must be a number zero or larger.&quot;}
+    if not _is_num(diff) or diff &lt; 0:
+        return {&quot;error&quot;: &quot;The difficulty must be a number zero or larger.&quot;}
+    hashes = _whole_or_float(diff * 4294967296)
+    time_s = hashes / rate if rate &gt; 0 else 0.0
+    per_day = 86400.0 / time_s if time_s &gt; 0 else 0.0
+    daily = _whole_or_float(rate * 86400.0)
+    return {&quot;hash_rate_h_per_s&quot;: rate, &quot;difficulty&quot;: diff,
+            &quot;hashes_per_block&quot;: hashes, &quot;time_to_block_s&quot;: _r5(time_s),
+            &quot;blocks_per_day&quot;: _r5(per_day), &quot;daily_hashes&quot;: daily}
+
+def record_equation(inp, res):
+    return (&quot;The hashes per block are the difficulty times two to the thirty-second power: &quot; +
+            _fmt(res[&quot;difficulty&quot;]) + &quot; times 4294967296, is &quot; +
+            _fmt(res[&quot;hashes_per_block&quot;]) + &quot;.&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.&quot;,
+            &quot;At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.&quot;,
+            &quot;The blocks per day are 86400 over 4294.9673, which is 20.11657.&quot;,
+            &quot;The hashes per day are 1000000000 times 86400, which is 86400000000000.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The blocks per day times the time per block are &quot; +
+            _fmt(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;]) +
+            &quot;, close to eighty-six thousand four hundred seconds in a day.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;] - 86400.0) &lt;= 1.0
+
+def seeded_hundred():
+    return _seeded100(
+        lambda rng: {&quot;hash_rate_h_per_s&quot;: rng.choice([1000000, 10000000, 100000000, 1000000000, 10000000000]),
+                     &quot;difficulty&quot;: rng.choice([1, 10, 100, 1000, 10000])},
+        lambda inp, res: res[&quot;time_to_block_s&quot;] &gt; 100,
+        &quot;miners&quot;, &quot;with a time per block over one hundred seconds&quot;, &quot;at or under it&quot;)
+
+inputs = {&#x27;hash_rate_h_per_s&#x27;: 2000000000, &#x27;difficulty&#x27;: 2000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: A miner at 2000000000 hashes per second, on a chain of difficulty 2000, gives hashes per block 8589934592000, time per block 4294.96730 seconds, blocks per day 20.11657, hashes per day 172800000000000.
+Equation: The hashes per block are the difficulty times two to the thirty-second power: 2000 times 4294967296, is 8589934592000.
+Each input is twice the textbook input.</pre></li><li><h2>The Miner Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. A miner at 500000000 hashes per second, on a chain of difficulty 500, gives hashes per block 2147483648000, time per block 4294.96730 seconds, blocks per day 20.11657, hashes per day 43200000000000. Each input is half the textbook input.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre># hash-rate-calculator record 20: The Miner Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _snap(v):
+    # Snap a value within 1e-9 relative of a whole number to that whole
+    # number (one-ulp log divergence between Python and Node, e.g. an
+    # entropy of exactly one bit, must not straddle a rounding boundary).
+    r = round(float(v))
+    if abs(float(v) - r) &lt;= 1e-9 * max(1.0, abs(r)):
+        return float(r)
+    return float(v)
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+def segments(res):
+    out = []
+    for label, key, unit in SEGMENTS:
+        s = label + &quot; &quot; + _fmt(res[key])
+        if unit:
+            s += &quot; &quot; + unit
+        out.append(s)
+    return out
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return _describe(inp) + &quot;, gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;
+
+def reject_line(inp, res):
+    return _describe(inp) + &quot;, is rejected: &quot; + res[&quot;error&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def _seeded100(make_inputs, check, label, over_phrase, under_phrase):
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = make_inputs(rng)
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and check(inp, res):
+            over += 1
+    return f&quot;100 seeded {label}: {over} {over_phrase} and {100 - over} {under_phrase}.&quot;
+
+
+SEGMENTS = [(&quot;hashes per block&quot;, &quot;hashes_per_block&quot;, &quot;&quot;),
+            (&quot;time per block&quot;, &quot;time_to_block_s&quot;, &quot;seconds&quot;),
+            (&quot;blocks per day&quot;, &quot;blocks_per_day&quot;, &quot;&quot;),
+            (&quot;hashes per day&quot;, &quot;daily_hashes&quot;, &quot;&quot;)]
+
+def _describe(inp):
+    return (&quot;A miner at &quot; + _fmt(inp.get(&quot;hash_rate_h_per_s&quot;)) +
+            &quot; hashes per second, on a chain of difficulty &quot; +
+            _fmt(inp.get(&quot;difficulty&quot;)))
+
+def _whole_or_float(v):
+    if _is_whole(v):
+        return int(v)
+    return v
+
+def calc_compute(inp):
+    rate = inp.get(&quot;hash_rate_h_per_s&quot;)
+    diff = inp.get(&quot;difficulty&quot;)
+    if not _is_num(rate) or rate &lt; 0:
+        return {&quot;error&quot;: &quot;The hash rate must be a number zero or larger.&quot;}
+    if not _is_num(diff) or diff &lt; 0:
+        return {&quot;error&quot;: &quot;The difficulty must be a number zero or larger.&quot;}
+    hashes = _whole_or_float(diff * 4294967296)
+    time_s = hashes / rate if rate &gt; 0 else 0.0
+    per_day = 86400.0 / time_s if time_s &gt; 0 else 0.0
+    daily = _whole_or_float(rate * 86400.0)
+    return {&quot;hash_rate_h_per_s&quot;: rate, &quot;difficulty&quot;: diff,
+            &quot;hashes_per_block&quot;: hashes, &quot;time_to_block_s&quot;: _r5(time_s),
+            &quot;blocks_per_day&quot;: _r5(per_day), &quot;daily_hashes&quot;: daily}
+
+def record_equation(inp, res):
+    return (&quot;The hashes per block are the difficulty times two to the thirty-second power: &quot; +
+            _fmt(res[&quot;difficulty&quot;]) + &quot; times 4294967296, is &quot; +
+            _fmt(res[&quot;hashes_per_block&quot;]) + &quot;.&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.&quot;,
+            &quot;At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.&quot;,
+            &quot;The blocks per day are 86400 over 4294.9673, which is 20.11657.&quot;,
+            &quot;The hashes per day are 1000000000 times 86400, which is 86400000000000.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The blocks per day times the time per block are &quot; +
+            _fmt(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;]) +
+            &quot;, close to eighty-six thousand four hundred seconds in a day.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;] - 86400.0) &lt;= 1.0
+
+def seeded_hundred():
+    return _seeded100(
+        lambda rng: {&quot;hash_rate_h_per_s&quot;: rng.choice([1000000, 10000000, 100000000, 1000000000, 10000000000]),
+                     &quot;difficulty&quot;: rng.choice([1, 10, 100, 1000, 10000])},
+        lambda inp, res: res[&quot;time_to_block_s&quot;] &gt; 100,
+        &quot;miners&quot;, &quot;with a time per block over one hundred seconds&quot;, &quot;at or under it&quot;)
+
+inputs = {&#x27;hash_rate_h_per_s&#x27;: 500000000, &#x27;difficulty&#x27;: 500}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: A miner at 500000000 hashes per second, on a chain of difficulty 500, gives hashes per block 2147483648000, time per block 4294.96730 seconds, blocks per day 20.11657, hashes per day 43200000000000.
+Equation: The hashes per block are the difficulty times two to the thirty-second power: 500 times 4294967296, is 2147483648000.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Hash Rate Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded hash rate calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded miners: 73 with a time per block over one hundred seconds and 27 at or under it.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre># hash-rate-calculator record 21: A Hundred Hash Rate Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _snap(v):
+    # Snap a value within 1e-9 relative of a whole number to that whole
+    # number (one-ulp log divergence between Python and Node, e.g. an
+    # entropy of exactly one bit, must not straddle a rounding boundary).
+    r = round(float(v))
+    if abs(float(v) - r) &lt;= 1e-9 * max(1.0, abs(r)):
+        return float(r)
+    return float(v)
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+def segments(res):
+    out = []
+    for label, key, unit in SEGMENTS:
+        s = label + &quot; &quot; + _fmt(res[key])
+        if unit:
+            s += &quot; &quot; + unit
+        out.append(s)
+    return out
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return _describe(inp) + &quot;, gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;
+
+def reject_line(inp, res):
+    return _describe(inp) + &quot;, is rejected: &quot; + res[&quot;error&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def _seeded100(make_inputs, check, label, over_phrase, under_phrase):
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = make_inputs(rng)
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and check(inp, res):
+            over += 1
+    return f&quot;100 seeded {label}: {over} {over_phrase} and {100 - over} {under_phrase}.&quot;
+
+
+SEGMENTS = [(&quot;hashes per block&quot;, &quot;hashes_per_block&quot;, &quot;&quot;),
+            (&quot;time per block&quot;, &quot;time_to_block_s&quot;, &quot;seconds&quot;),
+            (&quot;blocks per day&quot;, &quot;blocks_per_day&quot;, &quot;&quot;),
+            (&quot;hashes per day&quot;, &quot;daily_hashes&quot;, &quot;&quot;)]
+
+def _describe(inp):
+    return (&quot;A miner at &quot; + _fmt(inp.get(&quot;hash_rate_h_per_s&quot;)) +
+            &quot; hashes per second, on a chain of difficulty &quot; +
+            _fmt(inp.get(&quot;difficulty&quot;)))
+
+def _whole_or_float(v):
+    if _is_whole(v):
+        return int(v)
+    return v
+
+def calc_compute(inp):
+    rate = inp.get(&quot;hash_rate_h_per_s&quot;)
+    diff = inp.get(&quot;difficulty&quot;)
+    if not _is_num(rate) or rate &lt; 0:
+        return {&quot;error&quot;: &quot;The hash rate must be a number zero or larger.&quot;}
+    if not _is_num(diff) or diff &lt; 0:
+        return {&quot;error&quot;: &quot;The difficulty must be a number zero or larger.&quot;}
+    hashes = _whole_or_float(diff * 4294967296)
+    time_s = hashes / rate if rate &gt; 0 else 0.0
+    per_day = 86400.0 / time_s if time_s &gt; 0 else 0.0
+    daily = _whole_or_float(rate * 86400.0)
+    return {&quot;hash_rate_h_per_s&quot;: rate, &quot;difficulty&quot;: diff,
+            &quot;hashes_per_block&quot;: hashes, &quot;time_to_block_s&quot;: _r5(time_s),
+            &quot;blocks_per_day&quot;: _r5(per_day), &quot;daily_hashes&quot;: daily}
+
+def record_equation(inp, res):
+    return (&quot;The hashes per block are the difficulty times two to the thirty-second power: &quot; +
+            _fmt(res[&quot;difficulty&quot;]) + &quot; times 4294967296, is &quot; +
+            _fmt(res[&quot;hashes_per_block&quot;]) + &quot;.&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.&quot;,
+            &quot;At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.&quot;,
+            &quot;The blocks per day are 86400 over 4294.9673, which is 20.11657.&quot;,
+            &quot;The hashes per day are 1000000000 times 86400, which is 86400000000000.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The blocks per day times the time per block are &quot; +
+            _fmt(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;]) +
+            &quot;, close to eighty-six thousand four hundred seconds in a day.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;] - 86400.0) &lt;= 1.0
+
+def seeded_hundred():
+    return _seeded100(
+        lambda rng: {&quot;hash_rate_h_per_s&quot;: rng.choice([1000000, 10000000, 100000000, 1000000000, 10000000000]),
+                     &quot;difficulty&quot;: rng.choice([1, 10, 100, 1000, 10000])},
+        lambda inp, res: res[&quot;time_to_block_s&quot;] &gt; 100,
+        &quot;miners&quot;, &quot;with a time per block over one hundred seconds&quot;, &quot;at or under it&quot;)
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded miners: 73 with a time per block over one hundred seconds and 27 at or under it.</pre></li><li><h2>A Final Hash Rate Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final hash rate calculator gathers every measure at once, so the whole calculator can be seen in one worked example. A miner at 1000000000 hashes per second, on a chain of difficulty 1000, gives hashes per block 4294967296000, time per block 4294.96730 seconds, blocks per day 20.11657, hashes per day 86400000000000. All measures above come from the same inputs.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre># hash-rate-calculator record 22: A Final Hash Rate Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _snap(v):
+    # Snap a value within 1e-9 relative of a whole number to that whole
+    # number (one-ulp log divergence between Python and Node, e.g. an
+    # entropy of exactly one bit, must not straddle a rounding boundary).
+    r = round(float(v))
+    if abs(float(v) - r) &lt;= 1e-9 * max(1.0, abs(r)):
+        return float(r)
+    return float(v)
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+def segments(res):
+    out = []
+    for label, key, unit in SEGMENTS:
+        s = label + &quot; &quot; + _fmt(res[key])
+        if unit:
+            s += &quot; &quot; + unit
+        out.append(s)
+    return out
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return _describe(inp) + &quot;, gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;
+
+def reject_line(inp, res):
+    return _describe(inp) + &quot;, is rejected: &quot; + res[&quot;error&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def _seeded100(make_inputs, check, label, over_phrase, under_phrase):
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = make_inputs(rng)
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and check(inp, res):
+            over += 1
+    return f&quot;100 seeded {label}: {over} {over_phrase} and {100 - over} {under_phrase}.&quot;
+
+
+SEGMENTS = [(&quot;hashes per block&quot;, &quot;hashes_per_block&quot;, &quot;&quot;),
+            (&quot;time per block&quot;, &quot;time_to_block_s&quot;, &quot;seconds&quot;),
+            (&quot;blocks per day&quot;, &quot;blocks_per_day&quot;, &quot;&quot;),
+            (&quot;hashes per day&quot;, &quot;daily_hashes&quot;, &quot;&quot;)]
+
+def _describe(inp):
+    return (&quot;A miner at &quot; + _fmt(inp.get(&quot;hash_rate_h_per_s&quot;)) +
+            &quot; hashes per second, on a chain of difficulty &quot; +
+            _fmt(inp.get(&quot;difficulty&quot;)))
+
+def _whole_or_float(v):
+    if _is_whole(v):
+        return int(v)
+    return v
+
+def calc_compute(inp):
+    rate = inp.get(&quot;hash_rate_h_per_s&quot;)
+    diff = inp.get(&quot;difficulty&quot;)
+    if not _is_num(rate) or rate &lt; 0:
+        return {&quot;error&quot;: &quot;The hash rate must be a number zero or larger.&quot;}
+    if not _is_num(diff) or diff &lt; 0:
+        return {&quot;error&quot;: &quot;The difficulty must be a number zero or larger.&quot;}
+    hashes = _whole_or_float(diff * 4294967296)
+    time_s = hashes / rate if rate &gt; 0 else 0.0
+    per_day = 86400.0 / time_s if time_s &gt; 0 else 0.0
+    daily = _whole_or_float(rate * 86400.0)
+    return {&quot;hash_rate_h_per_s&quot;: rate, &quot;difficulty&quot;: diff,
+            &quot;hashes_per_block&quot;: hashes, &quot;time_to_block_s&quot;: _r5(time_s),
+            &quot;blocks_per_day&quot;: _r5(per_day), &quot;daily_hashes&quot;: daily}
+
+def record_equation(inp, res):
+    return (&quot;The hashes per block are the difficulty times two to the thirty-second power: &quot; +
+            _fmt(res[&quot;difficulty&quot;]) + &quot; times 4294967296, is &quot; +
+            _fmt(res[&quot;hashes_per_block&quot;]) + &quot;.&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.&quot;,
+            &quot;At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.&quot;,
+            &quot;The blocks per day are 86400 over 4294.9673, which is 20.11657.&quot;,
+            &quot;The hashes per day are 1000000000 times 86400, which is 86400000000000.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The blocks per day times the time per block are &quot; +
+            _fmt(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;]) +
+            &quot;, close to eighty-six thousand four hundred seconds in a day.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;] - 86400.0) &lt;= 1.0
+
+def seeded_hundred():
+    return _seeded100(
+        lambda rng: {&quot;hash_rate_h_per_s&quot;: rng.choice([1000000, 10000000, 100000000, 1000000000, 10000000000]),
+                     &quot;difficulty&quot;: rng.choice([1, 10, 100, 1000, 10000])},
+        lambda inp, res: res[&quot;time_to_block_s&quot;] &gt; 100,
+        &quot;miners&quot;, &quot;with a time per block over one hundred seconds&quot;, &quot;at or under it&quot;)
+
+inputs = {&#x27;hash_rate_h_per_s&#x27;: 1000000000, &#x27;difficulty&#x27;: 1000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: A miner at 1000000000 hashes per second, on a chain of difficulty 1000, gives hashes per block 4294967296000, time per block 4294.96730 seconds, blocks per day 20.11657, hashes per day 86400000000000.
+Equation: The hashes per block are the difficulty times two to the thirty-second power: 1000 times 4294967296, is 4294967296000.
+All measures above come from the same inputs.</pre></li><li><h2>The Hash Rate Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. A miner at 1000000000 hashes per second, on a chain of difficulty 1000, gives hashes per block 4294967296000, time per block 4294.96730 seconds, blocks per day 20.11657, hashes per day 86400000000000. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre># hash-rate-calculator record 23: The Hash Rate Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _snap(v):
+    # Snap a value within 1e-9 relative of a whole number to that whole
+    # number (one-ulp log divergence between Python and Node, e.g. an
+    # entropy of exactly one bit, must not straddle a rounding boundary).
+    r = round(float(v))
+    if abs(float(v) - r) &lt;= 1e-9 * max(1.0, abs(r)):
+        return float(r)
+    return float(v)
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+def segments(res):
+    out = []
+    for label, key, unit in SEGMENTS:
+        s = label + &quot; &quot; + _fmt(res[key])
+        if unit:
+            s += &quot; &quot; + unit
+        out.append(s)
+    return out
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return _describe(inp) + &quot;, gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;
+
+def reject_line(inp, res):
+    return _describe(inp) + &quot;, is rejected: &quot; + res[&quot;error&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def _seeded100(make_inputs, check, label, over_phrase, under_phrase):
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = make_inputs(rng)
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and check(inp, res):
+            over += 1
+    return f&quot;100 seeded {label}: {over} {over_phrase} and {100 - over} {under_phrase}.&quot;
+
+
+SEGMENTS = [(&quot;hashes per block&quot;, &quot;hashes_per_block&quot;, &quot;&quot;),
+            (&quot;time per block&quot;, &quot;time_to_block_s&quot;, &quot;seconds&quot;),
+            (&quot;blocks per day&quot;, &quot;blocks_per_day&quot;, &quot;&quot;),
+            (&quot;hashes per day&quot;, &quot;daily_hashes&quot;, &quot;&quot;)]
+
+def _describe(inp):
+    return (&quot;A miner at &quot; + _fmt(inp.get(&quot;hash_rate_h_per_s&quot;)) +
+            &quot; hashes per second, on a chain of difficulty &quot; +
+            _fmt(inp.get(&quot;difficulty&quot;)))
+
+def _whole_or_float(v):
+    if _is_whole(v):
+        return int(v)
+    return v
+
+def calc_compute(inp):
+    rate = inp.get(&quot;hash_rate_h_per_s&quot;)
+    diff = inp.get(&quot;difficulty&quot;)
+    if not _is_num(rate) or rate &lt; 0:
+        return {&quot;error&quot;: &quot;The hash rate must be a number zero or larger.&quot;}
+    if not _is_num(diff) or diff &lt; 0:
+        return {&quot;error&quot;: &quot;The difficulty must be a number zero or larger.&quot;}
+    hashes = _whole_or_float(diff * 4294967296)
+    time_s = hashes / rate if rate &gt; 0 else 0.0
+    per_day = 86400.0 / time_s if time_s &gt; 0 else 0.0
+    daily = _whole_or_float(rate * 86400.0)
+    return {&quot;hash_rate_h_per_s&quot;: rate, &quot;difficulty&quot;: diff,
+            &quot;hashes_per_block&quot;: hashes, &quot;time_to_block_s&quot;: _r5(time_s),
+            &quot;blocks_per_day&quot;: _r5(per_day), &quot;daily_hashes&quot;: daily}
+
+def record_equation(inp, res):
+    return (&quot;The hashes per block are the difficulty times two to the thirty-second power: &quot; +
+            _fmt(res[&quot;difficulty&quot;]) + &quot; times 4294967296, is &quot; +
+            _fmt(res[&quot;hashes_per_block&quot;]) + &quot;.&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A chain of difficulty 1000 needs 1000 times 4294967296 hashes per block, which is 4294967296000.&quot;,
+            &quot;At 1000000000 hashes per second the time per block is 4294967296000 over 1000000000, which is 4294.9673 seconds.&quot;,
+            &quot;The blocks per day are 86400 over 4294.9673, which is 20.11657.&quot;,
+            &quot;The hashes per day are 1000000000 times 86400, which is 86400000000000.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The blocks per day times the time per block are &quot; +
+            _fmt(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;]) +
+            &quot;, close to eighty-six thousand four hundred seconds in a day.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;blocks_per_day&quot;] * res[&quot;time_to_block_s&quot;] - 86400.0) &lt;= 1.0
+
+def seeded_hundred():
+    return _seeded100(
+        lambda rng: {&quot;hash_rate_h_per_s&quot;: rng.choice([1000000, 10000000, 100000000, 1000000000, 10000000000]),
+                     &quot;difficulty&quot;: rng.choice([1, 10, 100, 1000, 10000])},
+        lambda inp, res: res[&quot;time_to_block_s&quot;] &gt; 100,
+        &quot;miners&quot;, &quot;with a time per block over one hundred seconds&quot;, &quot;at or under it&quot;)
+
+inputs = {&#x27;hash_rate_h_per_s&#x27;: 1000000000, &#x27;difficulty&#x27;: 1000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: A miner at 1000000000 hashes per second, on a chain of difficulty 1000, gives hashes per block 4294967296000, time per block 4294.96730 seconds, blocks per day 20.11657, hashes per day 86400000000000.
+Equation: The hashes per block are the difficulty times two to the thirty-second power: 1000 times 4294967296, is 4294967296000.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Hash Rate Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole hash rate calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A Hash Rate Calculator Is; The Hashes per Block; The Time per Block; The Blocks per Day; Zero Rate, Zero Difficulty; A Rejected Input; One Hash per Second; A Large Hash Rate Calculator; A Small Hash Rate Calculator; A Whole-Number Hash Rate Calculator; A Decimal Rate; The Hashes per Day; The Hashes per Block, Again; Checking by Hand; Two Ways to the Same Answer; A Hash Rate Calculator in the Workshop; The Time per Block, Once More; A Longer Search; The Miner Doubled; The Miner Halved; A Hundred Hash Rate Calculators; A Final Hash Rate Calculator; The Hash Rate Calculator&#x27;s Limit.</p><p><b>Math proof:</b> The hashes per block are the difficulty times two to the thirty-second power, so a harder chain needs more hashes per block. The time per block is the hashes per block over the hash rate, and the blocks per day are eighty-six thousand four hundred over the time per block, so the blocks per day times the time per block are the seconds in a day again, which is how the answers are checked. The hashes per day are the hash rate times the seconds in a day.</p><p><b>Science proof:</b> Mining is a search: each hash is one guess, and the difficulty sets how many guesses a block should take. A faster miner guesses more per second and finds blocks sooner, while a harder chain makes each block take longer. The same four measures work any miner, which is why one calculator serves them all.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A Hash Rate Calculator Is; last: The Hash Rate Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A Hash Rate Calculator Is; last: The Hash Rate Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>
