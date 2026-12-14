@@ -1,0 +1,2704 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Sensor Resolution Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The Sensor Resolution Calculator Database (Public)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. A sensor resolution calculator takes the full scale, the bits, and the noise of a sensor, and returns the least significant bit, the quantization error, the steps, and the effective bits. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/sensor-resolution-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What A Sensor Resolution Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One sensor resolution calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. a sensor of 10 units full scale with 8 bits and 0.01000 units of noise gives least significant bit 0.03906, quantization error 0.01953, steps 256, effective bits 9.96578.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre># sensor-resolution-calculator record 1: What A Sensor Resolution Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    fs = inp.get(&quot;full_scale&quot;)
+    bits = inp.get(&quot;bits&quot;)
+    noise = inp.get(&quot;noise&quot;)
+    if not _is_num(fs) or fs &lt;= 0 or fs &gt; 1000:
+        return {&quot;error&quot;: &quot;The full scale must be a number greater than zero and no more than one thousand.&quot;}
+    if not _is_whole(bits) or bits &lt; 1 or bits &gt; 16:
+        return {&quot;error&quot;: &quot;The bits must be a whole number from one to sixteen.&quot;}
+    if not _is_num(noise) or noise &lt;= 0 or noise &gt; 100:
+        return {&quot;error&quot;: &quot;The noise must be a number greater than zero and no more than one hundred.&quot;}
+    lsb = _r5(fs / (2 ** bits))
+    qerr = _r5(lsb / 2)
+    steps = 2 ** bits
+    enob = _r5(math.log2(fs / noise))
+    return {&quot;full_scale&quot;: fs, &quot;bits&quot;: int(bits), &quot;noise&quot;: noise,
+            &quot;lsb&quot;: lsb, &quot;quantization_error&quot;: qerr,
+            &quot;steps&quot;: steps, &quot;effective_bits&quot;: enob}
+def _inputs_phrase(inp):
+    return f&quot;a sensor of {_fmt(inp.get(&#x27;full_scale&#x27;))} units full scale with {_fmt(inp.get(&#x27;bits&#x27;))} bits and {_fmt(inp.get(&#x27;noise&#x27;))} units of noise&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The steps are two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;steps&#x27;])}.&quot; , f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over {_fmt(res[&#x27;steps&#x27;])}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; , f&quot;The quantization error is {_fmt(res[&#x27;lsb&#x27;])} over two, which is {_fmt(res[&#x27;quantization_error&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the least significant bit the other way: the full scale over the steps is {_fmt(_r5(res[&#x27;full_scale&#x27;] / res[&#x27;steps&#x27;]))}, which is the least significant bit.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;lsb&quot;] - res[&quot;full_scale&quot;] / res[&quot;steps&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;least significant bit {_fmt(res[&#x27;lsb&#x27;])}&quot;, f&quot;quantization error {_fmt(res[&#x27;quantization_error&#x27;])}&quot;, f&quot;steps {_fmt(res[&#x27;steps&#x27;])}&quot;, f&quot;effective bits {_fmt(res[&#x27;effective_bits&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        fs = rng.randrange(1, 100001) / 100
+        b = rng.randrange(1, 17)
+        if fs / (2 ** b) &lt; 0.01:
+            over += 1
+    return f&#x27;100 seeded sensors: {over} with a least significant bit under one hundredth and {100 - over} at or over it.&#x27;
+
+inputs = {&#x27;full_scale&#x27;: 10, &#x27;bits&#x27;: 8, &#x27;noise&#x27;: 0.01}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a sensor of 10 units full scale with 8 bits and 0.01000 units of noise gives least significant bit 0.03906, quantization error 0.01953, steps 256, effective bits 9.96578.
+Equation: The least significant bit is 10 over two to the power of 8, which is 0.03906.</pre></li><li><h2>The Least Significant Bit</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the least significant bit of a sensor resolution calculator: the inputs below give the least significant bit step by step. a sensor of 20 units full scale with 10 bits and 0.02000 units of noise gives least significant bit 0.01953, quantization error 0.00976, steps 1024, effective bits 9.96578. The focus here is the least significant bit: 0.01953.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre># sensor-resolution-calculator record 2: The Least Significant Bit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    fs = inp.get(&quot;full_scale&quot;)
+    bits = inp.get(&quot;bits&quot;)
+    noise = inp.get(&quot;noise&quot;)
+    if not _is_num(fs) or fs &lt;= 0 or fs &gt; 1000:
+        return {&quot;error&quot;: &quot;The full scale must be a number greater than zero and no more than one thousand.&quot;}
+    if not _is_whole(bits) or bits &lt; 1 or bits &gt; 16:
+        return {&quot;error&quot;: &quot;The bits must be a whole number from one to sixteen.&quot;}
+    if not _is_num(noise) or noise &lt;= 0 or noise &gt; 100:
+        return {&quot;error&quot;: &quot;The noise must be a number greater than zero and no more than one hundred.&quot;}
+    lsb = _r5(fs / (2 ** bits))
+    qerr = _r5(lsb / 2)
+    steps = 2 ** bits
+    enob = _r5(math.log2(fs / noise))
+    return {&quot;full_scale&quot;: fs, &quot;bits&quot;: int(bits), &quot;noise&quot;: noise,
+            &quot;lsb&quot;: lsb, &quot;quantization_error&quot;: qerr,
+            &quot;steps&quot;: steps, &quot;effective_bits&quot;: enob}
+def _inputs_phrase(inp):
+    return f&quot;a sensor of {_fmt(inp.get(&#x27;full_scale&#x27;))} units full scale with {_fmt(inp.get(&#x27;bits&#x27;))} bits and {_fmt(inp.get(&#x27;noise&#x27;))} units of noise&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The steps are two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;steps&#x27;])}.&quot; , f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over {_fmt(res[&#x27;steps&#x27;])}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; , f&quot;The quantization error is {_fmt(res[&#x27;lsb&#x27;])} over two, which is {_fmt(res[&#x27;quantization_error&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the least significant bit the other way: the full scale over the steps is {_fmt(_r5(res[&#x27;full_scale&#x27;] / res[&#x27;steps&#x27;]))}, which is the least significant bit.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;lsb&quot;] - res[&quot;full_scale&quot;] / res[&quot;steps&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;least significant bit {_fmt(res[&#x27;lsb&#x27;])}&quot;, f&quot;quantization error {_fmt(res[&#x27;quantization_error&#x27;])}&quot;, f&quot;steps {_fmt(res[&#x27;steps&#x27;])}&quot;, f&quot;effective bits {_fmt(res[&#x27;effective_bits&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        fs = rng.randrange(1, 100001) / 100
+        b = rng.randrange(1, 17)
+        if fs / (2 ** b) &lt; 0.01:
+            over += 1
+    return f&#x27;100 seeded sensors: {over} with a least significant bit under one hundredth and {100 - over} at or over it.&#x27;
+
+inputs = {&#x27;full_scale&#x27;: 20, &#x27;bits&#x27;: 10, &#x27;noise&#x27;: 0.02}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;least significant bit&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;lsb&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a sensor of 20 units full scale with 10 bits and 0.02000 units of noise gives least significant bit 0.01953, quantization error 0.00976, steps 1024, effective bits 9.96578.
+Equation: The least significant bit is 20 over two to the power of 10, which is 0.01953.
+Focus: The focus here is the least significant bit: 0.01953.</pre></li><li><h2>The Quantization Error</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the quantization error of a sensor resolution calculator: the inputs below give the quantization error step by step. a sensor of 5 units full scale with 6 bits and 0.00500 units of noise gives least significant bit 0.07813, quantization error 0.03907, steps 64, effective bits 9.96578. The focus here is the quantization error: 0.03907.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre># sensor-resolution-calculator record 3: The Quantization Error
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    fs = inp.get(&quot;full_scale&quot;)
+    bits = inp.get(&quot;bits&quot;)
+    noise = inp.get(&quot;noise&quot;)
+    if not _is_num(fs) or fs &lt;= 0 or fs &gt; 1000:
+        return {&quot;error&quot;: &quot;The full scale must be a number greater than zero and no more than one thousand.&quot;}
+    if not _is_whole(bits) or bits &lt; 1 or bits &gt; 16:
+        return {&quot;error&quot;: &quot;The bits must be a whole number from one to sixteen.&quot;}
+    if not _is_num(noise) or noise &lt;= 0 or noise &gt; 100:
+        return {&quot;error&quot;: &quot;The noise must be a number greater than zero and no more than one hundred.&quot;}
+    lsb = _r5(fs / (2 ** bits))
+    qerr = _r5(lsb / 2)
+    steps = 2 ** bits
+    enob = _r5(math.log2(fs / noise))
+    return {&quot;full_scale&quot;: fs, &quot;bits&quot;: int(bits), &quot;noise&quot;: noise,
+            &quot;lsb&quot;: lsb, &quot;quantization_error&quot;: qerr,
+            &quot;steps&quot;: steps, &quot;effective_bits&quot;: enob}
+def _inputs_phrase(inp):
+    return f&quot;a sensor of {_fmt(inp.get(&#x27;full_scale&#x27;))} units full scale with {_fmt(inp.get(&#x27;bits&#x27;))} bits and {_fmt(inp.get(&#x27;noise&#x27;))} units of noise&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The steps are two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;steps&#x27;])}.&quot; , f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over {_fmt(res[&#x27;steps&#x27;])}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; , f&quot;The quantization error is {_fmt(res[&#x27;lsb&#x27;])} over two, which is {_fmt(res[&#x27;quantization_error&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the least significant bit the other way: the full scale over the steps is {_fmt(_r5(res[&#x27;full_scale&#x27;] / res[&#x27;steps&#x27;]))}, which is the least significant bit.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;lsb&quot;] - res[&quot;full_scale&quot;] / res[&quot;steps&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;least significant bit {_fmt(res[&#x27;lsb&#x27;])}&quot;, f&quot;quantization error {_fmt(res[&#x27;quantization_error&#x27;])}&quot;, f&quot;steps {_fmt(res[&#x27;steps&#x27;])}&quot;, f&quot;effective bits {_fmt(res[&#x27;effective_bits&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        fs = rng.randrange(1, 100001) / 100
+        b = rng.randrange(1, 17)
+        if fs / (2 ** b) &lt; 0.01:
+            over += 1
+    return f&#x27;100 seeded sensors: {over} with a least significant bit under one hundredth and {100 - over} at or over it.&#x27;
+
+inputs = {&#x27;full_scale&#x27;: 5, &#x27;bits&#x27;: 6, &#x27;noise&#x27;: 0.005}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;quantization error&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;quantization_error&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a sensor of 5 units full scale with 6 bits and 0.00500 units of noise gives least significant bit 0.07813, quantization error 0.03907, steps 64, effective bits 9.96578.
+Equation: The least significant bit is 5 over two to the power of 6, which is 0.07813.
+Focus: The focus here is the quantization error: 0.03907.</pre></li><li><h2>The Steps</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the steps of a sensor resolution calculator: the inputs below give the steps step by step. a sensor of 100 units full scale with 12 bits and 0.10000 units of noise gives least significant bit 0.02441, quantization error 0.01221, steps 4096, effective bits 9.96578. The focus here is the steps: 4096.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre># sensor-resolution-calculator record 4: The Steps
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    fs = inp.get(&quot;full_scale&quot;)
+    bits = inp.get(&quot;bits&quot;)
+    noise = inp.get(&quot;noise&quot;)
+    if not _is_num(fs) or fs &lt;= 0 or fs &gt; 1000:
+        return {&quot;error&quot;: &quot;The full scale must be a number greater than zero and no more than one thousand.&quot;}
+    if not _is_whole(bits) or bits &lt; 1 or bits &gt; 16:
+        return {&quot;error&quot;: &quot;The bits must be a whole number from one to sixteen.&quot;}
+    if not _is_num(noise) or noise &lt;= 0 or noise &gt; 100:
+        return {&quot;error&quot;: &quot;The noise must be a number greater than zero and no more than one hundred.&quot;}
+    lsb = _r5(fs / (2 ** bits))
+    qerr = _r5(lsb / 2)
+    steps = 2 ** bits
+    enob = _r5(math.log2(fs / noise))
+    return {&quot;full_scale&quot;: fs, &quot;bits&quot;: int(bits), &quot;noise&quot;: noise,
+            &quot;lsb&quot;: lsb, &quot;quantization_error&quot;: qerr,
+            &quot;steps&quot;: steps, &quot;effective_bits&quot;: enob}
+def _inputs_phrase(inp):
+    return f&quot;a sensor of {_fmt(inp.get(&#x27;full_scale&#x27;))} units full scale with {_fmt(inp.get(&#x27;bits&#x27;))} bits and {_fmt(inp.get(&#x27;noise&#x27;))} units of noise&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The steps are two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;steps&#x27;])}.&quot; , f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over {_fmt(res[&#x27;steps&#x27;])}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; , f&quot;The quantization error is {_fmt(res[&#x27;lsb&#x27;])} over two, which is {_fmt(res[&#x27;quantization_error&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the least significant bit the other way: the full scale over the steps is {_fmt(_r5(res[&#x27;full_scale&#x27;] / res[&#x27;steps&#x27;]))}, which is the least significant bit.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;lsb&quot;] - res[&quot;full_scale&quot;] / res[&quot;steps&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;least significant bit {_fmt(res[&#x27;lsb&#x27;])}&quot;, f&quot;quantization error {_fmt(res[&#x27;quantization_error&#x27;])}&quot;, f&quot;steps {_fmt(res[&#x27;steps&#x27;])}&quot;, f&quot;effective bits {_fmt(res[&#x27;effective_bits&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        fs = rng.randrange(1, 100001) / 100
+        b = rng.randrange(1, 17)
+        if fs / (2 ** b) &lt; 0.01:
+            over += 1
+    return f&#x27;100 seeded sensors: {over} with a least significant bit under one hundredth and {100 - over} at or over it.&#x27;
+
+inputs = {&#x27;full_scale&#x27;: 100, &#x27;bits&#x27;: 12, &#x27;noise&#x27;: 0.1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;steps&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;steps&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a sensor of 100 units full scale with 12 bits and 0.10000 units of noise gives least significant bit 0.02441, quantization error 0.01221, steps 4096, effective bits 9.96578.
+Equation: The least significant bit is 100 over two to the power of 12, which is 0.02441.
+Focus: The focus here is the steps: 4096.</pre></li><li><h2>A Coarse Sensor</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. a sensor of 0.10000 units full scale with 1 bits and 0.00100 units of noise gives least significant bit 0.05000, quantization error 0.02500, steps 2, effective bits 6.64386.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre># sensor-resolution-calculator record 5: A Coarse Sensor
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    fs = inp.get(&quot;full_scale&quot;)
+    bits = inp.get(&quot;bits&quot;)
+    noise = inp.get(&quot;noise&quot;)
+    if not _is_num(fs) or fs &lt;= 0 or fs &gt; 1000:
+        return {&quot;error&quot;: &quot;The full scale must be a number greater than zero and no more than one thousand.&quot;}
+    if not _is_whole(bits) or bits &lt; 1 or bits &gt; 16:
+        return {&quot;error&quot;: &quot;The bits must be a whole number from one to sixteen.&quot;}
+    if not _is_num(noise) or noise &lt;= 0 or noise &gt; 100:
+        return {&quot;error&quot;: &quot;The noise must be a number greater than zero and no more than one hundred.&quot;}
+    lsb = _r5(fs / (2 ** bits))
+    qerr = _r5(lsb / 2)
+    steps = 2 ** bits
+    enob = _r5(math.log2(fs / noise))
+    return {&quot;full_scale&quot;: fs, &quot;bits&quot;: int(bits), &quot;noise&quot;: noise,
+            &quot;lsb&quot;: lsb, &quot;quantization_error&quot;: qerr,
+            &quot;steps&quot;: steps, &quot;effective_bits&quot;: enob}
+def _inputs_phrase(inp):
+    return f&quot;a sensor of {_fmt(inp.get(&#x27;full_scale&#x27;))} units full scale with {_fmt(inp.get(&#x27;bits&#x27;))} bits and {_fmt(inp.get(&#x27;noise&#x27;))} units of noise&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The steps are two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;steps&#x27;])}.&quot; , f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over {_fmt(res[&#x27;steps&#x27;])}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; , f&quot;The quantization error is {_fmt(res[&#x27;lsb&#x27;])} over two, which is {_fmt(res[&#x27;quantization_error&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the least significant bit the other way: the full scale over the steps is {_fmt(_r5(res[&#x27;full_scale&#x27;] / res[&#x27;steps&#x27;]))}, which is the least significant bit.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;lsb&quot;] - res[&quot;full_scale&quot;] / res[&quot;steps&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;least significant bit {_fmt(res[&#x27;lsb&#x27;])}&quot;, f&quot;quantization error {_fmt(res[&#x27;quantization_error&#x27;])}&quot;, f&quot;steps {_fmt(res[&#x27;steps&#x27;])}&quot;, f&quot;effective bits {_fmt(res[&#x27;effective_bits&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        fs = rng.randrange(1, 100001) / 100
+        b = rng.randrange(1, 17)
+        if fs / (2 ** b) &lt; 0.01:
+            over += 1
+    return f&#x27;100 seeded sensors: {over} with a least significant bit under one hundredth and {100 - over} at or over it.&#x27;
+
+inputs = {&#x27;full_scale&#x27;: 0.1, &#x27;bits&#x27;: 1, &#x27;noise&#x27;: 0.001}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a sensor of 0.10000 units full scale with 1 bits and 0.00100 units of noise gives least significant bit 0.05000, quantization error 0.02500, steps 2, effective bits 6.64386.
+Equation: The least significant bit is 0.10000 over two to the power of 1, which is 0.05000.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. a sensor of 0 units full scale with 8 bits and 0.01000 units of noise is rejected: The full scale must be a number greater than zero and no more than one thousand.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre># sensor-resolution-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    fs = inp.get(&quot;full_scale&quot;)
+    bits = inp.get(&quot;bits&quot;)
+    noise = inp.get(&quot;noise&quot;)
+    if not _is_num(fs) or fs &lt;= 0 or fs &gt; 1000:
+        return {&quot;error&quot;: &quot;The full scale must be a number greater than zero and no more than one thousand.&quot;}
+    if not _is_whole(bits) or bits &lt; 1 or bits &gt; 16:
+        return {&quot;error&quot;: &quot;The bits must be a whole number from one to sixteen.&quot;}
+    if not _is_num(noise) or noise &lt;= 0 or noise &gt; 100:
+        return {&quot;error&quot;: &quot;The noise must be a number greater than zero and no more than one hundred.&quot;}
+    lsb = _r5(fs / (2 ** bits))
+    qerr = _r5(lsb / 2)
+    steps = 2 ** bits
+    enob = _r5(math.log2(fs / noise))
+    return {&quot;full_scale&quot;: fs, &quot;bits&quot;: int(bits), &quot;noise&quot;: noise,
+            &quot;lsb&quot;: lsb, &quot;quantization_error&quot;: qerr,
+            &quot;steps&quot;: steps, &quot;effective_bits&quot;: enob}
+def _inputs_phrase(inp):
+    return f&quot;a sensor of {_fmt(inp.get(&#x27;full_scale&#x27;))} units full scale with {_fmt(inp.get(&#x27;bits&#x27;))} bits and {_fmt(inp.get(&#x27;noise&#x27;))} units of noise&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The steps are two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;steps&#x27;])}.&quot; , f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over {_fmt(res[&#x27;steps&#x27;])}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; , f&quot;The quantization error is {_fmt(res[&#x27;lsb&#x27;])} over two, which is {_fmt(res[&#x27;quantization_error&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the least significant bit the other way: the full scale over the steps is {_fmt(_r5(res[&#x27;full_scale&#x27;] / res[&#x27;steps&#x27;]))}, which is the least significant bit.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;lsb&quot;] - res[&quot;full_scale&quot;] / res[&quot;steps&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;least significant bit {_fmt(res[&#x27;lsb&#x27;])}&quot;, f&quot;quantization error {_fmt(res[&#x27;quantization_error&#x27;])}&quot;, f&quot;steps {_fmt(res[&#x27;steps&#x27;])}&quot;, f&quot;effective bits {_fmt(res[&#x27;effective_bits&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        fs = rng.randrange(1, 100001) / 100
+        b = rng.randrange(1, 17)
+        if fs / (2 ** b) &lt; 0.01:
+            over += 1
+    return f&#x27;100 seeded sensors: {over} with a least significant bit under one hundredth and {100 - over} at or over it.&#x27;
+
+inputs = {&#x27;full_scale&#x27;: 0, &#x27;bits&#x27;: 8, &#x27;noise&#x27;: 0.01}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a sensor of 0 units full scale with 8 bits and 0.01000 units of noise is rejected: The full scale must be a number greater than zero and no more than one thousand.</pre></li><li><h2>The Finest Sensor</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. a sensor of 1000 units full scale with 16 bits and 0.00100 units of noise gives least significant bit 0.01526, quantization error 0.00763, steps 65536, effective bits 19.93157.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre># sensor-resolution-calculator record 7: The Finest Sensor
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    fs = inp.get(&quot;full_scale&quot;)
+    bits = inp.get(&quot;bits&quot;)
+    noise = inp.get(&quot;noise&quot;)
+    if not _is_num(fs) or fs &lt;= 0 or fs &gt; 1000:
+        return {&quot;error&quot;: &quot;The full scale must be a number greater than zero and no more than one thousand.&quot;}
+    if not _is_whole(bits) or bits &lt; 1 or bits &gt; 16:
+        return {&quot;error&quot;: &quot;The bits must be a whole number from one to sixteen.&quot;}
+    if not _is_num(noise) or noise &lt;= 0 or noise &gt; 100:
+        return {&quot;error&quot;: &quot;The noise must be a number greater than zero and no more than one hundred.&quot;}
+    lsb = _r5(fs / (2 ** bits))
+    qerr = _r5(lsb / 2)
+    steps = 2 ** bits
+    enob = _r5(math.log2(fs / noise))
+    return {&quot;full_scale&quot;: fs, &quot;bits&quot;: int(bits), &quot;noise&quot;: noise,
+            &quot;lsb&quot;: lsb, &quot;quantization_error&quot;: qerr,
+            &quot;steps&quot;: steps, &quot;effective_bits&quot;: enob}
+def _inputs_phrase(inp):
+    return f&quot;a sensor of {_fmt(inp.get(&#x27;full_scale&#x27;))} units full scale with {_fmt(inp.get(&#x27;bits&#x27;))} bits and {_fmt(inp.get(&#x27;noise&#x27;))} units of noise&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The steps are two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;steps&#x27;])}.&quot; , f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over {_fmt(res[&#x27;steps&#x27;])}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; , f&quot;The quantization error is {_fmt(res[&#x27;lsb&#x27;])} over two, which is {_fmt(res[&#x27;quantization_error&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the least significant bit the other way: the full scale over the steps is {_fmt(_r5(res[&#x27;full_scale&#x27;] / res[&#x27;steps&#x27;]))}, which is the least significant bit.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;lsb&quot;] - res[&quot;full_scale&quot;] / res[&quot;steps&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;least significant bit {_fmt(res[&#x27;lsb&#x27;])}&quot;, f&quot;quantization error {_fmt(res[&#x27;quantization_error&#x27;])}&quot;, f&quot;steps {_fmt(res[&#x27;steps&#x27;])}&quot;, f&quot;effective bits {_fmt(res[&#x27;effective_bits&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        fs = rng.randrange(1, 100001) / 100
+        b = rng.randrange(1, 17)
+        if fs / (2 ** b) &lt; 0.01:
+            over += 1
+    return f&#x27;100 seeded sensors: {over} with a least significant bit under one hundredth and {100 - over} at or over it.&#x27;
+
+inputs = {&#x27;full_scale&#x27;: 1000, &#x27;bits&#x27;: 16, &#x27;noise&#x27;: 0.001}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a sensor of 1000 units full scale with 16 bits and 0.00100 units of noise gives least significant bit 0.01526, quantization error 0.00763, steps 65536, effective bits 19.93157.
+Equation: The least significant bit is 1000 over two to the power of 16, which is 0.01526.</pre></li><li><h2>A Large Sensor Resolution Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large sensor resolution calculator follows the same rules as a small one: only the size changes. a sensor of 500 units full scale with 14 bits and 0.50000 units of noise gives least significant bit 0.03052, quantization error 0.01526, steps 16384, effective bits 9.96578.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre># sensor-resolution-calculator record 8: A Large Sensor Resolution Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    fs = inp.get(&quot;full_scale&quot;)
+    bits = inp.get(&quot;bits&quot;)
+    noise = inp.get(&quot;noise&quot;)
+    if not _is_num(fs) or fs &lt;= 0 or fs &gt; 1000:
+        return {&quot;error&quot;: &quot;The full scale must be a number greater than zero and no more than one thousand.&quot;}
+    if not _is_whole(bits) or bits &lt; 1 or bits &gt; 16:
+        return {&quot;error&quot;: &quot;The bits must be a whole number from one to sixteen.&quot;}
+    if not _is_num(noise) or noise &lt;= 0 or noise &gt; 100:
+        return {&quot;error&quot;: &quot;The noise must be a number greater than zero and no more than one hundred.&quot;}
+    lsb = _r5(fs / (2 ** bits))
+    qerr = _r5(lsb / 2)
+    steps = 2 ** bits
+    enob = _r5(math.log2(fs / noise))
+    return {&quot;full_scale&quot;: fs, &quot;bits&quot;: int(bits), &quot;noise&quot;: noise,
+            &quot;lsb&quot;: lsb, &quot;quantization_error&quot;: qerr,
+            &quot;steps&quot;: steps, &quot;effective_bits&quot;: enob}
+def _inputs_phrase(inp):
+    return f&quot;a sensor of {_fmt(inp.get(&#x27;full_scale&#x27;))} units full scale with {_fmt(inp.get(&#x27;bits&#x27;))} bits and {_fmt(inp.get(&#x27;noise&#x27;))} units of noise&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The steps are two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;steps&#x27;])}.&quot; , f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over {_fmt(res[&#x27;steps&#x27;])}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; , f&quot;The quantization error is {_fmt(res[&#x27;lsb&#x27;])} over two, which is {_fmt(res[&#x27;quantization_error&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the least significant bit the other way: the full scale over the steps is {_fmt(_r5(res[&#x27;full_scale&#x27;] / res[&#x27;steps&#x27;]))}, which is the least significant bit.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;lsb&quot;] - res[&quot;full_scale&quot;] / res[&quot;steps&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;least significant bit {_fmt(res[&#x27;lsb&#x27;])}&quot;, f&quot;quantization error {_fmt(res[&#x27;quantization_error&#x27;])}&quot;, f&quot;steps {_fmt(res[&#x27;steps&#x27;])}&quot;, f&quot;effective bits {_fmt(res[&#x27;effective_bits&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        fs = rng.randrange(1, 100001) / 100
+        b = rng.randrange(1, 17)
+        if fs / (2 ** b) &lt; 0.01:
+            over += 1
+    return f&#x27;100 seeded sensors: {over} with a least significant bit under one hundredth and {100 - over} at or over it.&#x27;
+
+inputs = {&#x27;full_scale&#x27;: 500, &#x27;bits&#x27;: 14, &#x27;noise&#x27;: 0.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a sensor of 500 units full scale with 14 bits and 0.50000 units of noise gives least significant bit 0.03052, quantization error 0.01526, steps 16384, effective bits 9.96578.
+Equation: The least significant bit is 500 over two to the power of 14, which is 0.03052.</pre></li><li><h2>A Small Sensor Resolution Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small sensor resolution calculator follows the same rules as a large one: only the size changes. a sensor of 1 units full scale with 4 bits and 0.01000 units of noise gives least significant bit 0.06250, quantization error 0.03125, steps 16, effective bits 6.64386.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre># sensor-resolution-calculator record 9: A Small Sensor Resolution Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    fs = inp.get(&quot;full_scale&quot;)
+    bits = inp.get(&quot;bits&quot;)
+    noise = inp.get(&quot;noise&quot;)
+    if not _is_num(fs) or fs &lt;= 0 or fs &gt; 1000:
+        return {&quot;error&quot;: &quot;The full scale must be a number greater than zero and no more than one thousand.&quot;}
+    if not _is_whole(bits) or bits &lt; 1 or bits &gt; 16:
+        return {&quot;error&quot;: &quot;The bits must be a whole number from one to sixteen.&quot;}
+    if not _is_num(noise) or noise &lt;= 0 or noise &gt; 100:
+        return {&quot;error&quot;: &quot;The noise must be a number greater than zero and no more than one hundred.&quot;}
+    lsb = _r5(fs / (2 ** bits))
+    qerr = _r5(lsb / 2)
+    steps = 2 ** bits
+    enob = _r5(math.log2(fs / noise))
+    return {&quot;full_scale&quot;: fs, &quot;bits&quot;: int(bits), &quot;noise&quot;: noise,
+            &quot;lsb&quot;: lsb, &quot;quantization_error&quot;: qerr,
+            &quot;steps&quot;: steps, &quot;effective_bits&quot;: enob}
+def _inputs_phrase(inp):
+    return f&quot;a sensor of {_fmt(inp.get(&#x27;full_scale&#x27;))} units full scale with {_fmt(inp.get(&#x27;bits&#x27;))} bits and {_fmt(inp.get(&#x27;noise&#x27;))} units of noise&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The steps are two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;steps&#x27;])}.&quot; , f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over {_fmt(res[&#x27;steps&#x27;])}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; , f&quot;The quantization error is {_fmt(res[&#x27;lsb&#x27;])} over two, which is {_fmt(res[&#x27;quantization_error&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the least significant bit the other way: the full scale over the steps is {_fmt(_r5(res[&#x27;full_scale&#x27;] / res[&#x27;steps&#x27;]))}, which is the least significant bit.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;lsb&quot;] - res[&quot;full_scale&quot;] / res[&quot;steps&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;least significant bit {_fmt(res[&#x27;lsb&#x27;])}&quot;, f&quot;quantization error {_fmt(res[&#x27;quantization_error&#x27;])}&quot;, f&quot;steps {_fmt(res[&#x27;steps&#x27;])}&quot;, f&quot;effective bits {_fmt(res[&#x27;effective_bits&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        fs = rng.randrange(1, 100001) / 100
+        b = rng.randrange(1, 17)
+        if fs / (2 ** b) &lt; 0.01:
+            over += 1
+    return f&#x27;100 seeded sensors: {over} with a least significant bit under one hundredth and {100 - over} at or over it.&#x27;
+
+inputs = {&#x27;full_scale&#x27;: 1, &#x27;bits&#x27;: 4, &#x27;noise&#x27;: 0.01}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a sensor of 1 units full scale with 4 bits and 0.01000 units of noise gives least significant bit 0.06250, quantization error 0.03125, steps 16, effective bits 6.64386.
+Equation: The least significant bit is 1 over two to the power of 4, which is 0.06250.</pre></li><li><h2>A Whole-Number Sensor Resolution Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. a sensor of 100 units full scale with 10 bits and 1 units of noise gives least significant bit 0.09766, quantization error 0.04883, steps 1024, effective bits 6.64386.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre># sensor-resolution-calculator record 10: A Whole-Number Sensor Resolution Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    fs = inp.get(&quot;full_scale&quot;)
+    bits = inp.get(&quot;bits&quot;)
+    noise = inp.get(&quot;noise&quot;)
+    if not _is_num(fs) or fs &lt;= 0 or fs &gt; 1000:
+        return {&quot;error&quot;: &quot;The full scale must be a number greater than zero and no more than one thousand.&quot;}
+    if not _is_whole(bits) or bits &lt; 1 or bits &gt; 16:
+        return {&quot;error&quot;: &quot;The bits must be a whole number from one to sixteen.&quot;}
+    if not _is_num(noise) or noise &lt;= 0 or noise &gt; 100:
+        return {&quot;error&quot;: &quot;The noise must be a number greater than zero and no more than one hundred.&quot;}
+    lsb = _r5(fs / (2 ** bits))
+    qerr = _r5(lsb / 2)
+    steps = 2 ** bits
+    enob = _r5(math.log2(fs / noise))
+    return {&quot;full_scale&quot;: fs, &quot;bits&quot;: int(bits), &quot;noise&quot;: noise,
+            &quot;lsb&quot;: lsb, &quot;quantization_error&quot;: qerr,
+            &quot;steps&quot;: steps, &quot;effective_bits&quot;: enob}
+def _inputs_phrase(inp):
+    return f&quot;a sensor of {_fmt(inp.get(&#x27;full_scale&#x27;))} units full scale with {_fmt(inp.get(&#x27;bits&#x27;))} bits and {_fmt(inp.get(&#x27;noise&#x27;))} units of noise&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The steps are two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;steps&#x27;])}.&quot; , f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over {_fmt(res[&#x27;steps&#x27;])}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; , f&quot;The quantization error is {_fmt(res[&#x27;lsb&#x27;])} over two, which is {_fmt(res[&#x27;quantization_error&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the least significant bit the other way: the full scale over the steps is {_fmt(_r5(res[&#x27;full_scale&#x27;] / res[&#x27;steps&#x27;]))}, which is the least significant bit.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;lsb&quot;] - res[&quot;full_scale&quot;] / res[&quot;steps&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;least significant bit {_fmt(res[&#x27;lsb&#x27;])}&quot;, f&quot;quantization error {_fmt(res[&#x27;quantization_error&#x27;])}&quot;, f&quot;steps {_fmt(res[&#x27;steps&#x27;])}&quot;, f&quot;effective bits {_fmt(res[&#x27;effective_bits&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        fs = rng.randrange(1, 100001) / 100
+        b = rng.randrange(1, 17)
+        if fs / (2 ** b) &lt; 0.01:
+            over += 1
+    return f&#x27;100 seeded sensors: {over} with a least significant bit under one hundredth and {100 - over} at or over it.&#x27;
+
+inputs = {&#x27;full_scale&#x27;: 100, &#x27;bits&#x27;: 10, &#x27;noise&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a sensor of 100 units full scale with 10 bits and 1 units of noise gives least significant bit 0.09766, quantization error 0.04883, steps 1024, effective bits 6.64386.
+Equation: The least significant bit is 100 over two to the power of 10, which is 0.09766.</pre></li><li><h2>A Decimal Sensor</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. a sensor of 12.50000 units full scale with 7 bits and 0.02500 units of noise gives least significant bit 0.09766, quantization error 0.04883, steps 128, effective bits 8.96578.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre># sensor-resolution-calculator record 11: A Decimal Sensor
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    fs = inp.get(&quot;full_scale&quot;)
+    bits = inp.get(&quot;bits&quot;)
+    noise = inp.get(&quot;noise&quot;)
+    if not _is_num(fs) or fs &lt;= 0 or fs &gt; 1000:
+        return {&quot;error&quot;: &quot;The full scale must be a number greater than zero and no more than one thousand.&quot;}
+    if not _is_whole(bits) or bits &lt; 1 or bits &gt; 16:
+        return {&quot;error&quot;: &quot;The bits must be a whole number from one to sixteen.&quot;}
+    if not _is_num(noise) or noise &lt;= 0 or noise &gt; 100:
+        return {&quot;error&quot;: &quot;The noise must be a number greater than zero and no more than one hundred.&quot;}
+    lsb = _r5(fs / (2 ** bits))
+    qerr = _r5(lsb / 2)
+    steps = 2 ** bits
+    enob = _r5(math.log2(fs / noise))
+    return {&quot;full_scale&quot;: fs, &quot;bits&quot;: int(bits), &quot;noise&quot;: noise,
+            &quot;lsb&quot;: lsb, &quot;quantization_error&quot;: qerr,
+            &quot;steps&quot;: steps, &quot;effective_bits&quot;: enob}
+def _inputs_phrase(inp):
+    return f&quot;a sensor of {_fmt(inp.get(&#x27;full_scale&#x27;))} units full scale with {_fmt(inp.get(&#x27;bits&#x27;))} bits and {_fmt(inp.get(&#x27;noise&#x27;))} units of noise&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The steps are two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;steps&#x27;])}.&quot; , f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over {_fmt(res[&#x27;steps&#x27;])}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; , f&quot;The quantization error is {_fmt(res[&#x27;lsb&#x27;])} over two, which is {_fmt(res[&#x27;quantization_error&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the least significant bit the other way: the full scale over the steps is {_fmt(_r5(res[&#x27;full_scale&#x27;] / res[&#x27;steps&#x27;]))}, which is the least significant bit.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;lsb&quot;] - res[&quot;full_scale&quot;] / res[&quot;steps&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;least significant bit {_fmt(res[&#x27;lsb&#x27;])}&quot;, f&quot;quantization error {_fmt(res[&#x27;quantization_error&#x27;])}&quot;, f&quot;steps {_fmt(res[&#x27;steps&#x27;])}&quot;, f&quot;effective bits {_fmt(res[&#x27;effective_bits&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        fs = rng.randrange(1, 100001) / 100
+        b = rng.randrange(1, 17)
+        if fs / (2 ** b) &lt; 0.01:
+            over += 1
+    return f&#x27;100 seeded sensors: {over} with a least significant bit under one hundredth and {100 - over} at or over it.&#x27;
+
+inputs = {&#x27;full_scale&#x27;: 12.5, &#x27;bits&#x27;: 7, &#x27;noise&#x27;: 0.025}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a sensor of 12.50000 units full scale with 7 bits and 0.02500 units of noise gives least significant bit 0.09766, quantization error 0.04883, steps 128, effective bits 8.96578.
+Equation: The least significant bit is 12.50000 over two to the power of 7, which is 0.09766.</pre></li><li><h2>The Effective Bits</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the effective bits of a sensor resolution calculator: the inputs below give the effective bits step by step. a sensor of 25 units full scale with 10 bits and 0.02500 units of noise gives least significant bit 0.02441, quantization error 0.01221, steps 1024, effective bits 9.96578. The focus here is the effective bits: 9.96578.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre># sensor-resolution-calculator record 12: The Effective Bits
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    fs = inp.get(&quot;full_scale&quot;)
+    bits = inp.get(&quot;bits&quot;)
+    noise = inp.get(&quot;noise&quot;)
+    if not _is_num(fs) or fs &lt;= 0 or fs &gt; 1000:
+        return {&quot;error&quot;: &quot;The full scale must be a number greater than zero and no more than one thousand.&quot;}
+    if not _is_whole(bits) or bits &lt; 1 or bits &gt; 16:
+        return {&quot;error&quot;: &quot;The bits must be a whole number from one to sixteen.&quot;}
+    if not _is_num(noise) or noise &lt;= 0 or noise &gt; 100:
+        return {&quot;error&quot;: &quot;The noise must be a number greater than zero and no more than one hundred.&quot;}
+    lsb = _r5(fs / (2 ** bits))
+    qerr = _r5(lsb / 2)
+    steps = 2 ** bits
+    enob = _r5(math.log2(fs / noise))
+    return {&quot;full_scale&quot;: fs, &quot;bits&quot;: int(bits), &quot;noise&quot;: noise,
+            &quot;lsb&quot;: lsb, &quot;quantization_error&quot;: qerr,
+            &quot;steps&quot;: steps, &quot;effective_bits&quot;: enob}
+def _inputs_phrase(inp):
+    return f&quot;a sensor of {_fmt(inp.get(&#x27;full_scale&#x27;))} units full scale with {_fmt(inp.get(&#x27;bits&#x27;))} bits and {_fmt(inp.get(&#x27;noise&#x27;))} units of noise&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The steps are two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;steps&#x27;])}.&quot; , f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over {_fmt(res[&#x27;steps&#x27;])}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; , f&quot;The quantization error is {_fmt(res[&#x27;lsb&#x27;])} over two, which is {_fmt(res[&#x27;quantization_error&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the least significant bit the other way: the full scale over the steps is {_fmt(_r5(res[&#x27;full_scale&#x27;] / res[&#x27;steps&#x27;]))}, which is the least significant bit.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;lsb&quot;] - res[&quot;full_scale&quot;] / res[&quot;steps&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;least significant bit {_fmt(res[&#x27;lsb&#x27;])}&quot;, f&quot;quantization error {_fmt(res[&#x27;quantization_error&#x27;])}&quot;, f&quot;steps {_fmt(res[&#x27;steps&#x27;])}&quot;, f&quot;effective bits {_fmt(res[&#x27;effective_bits&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        fs = rng.randrange(1, 100001) / 100
+        b = rng.randrange(1, 17)
+        if fs / (2 ** b) &lt; 0.01:
+            over += 1
+    return f&#x27;100 seeded sensors: {over} with a least significant bit under one hundredth and {100 - over} at or over it.&#x27;
+
+inputs = {&#x27;full_scale&#x27;: 25, &#x27;bits&#x27;: 10, &#x27;noise&#x27;: 0.025}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;effective bits&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;effective_bits&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a sensor of 25 units full scale with 10 bits and 0.02500 units of noise gives least significant bit 0.02441, quantization error 0.01221, steps 1024, effective bits 9.96578.
+Equation: The least significant bit is 25 over two to the power of 10, which is 0.02441.
+Focus: The focus here is the effective bits: 9.96578.</pre></li><li><h2>The Least Significant Bit, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the least significant bit, again of a sensor resolution calculator: the inputs below give the least significant bit, again step by step. a sensor of 8 units full scale with 7 bits and 0.00800 units of noise gives least significant bit 0.06250, quantization error 0.03125, steps 128, effective bits 9.96578. The focus here is the least significant bit, again: 0.06250.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre># sensor-resolution-calculator record 13: The Least Significant Bit, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    fs = inp.get(&quot;full_scale&quot;)
+    bits = inp.get(&quot;bits&quot;)
+    noise = inp.get(&quot;noise&quot;)
+    if not _is_num(fs) or fs &lt;= 0 or fs &gt; 1000:
+        return {&quot;error&quot;: &quot;The full scale must be a number greater than zero and no more than one thousand.&quot;}
+    if not _is_whole(bits) or bits &lt; 1 or bits &gt; 16:
+        return {&quot;error&quot;: &quot;The bits must be a whole number from one to sixteen.&quot;}
+    if not _is_num(noise) or noise &lt;= 0 or noise &gt; 100:
+        return {&quot;error&quot;: &quot;The noise must be a number greater than zero and no more than one hundred.&quot;}
+    lsb = _r5(fs / (2 ** bits))
+    qerr = _r5(lsb / 2)
+    steps = 2 ** bits
+    enob = _r5(math.log2(fs / noise))
+    return {&quot;full_scale&quot;: fs, &quot;bits&quot;: int(bits), &quot;noise&quot;: noise,
+            &quot;lsb&quot;: lsb, &quot;quantization_error&quot;: qerr,
+            &quot;steps&quot;: steps, &quot;effective_bits&quot;: enob}
+def _inputs_phrase(inp):
+    return f&quot;a sensor of {_fmt(inp.get(&#x27;full_scale&#x27;))} units full scale with {_fmt(inp.get(&#x27;bits&#x27;))} bits and {_fmt(inp.get(&#x27;noise&#x27;))} units of noise&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The steps are two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;steps&#x27;])}.&quot; , f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over {_fmt(res[&#x27;steps&#x27;])}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; , f&quot;The quantization error is {_fmt(res[&#x27;lsb&#x27;])} over two, which is {_fmt(res[&#x27;quantization_error&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the least significant bit the other way: the full scale over the steps is {_fmt(_r5(res[&#x27;full_scale&#x27;] / res[&#x27;steps&#x27;]))}, which is the least significant bit.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;lsb&quot;] - res[&quot;full_scale&quot;] / res[&quot;steps&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;least significant bit {_fmt(res[&#x27;lsb&#x27;])}&quot;, f&quot;quantization error {_fmt(res[&#x27;quantization_error&#x27;])}&quot;, f&quot;steps {_fmt(res[&#x27;steps&#x27;])}&quot;, f&quot;effective bits {_fmt(res[&#x27;effective_bits&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        fs = rng.randrange(1, 100001) / 100
+        b = rng.randrange(1, 17)
+        if fs / (2 ** b) &lt; 0.01:
+            over += 1
+    return f&#x27;100 seeded sensors: {over} with a least significant bit under one hundredth and {100 - over} at or over it.&#x27;
+
+inputs = {&#x27;full_scale&#x27;: 8, &#x27;bits&#x27;: 7, &#x27;noise&#x27;: 0.008}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;least significant bit, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;lsb&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a sensor of 8 units full scale with 7 bits and 0.00800 units of noise gives least significant bit 0.06250, quantization error 0.03125, steps 128, effective bits 9.96578.
+Equation: The least significant bit is 8 over two to the power of 7, which is 0.06250.
+Focus: The focus here is the least significant bit, again: 0.06250.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. a sensor of 10 units full scale with 8 bits and 0.01000 units of noise gives least significant bit 0.03906, quantization error 0.01953, steps 256, effective bits 9.96578.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre># sensor-resolution-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    fs = inp.get(&quot;full_scale&quot;)
+    bits = inp.get(&quot;bits&quot;)
+    noise = inp.get(&quot;noise&quot;)
+    if not _is_num(fs) or fs &lt;= 0 or fs &gt; 1000:
+        return {&quot;error&quot;: &quot;The full scale must be a number greater than zero and no more than one thousand.&quot;}
+    if not _is_whole(bits) or bits &lt; 1 or bits &gt; 16:
+        return {&quot;error&quot;: &quot;The bits must be a whole number from one to sixteen.&quot;}
+    if not _is_num(noise) or noise &lt;= 0 or noise &gt; 100:
+        return {&quot;error&quot;: &quot;The noise must be a number greater than zero and no more than one hundred.&quot;}
+    lsb = _r5(fs / (2 ** bits))
+    qerr = _r5(lsb / 2)
+    steps = 2 ** bits
+    enob = _r5(math.log2(fs / noise))
+    return {&quot;full_scale&quot;: fs, &quot;bits&quot;: int(bits), &quot;noise&quot;: noise,
+            &quot;lsb&quot;: lsb, &quot;quantization_error&quot;: qerr,
+            &quot;steps&quot;: steps, &quot;effective_bits&quot;: enob}
+def _inputs_phrase(inp):
+    return f&quot;a sensor of {_fmt(inp.get(&#x27;full_scale&#x27;))} units full scale with {_fmt(inp.get(&#x27;bits&#x27;))} bits and {_fmt(inp.get(&#x27;noise&#x27;))} units of noise&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The steps are two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;steps&#x27;])}.&quot; , f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over {_fmt(res[&#x27;steps&#x27;])}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; , f&quot;The quantization error is {_fmt(res[&#x27;lsb&#x27;])} over two, which is {_fmt(res[&#x27;quantization_error&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the least significant bit the other way: the full scale over the steps is {_fmt(_r5(res[&#x27;full_scale&#x27;] / res[&#x27;steps&#x27;]))}, which is the least significant bit.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;lsb&quot;] - res[&quot;full_scale&quot;] / res[&quot;steps&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;least significant bit {_fmt(res[&#x27;lsb&#x27;])}&quot;, f&quot;quantization error {_fmt(res[&#x27;quantization_error&#x27;])}&quot;, f&quot;steps {_fmt(res[&#x27;steps&#x27;])}&quot;, f&quot;effective bits {_fmt(res[&#x27;effective_bits&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        fs = rng.randrange(1, 100001) / 100
+        b = rng.randrange(1, 17)
+        if fs / (2 ** b) &lt; 0.01:
+            over += 1
+    return f&#x27;100 seeded sensors: {over} with a least significant bit under one hundredth and {100 - over} at or over it.&#x27;
+
+inputs = {&#x27;full_scale&#x27;: 10, &#x27;bits&#x27;: 8, &#x27;noise&#x27;: 0.01}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: a sensor of 10 units full scale with 8 bits and 0.01000 units of noise gives least significant bit 0.03906, quantization error 0.01953, steps 256, effective bits 9.96578.
+Equation: The least significant bit is 10 over two to the power of 8, which is 0.03906.
+Step: The steps are two to the power of 8, which is 256.
+Step: The least significant bit is 10 over 256, which is 0.03906.
+Step: The quantization error is 0.03906 over two, which is 0.01953.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. a sensor of 10 units full scale with 8 bits and 0.01000 units of noise gives least significant bit 0.03906, quantization error 0.01953, steps 256, effective bits 9.96578.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre># sensor-resolution-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    fs = inp.get(&quot;full_scale&quot;)
+    bits = inp.get(&quot;bits&quot;)
+    noise = inp.get(&quot;noise&quot;)
+    if not _is_num(fs) or fs &lt;= 0 or fs &gt; 1000:
+        return {&quot;error&quot;: &quot;The full scale must be a number greater than zero and no more than one thousand.&quot;}
+    if not _is_whole(bits) or bits &lt; 1 or bits &gt; 16:
+        return {&quot;error&quot;: &quot;The bits must be a whole number from one to sixteen.&quot;}
+    if not _is_num(noise) or noise &lt;= 0 or noise &gt; 100:
+        return {&quot;error&quot;: &quot;The noise must be a number greater than zero and no more than one hundred.&quot;}
+    lsb = _r5(fs / (2 ** bits))
+    qerr = _r5(lsb / 2)
+    steps = 2 ** bits
+    enob = _r5(math.log2(fs / noise))
+    return {&quot;full_scale&quot;: fs, &quot;bits&quot;: int(bits), &quot;noise&quot;: noise,
+            &quot;lsb&quot;: lsb, &quot;quantization_error&quot;: qerr,
+            &quot;steps&quot;: steps, &quot;effective_bits&quot;: enob}
+def _inputs_phrase(inp):
+    return f&quot;a sensor of {_fmt(inp.get(&#x27;full_scale&#x27;))} units full scale with {_fmt(inp.get(&#x27;bits&#x27;))} bits and {_fmt(inp.get(&#x27;noise&#x27;))} units of noise&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The steps are two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;steps&#x27;])}.&quot; , f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over {_fmt(res[&#x27;steps&#x27;])}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; , f&quot;The quantization error is {_fmt(res[&#x27;lsb&#x27;])} over two, which is {_fmt(res[&#x27;quantization_error&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the least significant bit the other way: the full scale over the steps is {_fmt(_r5(res[&#x27;full_scale&#x27;] / res[&#x27;steps&#x27;]))}, which is the least significant bit.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;lsb&quot;] - res[&quot;full_scale&quot;] / res[&quot;steps&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;least significant bit {_fmt(res[&#x27;lsb&#x27;])}&quot;, f&quot;quantization error {_fmt(res[&#x27;quantization_error&#x27;])}&quot;, f&quot;steps {_fmt(res[&#x27;steps&#x27;])}&quot;, f&quot;effective bits {_fmt(res[&#x27;effective_bits&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        fs = rng.randrange(1, 100001) / 100
+        b = rng.randrange(1, 17)
+        if fs / (2 ** b) &lt; 0.01:
+            over += 1
+    return f&#x27;100 seeded sensors: {over} with a least significant bit under one hundredth and {100 - over} at or over it.&#x27;
+
+inputs = {&#x27;full_scale&#x27;: 10, &#x27;bits&#x27;: 8, &#x27;noise&#x27;: 0.01}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a sensor of 10 units full scale with 8 bits and 0.01000 units of noise gives least significant bit 0.03906, quantization error 0.01953, steps 256, effective bits 9.96578.
+Equation: The least significant bit is 10 over two to the power of 8, which is 0.03906.
+Second way: Check the least significant bit the other way: the full scale over the steps is 0.03906, which is the least significant bit.
+The two ways agree: True.</pre></li><li><h2>A Sensor Resolution Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A sensor resolution calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. a sensor of 50 units full scale with 9 bits and 0.05000 units of noise gives least significant bit 0.09766, quantization error 0.04883, steps 512, effective bits 9.96578.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre># sensor-resolution-calculator record 16: A Sensor Resolution Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    fs = inp.get(&quot;full_scale&quot;)
+    bits = inp.get(&quot;bits&quot;)
+    noise = inp.get(&quot;noise&quot;)
+    if not _is_num(fs) or fs &lt;= 0 or fs &gt; 1000:
+        return {&quot;error&quot;: &quot;The full scale must be a number greater than zero and no more than one thousand.&quot;}
+    if not _is_whole(bits) or bits &lt; 1 or bits &gt; 16:
+        return {&quot;error&quot;: &quot;The bits must be a whole number from one to sixteen.&quot;}
+    if not _is_num(noise) or noise &lt;= 0 or noise &gt; 100:
+        return {&quot;error&quot;: &quot;The noise must be a number greater than zero and no more than one hundred.&quot;}
+    lsb = _r5(fs / (2 ** bits))
+    qerr = _r5(lsb / 2)
+    steps = 2 ** bits
+    enob = _r5(math.log2(fs / noise))
+    return {&quot;full_scale&quot;: fs, &quot;bits&quot;: int(bits), &quot;noise&quot;: noise,
+            &quot;lsb&quot;: lsb, &quot;quantization_error&quot;: qerr,
+            &quot;steps&quot;: steps, &quot;effective_bits&quot;: enob}
+def _inputs_phrase(inp):
+    return f&quot;a sensor of {_fmt(inp.get(&#x27;full_scale&#x27;))} units full scale with {_fmt(inp.get(&#x27;bits&#x27;))} bits and {_fmt(inp.get(&#x27;noise&#x27;))} units of noise&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The steps are two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;steps&#x27;])}.&quot; , f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over {_fmt(res[&#x27;steps&#x27;])}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; , f&quot;The quantization error is {_fmt(res[&#x27;lsb&#x27;])} over two, which is {_fmt(res[&#x27;quantization_error&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the least significant bit the other way: the full scale over the steps is {_fmt(_r5(res[&#x27;full_scale&#x27;] / res[&#x27;steps&#x27;]))}, which is the least significant bit.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;lsb&quot;] - res[&quot;full_scale&quot;] / res[&quot;steps&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;least significant bit {_fmt(res[&#x27;lsb&#x27;])}&quot;, f&quot;quantization error {_fmt(res[&#x27;quantization_error&#x27;])}&quot;, f&quot;steps {_fmt(res[&#x27;steps&#x27;])}&quot;, f&quot;effective bits {_fmt(res[&#x27;effective_bits&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        fs = rng.randrange(1, 100001) / 100
+        b = rng.randrange(1, 17)
+        if fs / (2 ** b) &lt; 0.01:
+            over += 1
+    return f&#x27;100 seeded sensors: {over} with a least significant bit under one hundredth and {100 - over} at or over it.&#x27;
+
+inputs = {&#x27;full_scale&#x27;: 50, &#x27;bits&#x27;: 9, &#x27;noise&#x27;: 0.05}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a sensor of 50 units full scale with 9 bits and 0.05000 units of noise gives least significant bit 0.09766, quantization error 0.04883, steps 512, effective bits 9.96578.
+Equation: The least significant bit is 50 over two to the power of 9, which is 0.09766.</pre></li><li><h2>The Steps, Once More</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the steps, once more of a sensor resolution calculator: the inputs below give the steps, once more step by step. a sensor of 250 units full scale with 15 bits and 0.25000 units of noise gives least significant bit 0.00763, quantization error 0.00382, steps 32768, effective bits 9.96578. The focus here is the steps, once more: 32768.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre># sensor-resolution-calculator record 17: The Steps, Once More
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    fs = inp.get(&quot;full_scale&quot;)
+    bits = inp.get(&quot;bits&quot;)
+    noise = inp.get(&quot;noise&quot;)
+    if not _is_num(fs) or fs &lt;= 0 or fs &gt; 1000:
+        return {&quot;error&quot;: &quot;The full scale must be a number greater than zero and no more than one thousand.&quot;}
+    if not _is_whole(bits) or bits &lt; 1 or bits &gt; 16:
+        return {&quot;error&quot;: &quot;The bits must be a whole number from one to sixteen.&quot;}
+    if not _is_num(noise) or noise &lt;= 0 or noise &gt; 100:
+        return {&quot;error&quot;: &quot;The noise must be a number greater than zero and no more than one hundred.&quot;}
+    lsb = _r5(fs / (2 ** bits))
+    qerr = _r5(lsb / 2)
+    steps = 2 ** bits
+    enob = _r5(math.log2(fs / noise))
+    return {&quot;full_scale&quot;: fs, &quot;bits&quot;: int(bits), &quot;noise&quot;: noise,
+            &quot;lsb&quot;: lsb, &quot;quantization_error&quot;: qerr,
+            &quot;steps&quot;: steps, &quot;effective_bits&quot;: enob}
+def _inputs_phrase(inp):
+    return f&quot;a sensor of {_fmt(inp.get(&#x27;full_scale&#x27;))} units full scale with {_fmt(inp.get(&#x27;bits&#x27;))} bits and {_fmt(inp.get(&#x27;noise&#x27;))} units of noise&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The steps are two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;steps&#x27;])}.&quot; , f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over {_fmt(res[&#x27;steps&#x27;])}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; , f&quot;The quantization error is {_fmt(res[&#x27;lsb&#x27;])} over two, which is {_fmt(res[&#x27;quantization_error&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the least significant bit the other way: the full scale over the steps is {_fmt(_r5(res[&#x27;full_scale&#x27;] / res[&#x27;steps&#x27;]))}, which is the least significant bit.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;lsb&quot;] - res[&quot;full_scale&quot;] / res[&quot;steps&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;least significant bit {_fmt(res[&#x27;lsb&#x27;])}&quot;, f&quot;quantization error {_fmt(res[&#x27;quantization_error&#x27;])}&quot;, f&quot;steps {_fmt(res[&#x27;steps&#x27;])}&quot;, f&quot;effective bits {_fmt(res[&#x27;effective_bits&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        fs = rng.randrange(1, 100001) / 100
+        b = rng.randrange(1, 17)
+        if fs / (2 ** b) &lt; 0.01:
+            over += 1
+    return f&#x27;100 seeded sensors: {over} with a least significant bit under one hundredth and {100 - over} at or over it.&#x27;
+
+inputs = {&#x27;full_scale&#x27;: 250, &#x27;bits&#x27;: 15, &#x27;noise&#x27;: 0.25}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;steps, once more&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;steps&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a sensor of 250 units full scale with 15 bits and 0.25000 units of noise gives least significant bit 0.00763, quantization error 0.00382, steps 32768, effective bits 9.96578.
+Equation: The least significant bit is 250 over two to the power of 15, which is 0.00763.
+Focus: The focus here is the steps, once more: 32768.</pre></li><li><h2>A Longer Sensor</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. a sensor of 200 units full scale with 12 bits and 0.20000 units of noise gives least significant bit 0.04883, quantization error 0.02442, steps 4096, effective bits 9.96578.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre># sensor-resolution-calculator record 18: A Longer Sensor
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    fs = inp.get(&quot;full_scale&quot;)
+    bits = inp.get(&quot;bits&quot;)
+    noise = inp.get(&quot;noise&quot;)
+    if not _is_num(fs) or fs &lt;= 0 or fs &gt; 1000:
+        return {&quot;error&quot;: &quot;The full scale must be a number greater than zero and no more than one thousand.&quot;}
+    if not _is_whole(bits) or bits &lt; 1 or bits &gt; 16:
+        return {&quot;error&quot;: &quot;The bits must be a whole number from one to sixteen.&quot;}
+    if not _is_num(noise) or noise &lt;= 0 or noise &gt; 100:
+        return {&quot;error&quot;: &quot;The noise must be a number greater than zero and no more than one hundred.&quot;}
+    lsb = _r5(fs / (2 ** bits))
+    qerr = _r5(lsb / 2)
+    steps = 2 ** bits
+    enob = _r5(math.log2(fs / noise))
+    return {&quot;full_scale&quot;: fs, &quot;bits&quot;: int(bits), &quot;noise&quot;: noise,
+            &quot;lsb&quot;: lsb, &quot;quantization_error&quot;: qerr,
+            &quot;steps&quot;: steps, &quot;effective_bits&quot;: enob}
+def _inputs_phrase(inp):
+    return f&quot;a sensor of {_fmt(inp.get(&#x27;full_scale&#x27;))} units full scale with {_fmt(inp.get(&#x27;bits&#x27;))} bits and {_fmt(inp.get(&#x27;noise&#x27;))} units of noise&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The steps are two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;steps&#x27;])}.&quot; , f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over {_fmt(res[&#x27;steps&#x27;])}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; , f&quot;The quantization error is {_fmt(res[&#x27;lsb&#x27;])} over two, which is {_fmt(res[&#x27;quantization_error&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the least significant bit the other way: the full scale over the steps is {_fmt(_r5(res[&#x27;full_scale&#x27;] / res[&#x27;steps&#x27;]))}, which is the least significant bit.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;lsb&quot;] - res[&quot;full_scale&quot;] / res[&quot;steps&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;least significant bit {_fmt(res[&#x27;lsb&#x27;])}&quot;, f&quot;quantization error {_fmt(res[&#x27;quantization_error&#x27;])}&quot;, f&quot;steps {_fmt(res[&#x27;steps&#x27;])}&quot;, f&quot;effective bits {_fmt(res[&#x27;effective_bits&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        fs = rng.randrange(1, 100001) / 100
+        b = rng.randrange(1, 17)
+        if fs / (2 ** b) &lt; 0.01:
+            over += 1
+    return f&#x27;100 seeded sensors: {over} with a least significant bit under one hundredth and {100 - over} at or over it.&#x27;
+
+inputs = {&#x27;full_scale&#x27;: 200, &#x27;bits&#x27;: 12, &#x27;noise&#x27;: 0.2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a sensor of 200 units full scale with 12 bits and 0.20000 units of noise gives least significant bit 0.04883, quantization error 0.02442, steps 4096, effective bits 9.96578.
+Equation: The least significant bit is 200 over two to the power of 12, which is 0.04883.</pre></li><li><h2>The Sensor Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. a sensor of 20 units full scale with 16 bits and 0.02000 units of noise gives least significant bit 0.00031, quantization error 0.00016, steps 65536, effective bits 9.96578. Each input is twice the textbook input.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre># sensor-resolution-calculator record 19: The Sensor Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    fs = inp.get(&quot;full_scale&quot;)
+    bits = inp.get(&quot;bits&quot;)
+    noise = inp.get(&quot;noise&quot;)
+    if not _is_num(fs) or fs &lt;= 0 or fs &gt; 1000:
+        return {&quot;error&quot;: &quot;The full scale must be a number greater than zero and no more than one thousand.&quot;}
+    if not _is_whole(bits) or bits &lt; 1 or bits &gt; 16:
+        return {&quot;error&quot;: &quot;The bits must be a whole number from one to sixteen.&quot;}
+    if not _is_num(noise) or noise &lt;= 0 or noise &gt; 100:
+        return {&quot;error&quot;: &quot;The noise must be a number greater than zero and no more than one hundred.&quot;}
+    lsb = _r5(fs / (2 ** bits))
+    qerr = _r5(lsb / 2)
+    steps = 2 ** bits
+    enob = _r5(math.log2(fs / noise))
+    return {&quot;full_scale&quot;: fs, &quot;bits&quot;: int(bits), &quot;noise&quot;: noise,
+            &quot;lsb&quot;: lsb, &quot;quantization_error&quot;: qerr,
+            &quot;steps&quot;: steps, &quot;effective_bits&quot;: enob}
+def _inputs_phrase(inp):
+    return f&quot;a sensor of {_fmt(inp.get(&#x27;full_scale&#x27;))} units full scale with {_fmt(inp.get(&#x27;bits&#x27;))} bits and {_fmt(inp.get(&#x27;noise&#x27;))} units of noise&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The steps are two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;steps&#x27;])}.&quot; , f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over {_fmt(res[&#x27;steps&#x27;])}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; , f&quot;The quantization error is {_fmt(res[&#x27;lsb&#x27;])} over two, which is {_fmt(res[&#x27;quantization_error&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the least significant bit the other way: the full scale over the steps is {_fmt(_r5(res[&#x27;full_scale&#x27;] / res[&#x27;steps&#x27;]))}, which is the least significant bit.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;lsb&quot;] - res[&quot;full_scale&quot;] / res[&quot;steps&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;least significant bit {_fmt(res[&#x27;lsb&#x27;])}&quot;, f&quot;quantization error {_fmt(res[&#x27;quantization_error&#x27;])}&quot;, f&quot;steps {_fmt(res[&#x27;steps&#x27;])}&quot;, f&quot;effective bits {_fmt(res[&#x27;effective_bits&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        fs = rng.randrange(1, 100001) / 100
+        b = rng.randrange(1, 17)
+        if fs / (2 ** b) &lt; 0.01:
+            over += 1
+    return f&#x27;100 seeded sensors: {over} with a least significant bit under one hundredth and {100 - over} at or over it.&#x27;
+
+inputs = {&#x27;full_scale&#x27;: 20, &#x27;bits&#x27;: 16, &#x27;noise&#x27;: 0.02}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a sensor of 20 units full scale with 16 bits and 0.02000 units of noise gives least significant bit 0.00031, quantization error 0.00016, steps 65536, effective bits 9.96578.
+Equation: The least significant bit is 20 over two to the power of 16, which is 0.00031.
+Each input is twice the textbook input.</pre></li><li><h2>The Sensor Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. a sensor of 5 units full scale with 4 bits and 0.00500 units of noise gives least significant bit 0.31250, quantization error 0.15625, steps 16, effective bits 9.96578. Each input is half the textbook input.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre># sensor-resolution-calculator record 20: The Sensor Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    fs = inp.get(&quot;full_scale&quot;)
+    bits = inp.get(&quot;bits&quot;)
+    noise = inp.get(&quot;noise&quot;)
+    if not _is_num(fs) or fs &lt;= 0 or fs &gt; 1000:
+        return {&quot;error&quot;: &quot;The full scale must be a number greater than zero and no more than one thousand.&quot;}
+    if not _is_whole(bits) or bits &lt; 1 or bits &gt; 16:
+        return {&quot;error&quot;: &quot;The bits must be a whole number from one to sixteen.&quot;}
+    if not _is_num(noise) or noise &lt;= 0 or noise &gt; 100:
+        return {&quot;error&quot;: &quot;The noise must be a number greater than zero and no more than one hundred.&quot;}
+    lsb = _r5(fs / (2 ** bits))
+    qerr = _r5(lsb / 2)
+    steps = 2 ** bits
+    enob = _r5(math.log2(fs / noise))
+    return {&quot;full_scale&quot;: fs, &quot;bits&quot;: int(bits), &quot;noise&quot;: noise,
+            &quot;lsb&quot;: lsb, &quot;quantization_error&quot;: qerr,
+            &quot;steps&quot;: steps, &quot;effective_bits&quot;: enob}
+def _inputs_phrase(inp):
+    return f&quot;a sensor of {_fmt(inp.get(&#x27;full_scale&#x27;))} units full scale with {_fmt(inp.get(&#x27;bits&#x27;))} bits and {_fmt(inp.get(&#x27;noise&#x27;))} units of noise&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The steps are two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;steps&#x27;])}.&quot; , f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over {_fmt(res[&#x27;steps&#x27;])}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; , f&quot;The quantization error is {_fmt(res[&#x27;lsb&#x27;])} over two, which is {_fmt(res[&#x27;quantization_error&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the least significant bit the other way: the full scale over the steps is {_fmt(_r5(res[&#x27;full_scale&#x27;] / res[&#x27;steps&#x27;]))}, which is the least significant bit.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;lsb&quot;] - res[&quot;full_scale&quot;] / res[&quot;steps&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;least significant bit {_fmt(res[&#x27;lsb&#x27;])}&quot;, f&quot;quantization error {_fmt(res[&#x27;quantization_error&#x27;])}&quot;, f&quot;steps {_fmt(res[&#x27;steps&#x27;])}&quot;, f&quot;effective bits {_fmt(res[&#x27;effective_bits&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        fs = rng.randrange(1, 100001) / 100
+        b = rng.randrange(1, 17)
+        if fs / (2 ** b) &lt; 0.01:
+            over += 1
+    return f&#x27;100 seeded sensors: {over} with a least significant bit under one hundredth and {100 - over} at or over it.&#x27;
+
+inputs = {&#x27;full_scale&#x27;: 5, &#x27;bits&#x27;: 4, &#x27;noise&#x27;: 0.005}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a sensor of 5 units full scale with 4 bits and 0.00500 units of noise gives least significant bit 0.31250, quantization error 0.15625, steps 16, effective bits 9.96578.
+Equation: The least significant bit is 5 over two to the power of 4, which is 0.31250.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Sensor Resolution Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded sensor resolution calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded sensors: 9 with a least significant bit under one hundredth and 91 at or over it.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre># sensor-resolution-calculator record 21: A Hundred Sensor Resolution Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    fs = inp.get(&quot;full_scale&quot;)
+    bits = inp.get(&quot;bits&quot;)
+    noise = inp.get(&quot;noise&quot;)
+    if not _is_num(fs) or fs &lt;= 0 or fs &gt; 1000:
+        return {&quot;error&quot;: &quot;The full scale must be a number greater than zero and no more than one thousand.&quot;}
+    if not _is_whole(bits) or bits &lt; 1 or bits &gt; 16:
+        return {&quot;error&quot;: &quot;The bits must be a whole number from one to sixteen.&quot;}
+    if not _is_num(noise) or noise &lt;= 0 or noise &gt; 100:
+        return {&quot;error&quot;: &quot;The noise must be a number greater than zero and no more than one hundred.&quot;}
+    lsb = _r5(fs / (2 ** bits))
+    qerr = _r5(lsb / 2)
+    steps = 2 ** bits
+    enob = _r5(math.log2(fs / noise))
+    return {&quot;full_scale&quot;: fs, &quot;bits&quot;: int(bits), &quot;noise&quot;: noise,
+            &quot;lsb&quot;: lsb, &quot;quantization_error&quot;: qerr,
+            &quot;steps&quot;: steps, &quot;effective_bits&quot;: enob}
+def _inputs_phrase(inp):
+    return f&quot;a sensor of {_fmt(inp.get(&#x27;full_scale&#x27;))} units full scale with {_fmt(inp.get(&#x27;bits&#x27;))} bits and {_fmt(inp.get(&#x27;noise&#x27;))} units of noise&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The steps are two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;steps&#x27;])}.&quot; , f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over {_fmt(res[&#x27;steps&#x27;])}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; , f&quot;The quantization error is {_fmt(res[&#x27;lsb&#x27;])} over two, which is {_fmt(res[&#x27;quantization_error&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the least significant bit the other way: the full scale over the steps is {_fmt(_r5(res[&#x27;full_scale&#x27;] / res[&#x27;steps&#x27;]))}, which is the least significant bit.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;lsb&quot;] - res[&quot;full_scale&quot;] / res[&quot;steps&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;least significant bit {_fmt(res[&#x27;lsb&#x27;])}&quot;, f&quot;quantization error {_fmt(res[&#x27;quantization_error&#x27;])}&quot;, f&quot;steps {_fmt(res[&#x27;steps&#x27;])}&quot;, f&quot;effective bits {_fmt(res[&#x27;effective_bits&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        fs = rng.randrange(1, 100001) / 100
+        b = rng.randrange(1, 17)
+        if fs / (2 ** b) &lt; 0.01:
+            over += 1
+    return f&#x27;100 seeded sensors: {over} with a least significant bit under one hundredth and {100 - over} at or over it.&#x27;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded sensors: 9 with a least significant bit under one hundredth and 91 at or over it.</pre></li><li><h2>A Final Sensor Resolution Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final sensor resolution calculator gathers every measure at once, so the whole calculator can be seen in one worked example. a sensor of 10 units full scale with 8 bits and 0.01000 units of noise gives least significant bit 0.03906, quantization error 0.01953, steps 256, effective bits 9.96578. All measures above come from the same inputs.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre># sensor-resolution-calculator record 22: A Final Sensor Resolution Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    fs = inp.get(&quot;full_scale&quot;)
+    bits = inp.get(&quot;bits&quot;)
+    noise = inp.get(&quot;noise&quot;)
+    if not _is_num(fs) or fs &lt;= 0 or fs &gt; 1000:
+        return {&quot;error&quot;: &quot;The full scale must be a number greater than zero and no more than one thousand.&quot;}
+    if not _is_whole(bits) or bits &lt; 1 or bits &gt; 16:
+        return {&quot;error&quot;: &quot;The bits must be a whole number from one to sixteen.&quot;}
+    if not _is_num(noise) or noise &lt;= 0 or noise &gt; 100:
+        return {&quot;error&quot;: &quot;The noise must be a number greater than zero and no more than one hundred.&quot;}
+    lsb = _r5(fs / (2 ** bits))
+    qerr = _r5(lsb / 2)
+    steps = 2 ** bits
+    enob = _r5(math.log2(fs / noise))
+    return {&quot;full_scale&quot;: fs, &quot;bits&quot;: int(bits), &quot;noise&quot;: noise,
+            &quot;lsb&quot;: lsb, &quot;quantization_error&quot;: qerr,
+            &quot;steps&quot;: steps, &quot;effective_bits&quot;: enob}
+def _inputs_phrase(inp):
+    return f&quot;a sensor of {_fmt(inp.get(&#x27;full_scale&#x27;))} units full scale with {_fmt(inp.get(&#x27;bits&#x27;))} bits and {_fmt(inp.get(&#x27;noise&#x27;))} units of noise&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The steps are two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;steps&#x27;])}.&quot; , f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over {_fmt(res[&#x27;steps&#x27;])}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; , f&quot;The quantization error is {_fmt(res[&#x27;lsb&#x27;])} over two, which is {_fmt(res[&#x27;quantization_error&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the least significant bit the other way: the full scale over the steps is {_fmt(_r5(res[&#x27;full_scale&#x27;] / res[&#x27;steps&#x27;]))}, which is the least significant bit.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;lsb&quot;] - res[&quot;full_scale&quot;] / res[&quot;steps&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;least significant bit {_fmt(res[&#x27;lsb&#x27;])}&quot;, f&quot;quantization error {_fmt(res[&#x27;quantization_error&#x27;])}&quot;, f&quot;steps {_fmt(res[&#x27;steps&#x27;])}&quot;, f&quot;effective bits {_fmt(res[&#x27;effective_bits&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        fs = rng.randrange(1, 100001) / 100
+        b = rng.randrange(1, 17)
+        if fs / (2 ** b) &lt; 0.01:
+            over += 1
+    return f&#x27;100 seeded sensors: {over} with a least significant bit under one hundredth and {100 - over} at or over it.&#x27;
+
+inputs = {&#x27;full_scale&#x27;: 10, &#x27;bits&#x27;: 8, &#x27;noise&#x27;: 0.01}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a sensor of 10 units full scale with 8 bits and 0.01000 units of noise gives least significant bit 0.03906, quantization error 0.01953, steps 256, effective bits 9.96578.
+Equation: The least significant bit is 10 over two to the power of 8, which is 0.03906.
+All measures above come from the same inputs.</pre></li><li><h2>The Sensor Resolution Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. a sensor of 10 units full scale with 8 bits and 0.01000 units of noise gives least significant bit 0.03906, quantization error 0.01953, steps 256, effective bits 9.96578. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre># sensor-resolution-calculator record 23: The Sensor Resolution Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    fs = inp.get(&quot;full_scale&quot;)
+    bits = inp.get(&quot;bits&quot;)
+    noise = inp.get(&quot;noise&quot;)
+    if not _is_num(fs) or fs &lt;= 0 or fs &gt; 1000:
+        return {&quot;error&quot;: &quot;The full scale must be a number greater than zero and no more than one thousand.&quot;}
+    if not _is_whole(bits) or bits &lt; 1 or bits &gt; 16:
+        return {&quot;error&quot;: &quot;The bits must be a whole number from one to sixteen.&quot;}
+    if not _is_num(noise) or noise &lt;= 0 or noise &gt; 100:
+        return {&quot;error&quot;: &quot;The noise must be a number greater than zero and no more than one hundred.&quot;}
+    lsb = _r5(fs / (2 ** bits))
+    qerr = _r5(lsb / 2)
+    steps = 2 ** bits
+    enob = _r5(math.log2(fs / noise))
+    return {&quot;full_scale&quot;: fs, &quot;bits&quot;: int(bits), &quot;noise&quot;: noise,
+            &quot;lsb&quot;: lsb, &quot;quantization_error&quot;: qerr,
+            &quot;steps&quot;: steps, &quot;effective_bits&quot;: enob}
+def _inputs_phrase(inp):
+    return f&quot;a sensor of {_fmt(inp.get(&#x27;full_scale&#x27;))} units full scale with {_fmt(inp.get(&#x27;bits&#x27;))} bits and {_fmt(inp.get(&#x27;noise&#x27;))} units of noise&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The steps are two to the power of {_fmt(inp.get(&#x27;bits&#x27;))}, which is {_fmt(res[&#x27;steps&#x27;])}.&quot; , f&quot;The least significant bit is {_fmt(inp.get(&#x27;full_scale&#x27;))} over {_fmt(res[&#x27;steps&#x27;])}, which is {_fmt(res[&#x27;lsb&#x27;])}.&quot; , f&quot;The quantization error is {_fmt(res[&#x27;lsb&#x27;])} over two, which is {_fmt(res[&#x27;quantization_error&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the least significant bit the other way: the full scale over the steps is {_fmt(_r5(res[&#x27;full_scale&#x27;] / res[&#x27;steps&#x27;]))}, which is the least significant bit.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;lsb&quot;] - res[&quot;full_scale&quot;] / res[&quot;steps&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;least significant bit {_fmt(res[&#x27;lsb&#x27;])}&quot;, f&quot;quantization error {_fmt(res[&#x27;quantization_error&#x27;])}&quot;, f&quot;steps {_fmt(res[&#x27;steps&#x27;])}&quot;, f&quot;effective bits {_fmt(res[&#x27;effective_bits&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        fs = rng.randrange(1, 100001) / 100
+        b = rng.randrange(1, 17)
+        if fs / (2 ** b) &lt; 0.01:
+            over += 1
+    return f&#x27;100 seeded sensors: {over} with a least significant bit under one hundredth and {100 - over} at or over it.&#x27;
+
+inputs = {&#x27;full_scale&#x27;: 10, &#x27;bits&#x27;: 8, &#x27;noise&#x27;: 0.01}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a sensor of 10 units full scale with 8 bits and 0.01000 units of noise gives least significant bit 0.03906, quantization error 0.01953, steps 256, effective bits 9.96578.
+Equation: The least significant bit is 10 over two to the power of 8, which is 0.03906.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Sensor Resolution Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole sensor resolution calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A Sensor Resolution Calculator Is; The Least Significant Bit; The Quantization Error; The Steps; A Coarse Sensor; A Rejected Input; The Finest Sensor; A Large Sensor Resolution Calculator; A Small Sensor Resolution Calculator; A Whole-Number Sensor Resolution Calculator; A Decimal Sensor; The Effective Bits; The Least Significant Bit, Again; Checking by Hand; Two Ways to the Same Answer; A Sensor Resolution Calculator in the Workshop; The Steps, Once More; A Longer Sensor; The Sensor Doubled; The Sensor Halved; A Hundred Sensor Resolution Calculators; A Final Sensor Resolution Calculator; The Sensor Resolution Calculator&#x27;s Limit.</p><p><b>Math proof:</b> Least significant bit is the full scale over two to the power of the bits. Quantization error is half the least significant bit. Steps are two to the power of the bits. Effective bits are the log base two of the full scale over the noise. The least significant bit times the steps returns the full scale, which is how the answers are checked.</p><p><b>Science proof:</b> A digital sensor slices its whole range into steps: each bit doubles the slices, and the least significant bit is the smallest change it can report. Noise blurs the finest slices, so the effective bits — the slices the noise leaves usable — are what the measurement is really worth.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A Sensor Resolution Calculator Is; last: The Sensor Resolution Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A Sensor Resolution Calculator Is; last: The Sensor Resolution Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

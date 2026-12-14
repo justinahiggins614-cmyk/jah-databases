@@ -2,6 +2,7 @@
 
 - `demo-ratio-calculator-signature.py` — runnable demo program (run with `python3 demo-ratio-calculator-signature.py`).
 - `ratio-calculator-signature-sample.txt` — a plain-text sample of the database.
-- The full database is `data/ratio-calculator-signature/index.jsonl.gz` (24 records).
+- `equations/` — 10,000 solved equations filed as 10 gz shards of 1,000 lines each (compact `<index>\t<equation>\t<solution>` lines, indices every 100th from 0 to 999900). The generator solves 1,000,000 equations deterministically by index; the 10,000 filed here are the deterministic every-100th sample.
+- The full database is `data/ratio-calculator-signature/index.jsonl.gz`.
 - The generator is `gen-ratio-calculator-signature.js`; the generator website is `generator/`.
 - The two AI specs are `ai/website-ai.json` and `ai/thing-ai.json`.

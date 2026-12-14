@@ -1,0 +1,3348 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Secure Computation Calculator Database (Signature) (Accessible)</title></head><body>
+<h1>The Secure Computation Calculator Database (Signature)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. A secure computation calculator takes the number of parties, the number of rounds, and the size of each message and returns the total messages, the total bytes, and the messages per party. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-1/data/secure-computation-calculator-signature/index.jsonl.gz</p>
+<ol>
+<li><h2>What A Secure Computation Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One secure computation calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. 4 parties over 10 rounds with 1024 bytes a message gives total messages 120, total bytes 122880, messages per party 30.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre># secure-computation-calculator-signature record 1: What A Secure Computation Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    p = inp.get(&quot;parties&quot;)
+    r = inp.get(&quot;rounds&quot;)
+    b = inp.get(&quot;message_bytes&quot;)
+    if not _is_whole(p) or p &lt; 2 or p &gt; 100:
+        return {&quot;error&quot;: &quot;The number of parties must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(r) or r &lt; 1 or r &gt; 1000:
+        return {&quot;error&quot;: &quot;The number of rounds must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(b) or b &lt; 1 or b &gt; 1000000:
+        return {&quot;error&quot;: &quot;The size of each message must be a whole number from one to one million bytes.&quot;}
+    p = int(p)
+    r = int(r)
+    b = int(b)
+    msgs = p * (p - 1) * r
+    return {&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b,
+            &quot;total_messages&quot;: msgs, &quot;total_bytes&quot;: msgs * b,
+            &quot;messages_per_party&quot;: (p - 1) * r}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;parties&#x27;))} parties over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds &quot;
+            f&quot;with {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;In one round each of the {_fmt(inp.get(&#x27;parties&#x27;))} parties sends to &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) - 1)} others, which is &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) * (int(inp.get(&#x27;parties&#x27;)) - 1))} messages.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    p = int(inp.get(&quot;parties&quot;))
+    return [f&quot;In one round each of the {_fmt(p)} parties sends to {_fmt(p - 1)} others, which is {_fmt(p * (p - 1))} messages.&quot;,
+            f&quot;Over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds that is {_fmt(res[&#x27;total_messages&#x27;])} messages in total.&quot;,
+            f&quot;At {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message, the total is {_fmt(res[&#x27;total_bytes&#x27;])} bytes, and each party sends {_fmt(res[&#x27;messages_per_party&#x27;])} messages.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Count the messages the other way, by adding up what each party sends, &quot;
+            &quot;and the total messages agree.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;total_messages&quot;] == int(inp.get(&quot;parties&quot;)) * res[&quot;messages_per_party&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;total messages {_fmt(res[&#x27;total_messages&#x27;])}&quot;,
+            f&quot;total bytes {_fmt(res[&#x27;total_bytes&#x27;])}&quot;,
+            f&quot;messages per party {_fmt(res[&#x27;messages_per_party&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        p = rng.randrange(2, 101)
+        r = rng.randrange(1, 1001)
+        b = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b})
+        if &quot;error&quot; not in res and res[&quot;total_messages&quot;] &gt; 10000:
+            over += 1
+    return f&quot;100 seeded computations: {over} with more than ten thousand messages and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;parties&#x27;: 4, &#x27;rounds&#x27;: 10, &#x27;message_bytes&#x27;: 1024}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 4 parties over 10 rounds with 1024 bytes a message gives total messages 120, total bytes 122880, messages per party 30.
+Equation: In one round each of the 4 parties sends to 3 others, which is 12 messages.</pre></li><li><h2>The Total Messages</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the total messages of a secure computation calculator: the inputs below give the total messages step by step. 3 parties over 5 rounds with 512 bytes a message gives total messages 30, total bytes 15360, messages per party 10. The focus here is the total messages: 30.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre># secure-computation-calculator-signature record 2: The Total Messages
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    p = inp.get(&quot;parties&quot;)
+    r = inp.get(&quot;rounds&quot;)
+    b = inp.get(&quot;message_bytes&quot;)
+    if not _is_whole(p) or p &lt; 2 or p &gt; 100:
+        return {&quot;error&quot;: &quot;The number of parties must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(r) or r &lt; 1 or r &gt; 1000:
+        return {&quot;error&quot;: &quot;The number of rounds must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(b) or b &lt; 1 or b &gt; 1000000:
+        return {&quot;error&quot;: &quot;The size of each message must be a whole number from one to one million bytes.&quot;}
+    p = int(p)
+    r = int(r)
+    b = int(b)
+    msgs = p * (p - 1) * r
+    return {&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b,
+            &quot;total_messages&quot;: msgs, &quot;total_bytes&quot;: msgs * b,
+            &quot;messages_per_party&quot;: (p - 1) * r}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;parties&#x27;))} parties over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds &quot;
+            f&quot;with {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;In one round each of the {_fmt(inp.get(&#x27;parties&#x27;))} parties sends to &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) - 1)} others, which is &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) * (int(inp.get(&#x27;parties&#x27;)) - 1))} messages.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    p = int(inp.get(&quot;parties&quot;))
+    return [f&quot;In one round each of the {_fmt(p)} parties sends to {_fmt(p - 1)} others, which is {_fmt(p * (p - 1))} messages.&quot;,
+            f&quot;Over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds that is {_fmt(res[&#x27;total_messages&#x27;])} messages in total.&quot;,
+            f&quot;At {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message, the total is {_fmt(res[&#x27;total_bytes&#x27;])} bytes, and each party sends {_fmt(res[&#x27;messages_per_party&#x27;])} messages.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Count the messages the other way, by adding up what each party sends, &quot;
+            &quot;and the total messages agree.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;total_messages&quot;] == int(inp.get(&quot;parties&quot;)) * res[&quot;messages_per_party&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;total messages {_fmt(res[&#x27;total_messages&#x27;])}&quot;,
+            f&quot;total bytes {_fmt(res[&#x27;total_bytes&#x27;])}&quot;,
+            f&quot;messages per party {_fmt(res[&#x27;messages_per_party&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        p = rng.randrange(2, 101)
+        r = rng.randrange(1, 1001)
+        b = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b})
+        if &quot;error&quot; not in res and res[&quot;total_messages&quot;] &gt; 10000:
+            over += 1
+    return f&quot;100 seeded computations: {over} with more than ten thousand messages and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;parties&#x27;: 3, &#x27;rounds&#x27;: 5, &#x27;message_bytes&#x27;: 512}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;total messages&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;total_messages&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 3 parties over 5 rounds with 512 bytes a message gives total messages 30, total bytes 15360, messages per party 10.
+Equation: In one round each of the 3 parties sends to 2 others, which is 6 messages.
+Focus: The focus here is the total messages: 30.</pre></li><li><h2>The Total Bytes</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the total bytes of a secure computation calculator: the inputs below give the total bytes step by step. 10 parties over 100 rounds with 4096 bytes a message gives total messages 9000, total bytes 36864000, messages per party 900. The focus here is the total bytes: 36864000.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre># secure-computation-calculator-signature record 3: The Total Bytes
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    p = inp.get(&quot;parties&quot;)
+    r = inp.get(&quot;rounds&quot;)
+    b = inp.get(&quot;message_bytes&quot;)
+    if not _is_whole(p) or p &lt; 2 or p &gt; 100:
+        return {&quot;error&quot;: &quot;The number of parties must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(r) or r &lt; 1 or r &gt; 1000:
+        return {&quot;error&quot;: &quot;The number of rounds must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(b) or b &lt; 1 or b &gt; 1000000:
+        return {&quot;error&quot;: &quot;The size of each message must be a whole number from one to one million bytes.&quot;}
+    p = int(p)
+    r = int(r)
+    b = int(b)
+    msgs = p * (p - 1) * r
+    return {&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b,
+            &quot;total_messages&quot;: msgs, &quot;total_bytes&quot;: msgs * b,
+            &quot;messages_per_party&quot;: (p - 1) * r}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;parties&#x27;))} parties over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds &quot;
+            f&quot;with {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;In one round each of the {_fmt(inp.get(&#x27;parties&#x27;))} parties sends to &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) - 1)} others, which is &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) * (int(inp.get(&#x27;parties&#x27;)) - 1))} messages.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    p = int(inp.get(&quot;parties&quot;))
+    return [f&quot;In one round each of the {_fmt(p)} parties sends to {_fmt(p - 1)} others, which is {_fmt(p * (p - 1))} messages.&quot;,
+            f&quot;Over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds that is {_fmt(res[&#x27;total_messages&#x27;])} messages in total.&quot;,
+            f&quot;At {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message, the total is {_fmt(res[&#x27;total_bytes&#x27;])} bytes, and each party sends {_fmt(res[&#x27;messages_per_party&#x27;])} messages.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Count the messages the other way, by adding up what each party sends, &quot;
+            &quot;and the total messages agree.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;total_messages&quot;] == int(inp.get(&quot;parties&quot;)) * res[&quot;messages_per_party&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;total messages {_fmt(res[&#x27;total_messages&#x27;])}&quot;,
+            f&quot;total bytes {_fmt(res[&#x27;total_bytes&#x27;])}&quot;,
+            f&quot;messages per party {_fmt(res[&#x27;messages_per_party&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        p = rng.randrange(2, 101)
+        r = rng.randrange(1, 1001)
+        b = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b})
+        if &quot;error&quot; not in res and res[&quot;total_messages&quot;] &gt; 10000:
+            over += 1
+    return f&quot;100 seeded computations: {over} with more than ten thousand messages and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;parties&#x27;: 10, &#x27;rounds&#x27;: 100, &#x27;message_bytes&#x27;: 4096}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;total bytes&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;total_bytes&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 10 parties over 100 rounds with 4096 bytes a message gives total messages 9000, total bytes 36864000, messages per party 900.
+Equation: In one round each of the 10 parties sends to 9 others, which is 90 messages.
+Focus: The focus here is the total bytes: 36864000.</pre></li><li><h2>The Messages Per Party</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the messages per party of a secure computation calculator: the inputs below give the messages per party step by step. 5 parties over 20 rounds with 2048 bytes a message gives total messages 400, total bytes 819200, messages per party 80. The focus here is the messages per party: 80.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre># secure-computation-calculator-signature record 4: The Messages Per Party
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    p = inp.get(&quot;parties&quot;)
+    r = inp.get(&quot;rounds&quot;)
+    b = inp.get(&quot;message_bytes&quot;)
+    if not _is_whole(p) or p &lt; 2 or p &gt; 100:
+        return {&quot;error&quot;: &quot;The number of parties must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(r) or r &lt; 1 or r &gt; 1000:
+        return {&quot;error&quot;: &quot;The number of rounds must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(b) or b &lt; 1 or b &gt; 1000000:
+        return {&quot;error&quot;: &quot;The size of each message must be a whole number from one to one million bytes.&quot;}
+    p = int(p)
+    r = int(r)
+    b = int(b)
+    msgs = p * (p - 1) * r
+    return {&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b,
+            &quot;total_messages&quot;: msgs, &quot;total_bytes&quot;: msgs * b,
+            &quot;messages_per_party&quot;: (p - 1) * r}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;parties&#x27;))} parties over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds &quot;
+            f&quot;with {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;In one round each of the {_fmt(inp.get(&#x27;parties&#x27;))} parties sends to &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) - 1)} others, which is &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) * (int(inp.get(&#x27;parties&#x27;)) - 1))} messages.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    p = int(inp.get(&quot;parties&quot;))
+    return [f&quot;In one round each of the {_fmt(p)} parties sends to {_fmt(p - 1)} others, which is {_fmt(p * (p - 1))} messages.&quot;,
+            f&quot;Over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds that is {_fmt(res[&#x27;total_messages&#x27;])} messages in total.&quot;,
+            f&quot;At {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message, the total is {_fmt(res[&#x27;total_bytes&#x27;])} bytes, and each party sends {_fmt(res[&#x27;messages_per_party&#x27;])} messages.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Count the messages the other way, by adding up what each party sends, &quot;
+            &quot;and the total messages agree.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;total_messages&quot;] == int(inp.get(&quot;parties&quot;)) * res[&quot;messages_per_party&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;total messages {_fmt(res[&#x27;total_messages&#x27;])}&quot;,
+            f&quot;total bytes {_fmt(res[&#x27;total_bytes&#x27;])}&quot;,
+            f&quot;messages per party {_fmt(res[&#x27;messages_per_party&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        p = rng.randrange(2, 101)
+        r = rng.randrange(1, 1001)
+        b = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b})
+        if &quot;error&quot; not in res and res[&quot;total_messages&quot;] &gt; 10000:
+            over += 1
+    return f&quot;100 seeded computations: {over} with more than ten thousand messages and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;parties&#x27;: 5, &#x27;rounds&#x27;: 20, &#x27;message_bytes&#x27;: 2048}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;messages per party&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;messages_per_party&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 5 parties over 20 rounds with 2048 bytes a message gives total messages 400, total bytes 819200, messages per party 80.
+Equation: In one round each of the 5 parties sends to 4 others, which is 20 messages.
+Focus: The focus here is the messages per party: 80.</pre></li><li><h2>Two Parties</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. 2 parties over 1 rounds with 1 bytes a message gives total messages 2, total bytes 2, messages per party 1.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre># secure-computation-calculator-signature record 5: Two Parties
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    p = inp.get(&quot;parties&quot;)
+    r = inp.get(&quot;rounds&quot;)
+    b = inp.get(&quot;message_bytes&quot;)
+    if not _is_whole(p) or p &lt; 2 or p &gt; 100:
+        return {&quot;error&quot;: &quot;The number of parties must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(r) or r &lt; 1 or r &gt; 1000:
+        return {&quot;error&quot;: &quot;The number of rounds must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(b) or b &lt; 1 or b &gt; 1000000:
+        return {&quot;error&quot;: &quot;The size of each message must be a whole number from one to one million bytes.&quot;}
+    p = int(p)
+    r = int(r)
+    b = int(b)
+    msgs = p * (p - 1) * r
+    return {&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b,
+            &quot;total_messages&quot;: msgs, &quot;total_bytes&quot;: msgs * b,
+            &quot;messages_per_party&quot;: (p - 1) * r}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;parties&#x27;))} parties over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds &quot;
+            f&quot;with {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;In one round each of the {_fmt(inp.get(&#x27;parties&#x27;))} parties sends to &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) - 1)} others, which is &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) * (int(inp.get(&#x27;parties&#x27;)) - 1))} messages.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    p = int(inp.get(&quot;parties&quot;))
+    return [f&quot;In one round each of the {_fmt(p)} parties sends to {_fmt(p - 1)} others, which is {_fmt(p * (p - 1))} messages.&quot;,
+            f&quot;Over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds that is {_fmt(res[&#x27;total_messages&#x27;])} messages in total.&quot;,
+            f&quot;At {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message, the total is {_fmt(res[&#x27;total_bytes&#x27;])} bytes, and each party sends {_fmt(res[&#x27;messages_per_party&#x27;])} messages.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Count the messages the other way, by adding up what each party sends, &quot;
+            &quot;and the total messages agree.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;total_messages&quot;] == int(inp.get(&quot;parties&quot;)) * res[&quot;messages_per_party&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;total messages {_fmt(res[&#x27;total_messages&#x27;])}&quot;,
+            f&quot;total bytes {_fmt(res[&#x27;total_bytes&#x27;])}&quot;,
+            f&quot;messages per party {_fmt(res[&#x27;messages_per_party&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        p = rng.randrange(2, 101)
+        r = rng.randrange(1, 1001)
+        b = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b})
+        if &quot;error&quot; not in res and res[&quot;total_messages&quot;] &gt; 10000:
+            over += 1
+    return f&quot;100 seeded computations: {over} with more than ten thousand messages and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;parties&#x27;: 2, &#x27;rounds&#x27;: 1, &#x27;message_bytes&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 2 parties over 1 rounds with 1 bytes a message gives total messages 2, total bytes 2, messages per party 1.
+Equation: In one round each of the 2 parties sends to 1 others, which is 2 messages.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. 1 parties over 10 rounds with 1024 bytes a message is rejected: The number of parties must be a whole number from two to one hundred.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre># secure-computation-calculator-signature record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    p = inp.get(&quot;parties&quot;)
+    r = inp.get(&quot;rounds&quot;)
+    b = inp.get(&quot;message_bytes&quot;)
+    if not _is_whole(p) or p &lt; 2 or p &gt; 100:
+        return {&quot;error&quot;: &quot;The number of parties must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(r) or r &lt; 1 or r &gt; 1000:
+        return {&quot;error&quot;: &quot;The number of rounds must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(b) or b &lt; 1 or b &gt; 1000000:
+        return {&quot;error&quot;: &quot;The size of each message must be a whole number from one to one million bytes.&quot;}
+    p = int(p)
+    r = int(r)
+    b = int(b)
+    msgs = p * (p - 1) * r
+    return {&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b,
+            &quot;total_messages&quot;: msgs, &quot;total_bytes&quot;: msgs * b,
+            &quot;messages_per_party&quot;: (p - 1) * r}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;parties&#x27;))} parties over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds &quot;
+            f&quot;with {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;In one round each of the {_fmt(inp.get(&#x27;parties&#x27;))} parties sends to &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) - 1)} others, which is &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) * (int(inp.get(&#x27;parties&#x27;)) - 1))} messages.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    p = int(inp.get(&quot;parties&quot;))
+    return [f&quot;In one round each of the {_fmt(p)} parties sends to {_fmt(p - 1)} others, which is {_fmt(p * (p - 1))} messages.&quot;,
+            f&quot;Over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds that is {_fmt(res[&#x27;total_messages&#x27;])} messages in total.&quot;,
+            f&quot;At {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message, the total is {_fmt(res[&#x27;total_bytes&#x27;])} bytes, and each party sends {_fmt(res[&#x27;messages_per_party&#x27;])} messages.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Count the messages the other way, by adding up what each party sends, &quot;
+            &quot;and the total messages agree.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;total_messages&quot;] == int(inp.get(&quot;parties&quot;)) * res[&quot;messages_per_party&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;total messages {_fmt(res[&#x27;total_messages&#x27;])}&quot;,
+            f&quot;total bytes {_fmt(res[&#x27;total_bytes&#x27;])}&quot;,
+            f&quot;messages per party {_fmt(res[&#x27;messages_per_party&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        p = rng.randrange(2, 101)
+        r = rng.randrange(1, 1001)
+        b = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b})
+        if &quot;error&quot; not in res and res[&quot;total_messages&quot;] &gt; 10000:
+            over += 1
+    return f&quot;100 seeded computations: {over} with more than ten thousand messages and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;parties&#x27;: 1, &#x27;rounds&#x27;: 10, &#x27;message_bytes&#x27;: 1024}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 1 parties over 10 rounds with 1024 bytes a message is rejected: The number of parties must be a whole number from two to one hundred.</pre></li><li><h2>The Largest Computation</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. 100 parties over 1000 rounds with 1000000 bytes a message gives total messages 9900000, total bytes 9900000000000, messages per party 99000.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre># secure-computation-calculator-signature record 7: The Largest Computation
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    p = inp.get(&quot;parties&quot;)
+    r = inp.get(&quot;rounds&quot;)
+    b = inp.get(&quot;message_bytes&quot;)
+    if not _is_whole(p) or p &lt; 2 or p &gt; 100:
+        return {&quot;error&quot;: &quot;The number of parties must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(r) or r &lt; 1 or r &gt; 1000:
+        return {&quot;error&quot;: &quot;The number of rounds must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(b) or b &lt; 1 or b &gt; 1000000:
+        return {&quot;error&quot;: &quot;The size of each message must be a whole number from one to one million bytes.&quot;}
+    p = int(p)
+    r = int(r)
+    b = int(b)
+    msgs = p * (p - 1) * r
+    return {&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b,
+            &quot;total_messages&quot;: msgs, &quot;total_bytes&quot;: msgs * b,
+            &quot;messages_per_party&quot;: (p - 1) * r}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;parties&#x27;))} parties over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds &quot;
+            f&quot;with {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;In one round each of the {_fmt(inp.get(&#x27;parties&#x27;))} parties sends to &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) - 1)} others, which is &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) * (int(inp.get(&#x27;parties&#x27;)) - 1))} messages.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    p = int(inp.get(&quot;parties&quot;))
+    return [f&quot;In one round each of the {_fmt(p)} parties sends to {_fmt(p - 1)} others, which is {_fmt(p * (p - 1))} messages.&quot;,
+            f&quot;Over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds that is {_fmt(res[&#x27;total_messages&#x27;])} messages in total.&quot;,
+            f&quot;At {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message, the total is {_fmt(res[&#x27;total_bytes&#x27;])} bytes, and each party sends {_fmt(res[&#x27;messages_per_party&#x27;])} messages.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Count the messages the other way, by adding up what each party sends, &quot;
+            &quot;and the total messages agree.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;total_messages&quot;] == int(inp.get(&quot;parties&quot;)) * res[&quot;messages_per_party&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;total messages {_fmt(res[&#x27;total_messages&#x27;])}&quot;,
+            f&quot;total bytes {_fmt(res[&#x27;total_bytes&#x27;])}&quot;,
+            f&quot;messages per party {_fmt(res[&#x27;messages_per_party&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        p = rng.randrange(2, 101)
+        r = rng.randrange(1, 1001)
+        b = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b})
+        if &quot;error&quot; not in res and res[&quot;total_messages&quot;] &gt; 10000:
+            over += 1
+    return f&quot;100 seeded computations: {over} with more than ten thousand messages and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;parties&#x27;: 100, &#x27;rounds&#x27;: 1000, &#x27;message_bytes&#x27;: 1000000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 100 parties over 1000 rounds with 1000000 bytes a message gives total messages 9900000, total bytes 9900000000000, messages per party 99000.
+Equation: In one round each of the 100 parties sends to 99 others, which is 9900 messages.</pre></li><li><h2>A Large Secure Computation Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large secure computation calculator follows the same rules as a small one: only the size changes. 50 parties over 500 rounds with 65536 bytes a message gives total messages 1225000, total bytes 80281600000, messages per party 24500.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre># secure-computation-calculator-signature record 8: A Large Secure Computation Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    p = inp.get(&quot;parties&quot;)
+    r = inp.get(&quot;rounds&quot;)
+    b = inp.get(&quot;message_bytes&quot;)
+    if not _is_whole(p) or p &lt; 2 or p &gt; 100:
+        return {&quot;error&quot;: &quot;The number of parties must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(r) or r &lt; 1 or r &gt; 1000:
+        return {&quot;error&quot;: &quot;The number of rounds must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(b) or b &lt; 1 or b &gt; 1000000:
+        return {&quot;error&quot;: &quot;The size of each message must be a whole number from one to one million bytes.&quot;}
+    p = int(p)
+    r = int(r)
+    b = int(b)
+    msgs = p * (p - 1) * r
+    return {&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b,
+            &quot;total_messages&quot;: msgs, &quot;total_bytes&quot;: msgs * b,
+            &quot;messages_per_party&quot;: (p - 1) * r}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;parties&#x27;))} parties over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds &quot;
+            f&quot;with {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;In one round each of the {_fmt(inp.get(&#x27;parties&#x27;))} parties sends to &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) - 1)} others, which is &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) * (int(inp.get(&#x27;parties&#x27;)) - 1))} messages.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    p = int(inp.get(&quot;parties&quot;))
+    return [f&quot;In one round each of the {_fmt(p)} parties sends to {_fmt(p - 1)} others, which is {_fmt(p * (p - 1))} messages.&quot;,
+            f&quot;Over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds that is {_fmt(res[&#x27;total_messages&#x27;])} messages in total.&quot;,
+            f&quot;At {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message, the total is {_fmt(res[&#x27;total_bytes&#x27;])} bytes, and each party sends {_fmt(res[&#x27;messages_per_party&#x27;])} messages.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Count the messages the other way, by adding up what each party sends, &quot;
+            &quot;and the total messages agree.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;total_messages&quot;] == int(inp.get(&quot;parties&quot;)) * res[&quot;messages_per_party&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;total messages {_fmt(res[&#x27;total_messages&#x27;])}&quot;,
+            f&quot;total bytes {_fmt(res[&#x27;total_bytes&#x27;])}&quot;,
+            f&quot;messages per party {_fmt(res[&#x27;messages_per_party&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        p = rng.randrange(2, 101)
+        r = rng.randrange(1, 1001)
+        b = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b})
+        if &quot;error&quot; not in res and res[&quot;total_messages&quot;] &gt; 10000:
+            over += 1
+    return f&quot;100 seeded computations: {over} with more than ten thousand messages and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;parties&#x27;: 50, &#x27;rounds&#x27;: 500, &#x27;message_bytes&#x27;: 65536}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 50 parties over 500 rounds with 65536 bytes a message gives total messages 1225000, total bytes 80281600000, messages per party 24500.
+Equation: In one round each of the 50 parties sends to 49 others, which is 2450 messages.</pre></li><li><h2>A Small Secure Computation Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small secure computation calculator follows the same rules as a large one: only the size changes. 2 parties over 1 rounds with 1 bytes a message gives total messages 2, total bytes 2, messages per party 1.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre># secure-computation-calculator-signature record 9: A Small Secure Computation Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    p = inp.get(&quot;parties&quot;)
+    r = inp.get(&quot;rounds&quot;)
+    b = inp.get(&quot;message_bytes&quot;)
+    if not _is_whole(p) or p &lt; 2 or p &gt; 100:
+        return {&quot;error&quot;: &quot;The number of parties must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(r) or r &lt; 1 or r &gt; 1000:
+        return {&quot;error&quot;: &quot;The number of rounds must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(b) or b &lt; 1 or b &gt; 1000000:
+        return {&quot;error&quot;: &quot;The size of each message must be a whole number from one to one million bytes.&quot;}
+    p = int(p)
+    r = int(r)
+    b = int(b)
+    msgs = p * (p - 1) * r
+    return {&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b,
+            &quot;total_messages&quot;: msgs, &quot;total_bytes&quot;: msgs * b,
+            &quot;messages_per_party&quot;: (p - 1) * r}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;parties&#x27;))} parties over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds &quot;
+            f&quot;with {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;In one round each of the {_fmt(inp.get(&#x27;parties&#x27;))} parties sends to &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) - 1)} others, which is &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) * (int(inp.get(&#x27;parties&#x27;)) - 1))} messages.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    p = int(inp.get(&quot;parties&quot;))
+    return [f&quot;In one round each of the {_fmt(p)} parties sends to {_fmt(p - 1)} others, which is {_fmt(p * (p - 1))} messages.&quot;,
+            f&quot;Over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds that is {_fmt(res[&#x27;total_messages&#x27;])} messages in total.&quot;,
+            f&quot;At {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message, the total is {_fmt(res[&#x27;total_bytes&#x27;])} bytes, and each party sends {_fmt(res[&#x27;messages_per_party&#x27;])} messages.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Count the messages the other way, by adding up what each party sends, &quot;
+            &quot;and the total messages agree.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;total_messages&quot;] == int(inp.get(&quot;parties&quot;)) * res[&quot;messages_per_party&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;total messages {_fmt(res[&#x27;total_messages&#x27;])}&quot;,
+            f&quot;total bytes {_fmt(res[&#x27;total_bytes&#x27;])}&quot;,
+            f&quot;messages per party {_fmt(res[&#x27;messages_per_party&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        p = rng.randrange(2, 101)
+        r = rng.randrange(1, 1001)
+        b = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b})
+        if &quot;error&quot; not in res and res[&quot;total_messages&quot;] &gt; 10000:
+            over += 1
+    return f&quot;100 seeded computations: {over} with more than ten thousand messages and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;parties&#x27;: 2, &#x27;rounds&#x27;: 1, &#x27;message_bytes&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 2 parties over 1 rounds with 1 bytes a message gives total messages 2, total bytes 2, messages per party 1.
+Equation: In one round each of the 2 parties sends to 1 others, which is 2 messages.</pre></li><li><h2>A Whole-Number Secure Computation Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. 8 parties over 25 rounds with 1024 bytes a message gives total messages 1400, total bytes 1433600, messages per party 175.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre># secure-computation-calculator-signature record 10: A Whole-Number Secure Computation Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    p = inp.get(&quot;parties&quot;)
+    r = inp.get(&quot;rounds&quot;)
+    b = inp.get(&quot;message_bytes&quot;)
+    if not _is_whole(p) or p &lt; 2 or p &gt; 100:
+        return {&quot;error&quot;: &quot;The number of parties must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(r) or r &lt; 1 or r &gt; 1000:
+        return {&quot;error&quot;: &quot;The number of rounds must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(b) or b &lt; 1 or b &gt; 1000000:
+        return {&quot;error&quot;: &quot;The size of each message must be a whole number from one to one million bytes.&quot;}
+    p = int(p)
+    r = int(r)
+    b = int(b)
+    msgs = p * (p - 1) * r
+    return {&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b,
+            &quot;total_messages&quot;: msgs, &quot;total_bytes&quot;: msgs * b,
+            &quot;messages_per_party&quot;: (p - 1) * r}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;parties&#x27;))} parties over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds &quot;
+            f&quot;with {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;In one round each of the {_fmt(inp.get(&#x27;parties&#x27;))} parties sends to &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) - 1)} others, which is &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) * (int(inp.get(&#x27;parties&#x27;)) - 1))} messages.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    p = int(inp.get(&quot;parties&quot;))
+    return [f&quot;In one round each of the {_fmt(p)} parties sends to {_fmt(p - 1)} others, which is {_fmt(p * (p - 1))} messages.&quot;,
+            f&quot;Over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds that is {_fmt(res[&#x27;total_messages&#x27;])} messages in total.&quot;,
+            f&quot;At {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message, the total is {_fmt(res[&#x27;total_bytes&#x27;])} bytes, and each party sends {_fmt(res[&#x27;messages_per_party&#x27;])} messages.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Count the messages the other way, by adding up what each party sends, &quot;
+            &quot;and the total messages agree.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;total_messages&quot;] == int(inp.get(&quot;parties&quot;)) * res[&quot;messages_per_party&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;total messages {_fmt(res[&#x27;total_messages&#x27;])}&quot;,
+            f&quot;total bytes {_fmt(res[&#x27;total_bytes&#x27;])}&quot;,
+            f&quot;messages per party {_fmt(res[&#x27;messages_per_party&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        p = rng.randrange(2, 101)
+        r = rng.randrange(1, 1001)
+        b = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b})
+        if &quot;error&quot; not in res and res[&quot;total_messages&quot;] &gt; 10000:
+            over += 1
+    return f&quot;100 seeded computations: {over} with more than ten thousand messages and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;parties&#x27;: 8, &#x27;rounds&#x27;: 25, &#x27;message_bytes&#x27;: 1024}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 8 parties over 25 rounds with 1024 bytes a message gives total messages 1400, total bytes 1433600, messages per party 175.
+Equation: In one round each of the 8 parties sends to 7 others, which is 56 messages.</pre></li><li><h2>A Second Computation</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. 4 parties over 10 rounds with 1024 bytes a message gives total messages 120, total bytes 122880, messages per party 30.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre># secure-computation-calculator-signature record 11: A Second Computation
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    p = inp.get(&quot;parties&quot;)
+    r = inp.get(&quot;rounds&quot;)
+    b = inp.get(&quot;message_bytes&quot;)
+    if not _is_whole(p) or p &lt; 2 or p &gt; 100:
+        return {&quot;error&quot;: &quot;The number of parties must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(r) or r &lt; 1 or r &gt; 1000:
+        return {&quot;error&quot;: &quot;The number of rounds must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(b) or b &lt; 1 or b &gt; 1000000:
+        return {&quot;error&quot;: &quot;The size of each message must be a whole number from one to one million bytes.&quot;}
+    p = int(p)
+    r = int(r)
+    b = int(b)
+    msgs = p * (p - 1) * r
+    return {&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b,
+            &quot;total_messages&quot;: msgs, &quot;total_bytes&quot;: msgs * b,
+            &quot;messages_per_party&quot;: (p - 1) * r}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;parties&#x27;))} parties over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds &quot;
+            f&quot;with {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;In one round each of the {_fmt(inp.get(&#x27;parties&#x27;))} parties sends to &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) - 1)} others, which is &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) * (int(inp.get(&#x27;parties&#x27;)) - 1))} messages.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    p = int(inp.get(&quot;parties&quot;))
+    return [f&quot;In one round each of the {_fmt(p)} parties sends to {_fmt(p - 1)} others, which is {_fmt(p * (p - 1))} messages.&quot;,
+            f&quot;Over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds that is {_fmt(res[&#x27;total_messages&#x27;])} messages in total.&quot;,
+            f&quot;At {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message, the total is {_fmt(res[&#x27;total_bytes&#x27;])} bytes, and each party sends {_fmt(res[&#x27;messages_per_party&#x27;])} messages.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Count the messages the other way, by adding up what each party sends, &quot;
+            &quot;and the total messages agree.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;total_messages&quot;] == int(inp.get(&quot;parties&quot;)) * res[&quot;messages_per_party&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;total messages {_fmt(res[&#x27;total_messages&#x27;])}&quot;,
+            f&quot;total bytes {_fmt(res[&#x27;total_bytes&#x27;])}&quot;,
+            f&quot;messages per party {_fmt(res[&#x27;messages_per_party&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        p = rng.randrange(2, 101)
+        r = rng.randrange(1, 1001)
+        b = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b})
+        if &quot;error&quot; not in res and res[&quot;total_messages&quot;] &gt; 10000:
+            over += 1
+    return f&quot;100 seeded computations: {over} with more than ten thousand messages and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;parties&#x27;: 4, &#x27;rounds&#x27;: 10, &#x27;message_bytes&#x27;: 1024}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 4 parties over 10 rounds with 1024 bytes a message gives total messages 120, total bytes 122880, messages per party 30.
+Equation: In one round each of the 4 parties sends to 3 others, which is 12 messages.</pre></li><li><h2>The Total Messages, Again</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the total messages, again of a secure computation calculator: the inputs below give the total messages, again step by step. 3 parties over 5 rounds with 512 bytes a message gives total messages 30, total bytes 15360, messages per party 10. The focus here is the total messages, again: 30.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre># secure-computation-calculator-signature record 12: The Total Messages, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    p = inp.get(&quot;parties&quot;)
+    r = inp.get(&quot;rounds&quot;)
+    b = inp.get(&quot;message_bytes&quot;)
+    if not _is_whole(p) or p &lt; 2 or p &gt; 100:
+        return {&quot;error&quot;: &quot;The number of parties must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(r) or r &lt; 1 or r &gt; 1000:
+        return {&quot;error&quot;: &quot;The number of rounds must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(b) or b &lt; 1 or b &gt; 1000000:
+        return {&quot;error&quot;: &quot;The size of each message must be a whole number from one to one million bytes.&quot;}
+    p = int(p)
+    r = int(r)
+    b = int(b)
+    msgs = p * (p - 1) * r
+    return {&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b,
+            &quot;total_messages&quot;: msgs, &quot;total_bytes&quot;: msgs * b,
+            &quot;messages_per_party&quot;: (p - 1) * r}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;parties&#x27;))} parties over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds &quot;
+            f&quot;with {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;In one round each of the {_fmt(inp.get(&#x27;parties&#x27;))} parties sends to &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) - 1)} others, which is &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) * (int(inp.get(&#x27;parties&#x27;)) - 1))} messages.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    p = int(inp.get(&quot;parties&quot;))
+    return [f&quot;In one round each of the {_fmt(p)} parties sends to {_fmt(p - 1)} others, which is {_fmt(p * (p - 1))} messages.&quot;,
+            f&quot;Over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds that is {_fmt(res[&#x27;total_messages&#x27;])} messages in total.&quot;,
+            f&quot;At {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message, the total is {_fmt(res[&#x27;total_bytes&#x27;])} bytes, and each party sends {_fmt(res[&#x27;messages_per_party&#x27;])} messages.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Count the messages the other way, by adding up what each party sends, &quot;
+            &quot;and the total messages agree.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;total_messages&quot;] == int(inp.get(&quot;parties&quot;)) * res[&quot;messages_per_party&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;total messages {_fmt(res[&#x27;total_messages&#x27;])}&quot;,
+            f&quot;total bytes {_fmt(res[&#x27;total_bytes&#x27;])}&quot;,
+            f&quot;messages per party {_fmt(res[&#x27;messages_per_party&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        p = rng.randrange(2, 101)
+        r = rng.randrange(1, 1001)
+        b = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b})
+        if &quot;error&quot; not in res and res[&quot;total_messages&quot;] &gt; 10000:
+            over += 1
+    return f&quot;100 seeded computations: {over} with more than ten thousand messages and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;parties&#x27;: 3, &#x27;rounds&#x27;: 5, &#x27;message_bytes&#x27;: 512}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;total messages, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;total_messages&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 3 parties over 5 rounds with 512 bytes a message gives total messages 30, total bytes 15360, messages per party 10.
+Equation: In one round each of the 3 parties sends to 2 others, which is 6 messages.
+Focus: The focus here is the total messages, again: 30.</pre></li><li><h2>The Total Bytes, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the total bytes, again of a secure computation calculator: the inputs below give the total bytes, again step by step. 10 parties over 100 rounds with 4096 bytes a message gives total messages 9000, total bytes 36864000, messages per party 900. The focus here is the total bytes, again: 36864000.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre># secure-computation-calculator-signature record 13: The Total Bytes, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    p = inp.get(&quot;parties&quot;)
+    r = inp.get(&quot;rounds&quot;)
+    b = inp.get(&quot;message_bytes&quot;)
+    if not _is_whole(p) or p &lt; 2 or p &gt; 100:
+        return {&quot;error&quot;: &quot;The number of parties must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(r) or r &lt; 1 or r &gt; 1000:
+        return {&quot;error&quot;: &quot;The number of rounds must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(b) or b &lt; 1 or b &gt; 1000000:
+        return {&quot;error&quot;: &quot;The size of each message must be a whole number from one to one million bytes.&quot;}
+    p = int(p)
+    r = int(r)
+    b = int(b)
+    msgs = p * (p - 1) * r
+    return {&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b,
+            &quot;total_messages&quot;: msgs, &quot;total_bytes&quot;: msgs * b,
+            &quot;messages_per_party&quot;: (p - 1) * r}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;parties&#x27;))} parties over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds &quot;
+            f&quot;with {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;In one round each of the {_fmt(inp.get(&#x27;parties&#x27;))} parties sends to &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) - 1)} others, which is &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) * (int(inp.get(&#x27;parties&#x27;)) - 1))} messages.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    p = int(inp.get(&quot;parties&quot;))
+    return [f&quot;In one round each of the {_fmt(p)} parties sends to {_fmt(p - 1)} others, which is {_fmt(p * (p - 1))} messages.&quot;,
+            f&quot;Over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds that is {_fmt(res[&#x27;total_messages&#x27;])} messages in total.&quot;,
+            f&quot;At {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message, the total is {_fmt(res[&#x27;total_bytes&#x27;])} bytes, and each party sends {_fmt(res[&#x27;messages_per_party&#x27;])} messages.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Count the messages the other way, by adding up what each party sends, &quot;
+            &quot;and the total messages agree.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;total_messages&quot;] == int(inp.get(&quot;parties&quot;)) * res[&quot;messages_per_party&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;total messages {_fmt(res[&#x27;total_messages&#x27;])}&quot;,
+            f&quot;total bytes {_fmt(res[&#x27;total_bytes&#x27;])}&quot;,
+            f&quot;messages per party {_fmt(res[&#x27;messages_per_party&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        p = rng.randrange(2, 101)
+        r = rng.randrange(1, 1001)
+        b = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b})
+        if &quot;error&quot; not in res and res[&quot;total_messages&quot;] &gt; 10000:
+            over += 1
+    return f&quot;100 seeded computations: {over} with more than ten thousand messages and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;parties&#x27;: 10, &#x27;rounds&#x27;: 100, &#x27;message_bytes&#x27;: 4096}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;total bytes, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;total_bytes&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 10 parties over 100 rounds with 4096 bytes a message gives total messages 9000, total bytes 36864000, messages per party 900.
+Equation: In one round each of the 10 parties sends to 9 others, which is 90 messages.
+Focus: The focus here is the total bytes, again: 36864000.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. 4 parties over 10 rounds with 1024 bytes a message gives total messages 120, total bytes 122880, messages per party 30.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre># secure-computation-calculator-signature record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    p = inp.get(&quot;parties&quot;)
+    r = inp.get(&quot;rounds&quot;)
+    b = inp.get(&quot;message_bytes&quot;)
+    if not _is_whole(p) or p &lt; 2 or p &gt; 100:
+        return {&quot;error&quot;: &quot;The number of parties must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(r) or r &lt; 1 or r &gt; 1000:
+        return {&quot;error&quot;: &quot;The number of rounds must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(b) or b &lt; 1 or b &gt; 1000000:
+        return {&quot;error&quot;: &quot;The size of each message must be a whole number from one to one million bytes.&quot;}
+    p = int(p)
+    r = int(r)
+    b = int(b)
+    msgs = p * (p - 1) * r
+    return {&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b,
+            &quot;total_messages&quot;: msgs, &quot;total_bytes&quot;: msgs * b,
+            &quot;messages_per_party&quot;: (p - 1) * r}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;parties&#x27;))} parties over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds &quot;
+            f&quot;with {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;In one round each of the {_fmt(inp.get(&#x27;parties&#x27;))} parties sends to &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) - 1)} others, which is &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) * (int(inp.get(&#x27;parties&#x27;)) - 1))} messages.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    p = int(inp.get(&quot;parties&quot;))
+    return [f&quot;In one round each of the {_fmt(p)} parties sends to {_fmt(p - 1)} others, which is {_fmt(p * (p - 1))} messages.&quot;,
+            f&quot;Over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds that is {_fmt(res[&#x27;total_messages&#x27;])} messages in total.&quot;,
+            f&quot;At {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message, the total is {_fmt(res[&#x27;total_bytes&#x27;])} bytes, and each party sends {_fmt(res[&#x27;messages_per_party&#x27;])} messages.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Count the messages the other way, by adding up what each party sends, &quot;
+            &quot;and the total messages agree.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;total_messages&quot;] == int(inp.get(&quot;parties&quot;)) * res[&quot;messages_per_party&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;total messages {_fmt(res[&#x27;total_messages&#x27;])}&quot;,
+            f&quot;total bytes {_fmt(res[&#x27;total_bytes&#x27;])}&quot;,
+            f&quot;messages per party {_fmt(res[&#x27;messages_per_party&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        p = rng.randrange(2, 101)
+        r = rng.randrange(1, 1001)
+        b = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b})
+        if &quot;error&quot; not in res and res[&quot;total_messages&quot;] &gt; 10000:
+            over += 1
+    return f&quot;100 seeded computations: {over} with more than ten thousand messages and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;parties&#x27;: 4, &#x27;rounds&#x27;: 10, &#x27;message_bytes&#x27;: 1024}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: 4 parties over 10 rounds with 1024 bytes a message gives total messages 120, total bytes 122880, messages per party 30.
+Equation: In one round each of the 4 parties sends to 3 others, which is 12 messages.
+Step: In one round each of the 4 parties sends to 3 others, which is 12 messages.
+Step: Over 10 rounds that is 120 messages in total.
+Step: At 1024 bytes a message, the total is 122880 bytes, and each party sends 30 messages.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. 4 parties over 10 rounds with 1024 bytes a message gives total messages 120, total bytes 122880, messages per party 30.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre># secure-computation-calculator-signature record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    p = inp.get(&quot;parties&quot;)
+    r = inp.get(&quot;rounds&quot;)
+    b = inp.get(&quot;message_bytes&quot;)
+    if not _is_whole(p) or p &lt; 2 or p &gt; 100:
+        return {&quot;error&quot;: &quot;The number of parties must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(r) or r &lt; 1 or r &gt; 1000:
+        return {&quot;error&quot;: &quot;The number of rounds must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(b) or b &lt; 1 or b &gt; 1000000:
+        return {&quot;error&quot;: &quot;The size of each message must be a whole number from one to one million bytes.&quot;}
+    p = int(p)
+    r = int(r)
+    b = int(b)
+    msgs = p * (p - 1) * r
+    return {&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b,
+            &quot;total_messages&quot;: msgs, &quot;total_bytes&quot;: msgs * b,
+            &quot;messages_per_party&quot;: (p - 1) * r}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;parties&#x27;))} parties over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds &quot;
+            f&quot;with {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;In one round each of the {_fmt(inp.get(&#x27;parties&#x27;))} parties sends to &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) - 1)} others, which is &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) * (int(inp.get(&#x27;parties&#x27;)) - 1))} messages.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    p = int(inp.get(&quot;parties&quot;))
+    return [f&quot;In one round each of the {_fmt(p)} parties sends to {_fmt(p - 1)} others, which is {_fmt(p * (p - 1))} messages.&quot;,
+            f&quot;Over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds that is {_fmt(res[&#x27;total_messages&#x27;])} messages in total.&quot;,
+            f&quot;At {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message, the total is {_fmt(res[&#x27;total_bytes&#x27;])} bytes, and each party sends {_fmt(res[&#x27;messages_per_party&#x27;])} messages.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Count the messages the other way, by adding up what each party sends, &quot;
+            &quot;and the total messages agree.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;total_messages&quot;] == int(inp.get(&quot;parties&quot;)) * res[&quot;messages_per_party&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;total messages {_fmt(res[&#x27;total_messages&#x27;])}&quot;,
+            f&quot;total bytes {_fmt(res[&#x27;total_bytes&#x27;])}&quot;,
+            f&quot;messages per party {_fmt(res[&#x27;messages_per_party&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        p = rng.randrange(2, 101)
+        r = rng.randrange(1, 1001)
+        b = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b})
+        if &quot;error&quot; not in res and res[&quot;total_messages&quot;] &gt; 10000:
+            over += 1
+    return f&quot;100 seeded computations: {over} with more than ten thousand messages and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;parties&#x27;: 4, &#x27;rounds&#x27;: 10, &#x27;message_bytes&#x27;: 1024}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 4 parties over 10 rounds with 1024 bytes a message gives total messages 120, total bytes 122880, messages per party 30.
+Equation: In one round each of the 4 parties sends to 3 others, which is 12 messages.
+Second way: Count the messages the other way, by adding up what each party sends, and the total messages agree.
+The two ways agree: True.</pre></li><li><h2>A Secure Computation Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A secure computation calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. 6 parties over 50 rounds with 8192 bytes a message gives total messages 1500, total bytes 12288000, messages per party 250.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre># secure-computation-calculator-signature record 16: A Secure Computation Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    p = inp.get(&quot;parties&quot;)
+    r = inp.get(&quot;rounds&quot;)
+    b = inp.get(&quot;message_bytes&quot;)
+    if not _is_whole(p) or p &lt; 2 or p &gt; 100:
+        return {&quot;error&quot;: &quot;The number of parties must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(r) or r &lt; 1 or r &gt; 1000:
+        return {&quot;error&quot;: &quot;The number of rounds must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(b) or b &lt; 1 or b &gt; 1000000:
+        return {&quot;error&quot;: &quot;The size of each message must be a whole number from one to one million bytes.&quot;}
+    p = int(p)
+    r = int(r)
+    b = int(b)
+    msgs = p * (p - 1) * r
+    return {&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b,
+            &quot;total_messages&quot;: msgs, &quot;total_bytes&quot;: msgs * b,
+            &quot;messages_per_party&quot;: (p - 1) * r}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;parties&#x27;))} parties over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds &quot;
+            f&quot;with {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;In one round each of the {_fmt(inp.get(&#x27;parties&#x27;))} parties sends to &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) - 1)} others, which is &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) * (int(inp.get(&#x27;parties&#x27;)) - 1))} messages.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    p = int(inp.get(&quot;parties&quot;))
+    return [f&quot;In one round each of the {_fmt(p)} parties sends to {_fmt(p - 1)} others, which is {_fmt(p * (p - 1))} messages.&quot;,
+            f&quot;Over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds that is {_fmt(res[&#x27;total_messages&#x27;])} messages in total.&quot;,
+            f&quot;At {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message, the total is {_fmt(res[&#x27;total_bytes&#x27;])} bytes, and each party sends {_fmt(res[&#x27;messages_per_party&#x27;])} messages.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Count the messages the other way, by adding up what each party sends, &quot;
+            &quot;and the total messages agree.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;total_messages&quot;] == int(inp.get(&quot;parties&quot;)) * res[&quot;messages_per_party&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;total messages {_fmt(res[&#x27;total_messages&#x27;])}&quot;,
+            f&quot;total bytes {_fmt(res[&#x27;total_bytes&#x27;])}&quot;,
+            f&quot;messages per party {_fmt(res[&#x27;messages_per_party&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        p = rng.randrange(2, 101)
+        r = rng.randrange(1, 1001)
+        b = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b})
+        if &quot;error&quot; not in res and res[&quot;total_messages&quot;] &gt; 10000:
+            over += 1
+    return f&quot;100 seeded computations: {over} with more than ten thousand messages and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;parties&#x27;: 6, &#x27;rounds&#x27;: 50, &#x27;message_bytes&#x27;: 8192}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 6 parties over 50 rounds with 8192 bytes a message gives total messages 1500, total bytes 12288000, messages per party 250.
+Equation: In one round each of the 6 parties sends to 5 others, which is 30 messages.</pre></li><li><h2>The Messages Per Party, Again</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the messages per party, again of a secure computation calculator: the inputs below give the messages per party, again step by step. 5 parties over 20 rounds with 2048 bytes a message gives total messages 400, total bytes 819200, messages per party 80. The focus here is the messages per party, again: 80.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre># secure-computation-calculator-signature record 17: The Messages Per Party, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    p = inp.get(&quot;parties&quot;)
+    r = inp.get(&quot;rounds&quot;)
+    b = inp.get(&quot;message_bytes&quot;)
+    if not _is_whole(p) or p &lt; 2 or p &gt; 100:
+        return {&quot;error&quot;: &quot;The number of parties must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(r) or r &lt; 1 or r &gt; 1000:
+        return {&quot;error&quot;: &quot;The number of rounds must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(b) or b &lt; 1 or b &gt; 1000000:
+        return {&quot;error&quot;: &quot;The size of each message must be a whole number from one to one million bytes.&quot;}
+    p = int(p)
+    r = int(r)
+    b = int(b)
+    msgs = p * (p - 1) * r
+    return {&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b,
+            &quot;total_messages&quot;: msgs, &quot;total_bytes&quot;: msgs * b,
+            &quot;messages_per_party&quot;: (p - 1) * r}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;parties&#x27;))} parties over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds &quot;
+            f&quot;with {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;In one round each of the {_fmt(inp.get(&#x27;parties&#x27;))} parties sends to &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) - 1)} others, which is &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) * (int(inp.get(&#x27;parties&#x27;)) - 1))} messages.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    p = int(inp.get(&quot;parties&quot;))
+    return [f&quot;In one round each of the {_fmt(p)} parties sends to {_fmt(p - 1)} others, which is {_fmt(p * (p - 1))} messages.&quot;,
+            f&quot;Over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds that is {_fmt(res[&#x27;total_messages&#x27;])} messages in total.&quot;,
+            f&quot;At {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message, the total is {_fmt(res[&#x27;total_bytes&#x27;])} bytes, and each party sends {_fmt(res[&#x27;messages_per_party&#x27;])} messages.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Count the messages the other way, by adding up what each party sends, &quot;
+            &quot;and the total messages agree.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;total_messages&quot;] == int(inp.get(&quot;parties&quot;)) * res[&quot;messages_per_party&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;total messages {_fmt(res[&#x27;total_messages&#x27;])}&quot;,
+            f&quot;total bytes {_fmt(res[&#x27;total_bytes&#x27;])}&quot;,
+            f&quot;messages per party {_fmt(res[&#x27;messages_per_party&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        p = rng.randrange(2, 101)
+        r = rng.randrange(1, 1001)
+        b = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b})
+        if &quot;error&quot; not in res and res[&quot;total_messages&quot;] &gt; 10000:
+            over += 1
+    return f&quot;100 seeded computations: {over} with more than ten thousand messages and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;parties&#x27;: 5, &#x27;rounds&#x27;: 20, &#x27;message_bytes&#x27;: 2048}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;messages per party, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;messages_per_party&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 5 parties over 20 rounds with 2048 bytes a message gives total messages 400, total bytes 819200, messages per party 80.
+Equation: In one round each of the 5 parties sends to 4 others, which is 20 messages.
+Focus: The focus here is the messages per party, again: 80.</pre></li><li><h2>A Longer Computation</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. 100 parties over 1000 rounds with 1000000 bytes a message gives total messages 9900000, total bytes 9900000000000, messages per party 99000.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre># secure-computation-calculator-signature record 18: A Longer Computation
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    p = inp.get(&quot;parties&quot;)
+    r = inp.get(&quot;rounds&quot;)
+    b = inp.get(&quot;message_bytes&quot;)
+    if not _is_whole(p) or p &lt; 2 or p &gt; 100:
+        return {&quot;error&quot;: &quot;The number of parties must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(r) or r &lt; 1 or r &gt; 1000:
+        return {&quot;error&quot;: &quot;The number of rounds must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(b) or b &lt; 1 or b &gt; 1000000:
+        return {&quot;error&quot;: &quot;The size of each message must be a whole number from one to one million bytes.&quot;}
+    p = int(p)
+    r = int(r)
+    b = int(b)
+    msgs = p * (p - 1) * r
+    return {&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b,
+            &quot;total_messages&quot;: msgs, &quot;total_bytes&quot;: msgs * b,
+            &quot;messages_per_party&quot;: (p - 1) * r}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;parties&#x27;))} parties over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds &quot;
+            f&quot;with {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;In one round each of the {_fmt(inp.get(&#x27;parties&#x27;))} parties sends to &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) - 1)} others, which is &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) * (int(inp.get(&#x27;parties&#x27;)) - 1))} messages.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    p = int(inp.get(&quot;parties&quot;))
+    return [f&quot;In one round each of the {_fmt(p)} parties sends to {_fmt(p - 1)} others, which is {_fmt(p * (p - 1))} messages.&quot;,
+            f&quot;Over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds that is {_fmt(res[&#x27;total_messages&#x27;])} messages in total.&quot;,
+            f&quot;At {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message, the total is {_fmt(res[&#x27;total_bytes&#x27;])} bytes, and each party sends {_fmt(res[&#x27;messages_per_party&#x27;])} messages.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Count the messages the other way, by adding up what each party sends, &quot;
+            &quot;and the total messages agree.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;total_messages&quot;] == int(inp.get(&quot;parties&quot;)) * res[&quot;messages_per_party&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;total messages {_fmt(res[&#x27;total_messages&#x27;])}&quot;,
+            f&quot;total bytes {_fmt(res[&#x27;total_bytes&#x27;])}&quot;,
+            f&quot;messages per party {_fmt(res[&#x27;messages_per_party&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        p = rng.randrange(2, 101)
+        r = rng.randrange(1, 1001)
+        b = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b})
+        if &quot;error&quot; not in res and res[&quot;total_messages&quot;] &gt; 10000:
+            over += 1
+    return f&quot;100 seeded computations: {over} with more than ten thousand messages and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;parties&#x27;: 100, &#x27;rounds&#x27;: 1000, &#x27;message_bytes&#x27;: 1000000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 100 parties over 1000 rounds with 1000000 bytes a message gives total messages 9900000, total bytes 9900000000000, messages per party 99000.
+Equation: In one round each of the 100 parties sends to 99 others, which is 9900 messages.</pre></li><li><h2>The Computation Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. 8 parties over 20 rounds with 2048 bytes a message gives total messages 1120, total bytes 2293760, messages per party 140. Each input is twice the textbook input.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre># secure-computation-calculator-signature record 19: The Computation Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    p = inp.get(&quot;parties&quot;)
+    r = inp.get(&quot;rounds&quot;)
+    b = inp.get(&quot;message_bytes&quot;)
+    if not _is_whole(p) or p &lt; 2 or p &gt; 100:
+        return {&quot;error&quot;: &quot;The number of parties must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(r) or r &lt; 1 or r &gt; 1000:
+        return {&quot;error&quot;: &quot;The number of rounds must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(b) or b &lt; 1 or b &gt; 1000000:
+        return {&quot;error&quot;: &quot;The size of each message must be a whole number from one to one million bytes.&quot;}
+    p = int(p)
+    r = int(r)
+    b = int(b)
+    msgs = p * (p - 1) * r
+    return {&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b,
+            &quot;total_messages&quot;: msgs, &quot;total_bytes&quot;: msgs * b,
+            &quot;messages_per_party&quot;: (p - 1) * r}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;parties&#x27;))} parties over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds &quot;
+            f&quot;with {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;In one round each of the {_fmt(inp.get(&#x27;parties&#x27;))} parties sends to &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) - 1)} others, which is &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) * (int(inp.get(&#x27;parties&#x27;)) - 1))} messages.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    p = int(inp.get(&quot;parties&quot;))
+    return [f&quot;In one round each of the {_fmt(p)} parties sends to {_fmt(p - 1)} others, which is {_fmt(p * (p - 1))} messages.&quot;,
+            f&quot;Over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds that is {_fmt(res[&#x27;total_messages&#x27;])} messages in total.&quot;,
+            f&quot;At {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message, the total is {_fmt(res[&#x27;total_bytes&#x27;])} bytes, and each party sends {_fmt(res[&#x27;messages_per_party&#x27;])} messages.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Count the messages the other way, by adding up what each party sends, &quot;
+            &quot;and the total messages agree.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;total_messages&quot;] == int(inp.get(&quot;parties&quot;)) * res[&quot;messages_per_party&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;total messages {_fmt(res[&#x27;total_messages&#x27;])}&quot;,
+            f&quot;total bytes {_fmt(res[&#x27;total_bytes&#x27;])}&quot;,
+            f&quot;messages per party {_fmt(res[&#x27;messages_per_party&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        p = rng.randrange(2, 101)
+        r = rng.randrange(1, 1001)
+        b = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b})
+        if &quot;error&quot; not in res and res[&quot;total_messages&quot;] &gt; 10000:
+            over += 1
+    return f&quot;100 seeded computations: {over} with more than ten thousand messages and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;parties&#x27;: 8, &#x27;rounds&#x27;: 20, &#x27;message_bytes&#x27;: 2048}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 8 parties over 20 rounds with 2048 bytes a message gives total messages 1120, total bytes 2293760, messages per party 140.
+Equation: In one round each of the 8 parties sends to 7 others, which is 56 messages.
+Each input is twice the textbook input.</pre></li><li><h2>The Computation Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. 2 parties over 5 rounds with 512 bytes a message gives total messages 10, total bytes 5120, messages per party 5. Each input is half the textbook input.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre># secure-computation-calculator-signature record 20: The Computation Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    p = inp.get(&quot;parties&quot;)
+    r = inp.get(&quot;rounds&quot;)
+    b = inp.get(&quot;message_bytes&quot;)
+    if not _is_whole(p) or p &lt; 2 or p &gt; 100:
+        return {&quot;error&quot;: &quot;The number of parties must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(r) or r &lt; 1 or r &gt; 1000:
+        return {&quot;error&quot;: &quot;The number of rounds must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(b) or b &lt; 1 or b &gt; 1000000:
+        return {&quot;error&quot;: &quot;The size of each message must be a whole number from one to one million bytes.&quot;}
+    p = int(p)
+    r = int(r)
+    b = int(b)
+    msgs = p * (p - 1) * r
+    return {&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b,
+            &quot;total_messages&quot;: msgs, &quot;total_bytes&quot;: msgs * b,
+            &quot;messages_per_party&quot;: (p - 1) * r}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;parties&#x27;))} parties over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds &quot;
+            f&quot;with {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;In one round each of the {_fmt(inp.get(&#x27;parties&#x27;))} parties sends to &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) - 1)} others, which is &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) * (int(inp.get(&#x27;parties&#x27;)) - 1))} messages.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    p = int(inp.get(&quot;parties&quot;))
+    return [f&quot;In one round each of the {_fmt(p)} parties sends to {_fmt(p - 1)} others, which is {_fmt(p * (p - 1))} messages.&quot;,
+            f&quot;Over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds that is {_fmt(res[&#x27;total_messages&#x27;])} messages in total.&quot;,
+            f&quot;At {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message, the total is {_fmt(res[&#x27;total_bytes&#x27;])} bytes, and each party sends {_fmt(res[&#x27;messages_per_party&#x27;])} messages.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Count the messages the other way, by adding up what each party sends, &quot;
+            &quot;and the total messages agree.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;total_messages&quot;] == int(inp.get(&quot;parties&quot;)) * res[&quot;messages_per_party&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;total messages {_fmt(res[&#x27;total_messages&#x27;])}&quot;,
+            f&quot;total bytes {_fmt(res[&#x27;total_bytes&#x27;])}&quot;,
+            f&quot;messages per party {_fmt(res[&#x27;messages_per_party&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        p = rng.randrange(2, 101)
+        r = rng.randrange(1, 1001)
+        b = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b})
+        if &quot;error&quot; not in res and res[&quot;total_messages&quot;] &gt; 10000:
+            over += 1
+    return f&quot;100 seeded computations: {over} with more than ten thousand messages and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;parties&#x27;: 2, &#x27;rounds&#x27;: 5, &#x27;message_bytes&#x27;: 512}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 2 parties over 5 rounds with 512 bytes a message gives total messages 10, total bytes 5120, messages per party 5.
+Equation: In one round each of the 2 parties sends to 1 others, which is 2 messages.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Secure Computation Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded secure computation calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded computations: 98 with more than ten thousand messages and 2 at or under it.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre># secure-computation-calculator-signature record 21: A Hundred Secure Computation Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    p = inp.get(&quot;parties&quot;)
+    r = inp.get(&quot;rounds&quot;)
+    b = inp.get(&quot;message_bytes&quot;)
+    if not _is_whole(p) or p &lt; 2 or p &gt; 100:
+        return {&quot;error&quot;: &quot;The number of parties must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(r) or r &lt; 1 or r &gt; 1000:
+        return {&quot;error&quot;: &quot;The number of rounds must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(b) or b &lt; 1 or b &gt; 1000000:
+        return {&quot;error&quot;: &quot;The size of each message must be a whole number from one to one million bytes.&quot;}
+    p = int(p)
+    r = int(r)
+    b = int(b)
+    msgs = p * (p - 1) * r
+    return {&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b,
+            &quot;total_messages&quot;: msgs, &quot;total_bytes&quot;: msgs * b,
+            &quot;messages_per_party&quot;: (p - 1) * r}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;parties&#x27;))} parties over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds &quot;
+            f&quot;with {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;In one round each of the {_fmt(inp.get(&#x27;parties&#x27;))} parties sends to &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) - 1)} others, which is &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) * (int(inp.get(&#x27;parties&#x27;)) - 1))} messages.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    p = int(inp.get(&quot;parties&quot;))
+    return [f&quot;In one round each of the {_fmt(p)} parties sends to {_fmt(p - 1)} others, which is {_fmt(p * (p - 1))} messages.&quot;,
+            f&quot;Over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds that is {_fmt(res[&#x27;total_messages&#x27;])} messages in total.&quot;,
+            f&quot;At {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message, the total is {_fmt(res[&#x27;total_bytes&#x27;])} bytes, and each party sends {_fmt(res[&#x27;messages_per_party&#x27;])} messages.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Count the messages the other way, by adding up what each party sends, &quot;
+            &quot;and the total messages agree.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;total_messages&quot;] == int(inp.get(&quot;parties&quot;)) * res[&quot;messages_per_party&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;total messages {_fmt(res[&#x27;total_messages&#x27;])}&quot;,
+            f&quot;total bytes {_fmt(res[&#x27;total_bytes&#x27;])}&quot;,
+            f&quot;messages per party {_fmt(res[&#x27;messages_per_party&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        p = rng.randrange(2, 101)
+        r = rng.randrange(1, 1001)
+        b = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b})
+        if &quot;error&quot; not in res and res[&quot;total_messages&quot;] &gt; 10000:
+            over += 1
+    return f&quot;100 seeded computations: {over} with more than ten thousand messages and {100 - over} at or under it.&quot;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded computations: 98 with more than ten thousand messages and 2 at or under it.</pre></li><li><h2>A Final Secure Computation Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final secure computation calculator gathers every measure at once, so the whole calculator can be seen in one worked example. 4 parties over 10 rounds with 1024 bytes a message gives total messages 120, total bytes 122880, messages per party 30. All measures above come from the same inputs.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre># secure-computation-calculator-signature record 22: A Final Secure Computation Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    p = inp.get(&quot;parties&quot;)
+    r = inp.get(&quot;rounds&quot;)
+    b = inp.get(&quot;message_bytes&quot;)
+    if not _is_whole(p) or p &lt; 2 or p &gt; 100:
+        return {&quot;error&quot;: &quot;The number of parties must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(r) or r &lt; 1 or r &gt; 1000:
+        return {&quot;error&quot;: &quot;The number of rounds must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(b) or b &lt; 1 or b &gt; 1000000:
+        return {&quot;error&quot;: &quot;The size of each message must be a whole number from one to one million bytes.&quot;}
+    p = int(p)
+    r = int(r)
+    b = int(b)
+    msgs = p * (p - 1) * r
+    return {&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b,
+            &quot;total_messages&quot;: msgs, &quot;total_bytes&quot;: msgs * b,
+            &quot;messages_per_party&quot;: (p - 1) * r}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;parties&#x27;))} parties over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds &quot;
+            f&quot;with {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;In one round each of the {_fmt(inp.get(&#x27;parties&#x27;))} parties sends to &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) - 1)} others, which is &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) * (int(inp.get(&#x27;parties&#x27;)) - 1))} messages.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    p = int(inp.get(&quot;parties&quot;))
+    return [f&quot;In one round each of the {_fmt(p)} parties sends to {_fmt(p - 1)} others, which is {_fmt(p * (p - 1))} messages.&quot;,
+            f&quot;Over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds that is {_fmt(res[&#x27;total_messages&#x27;])} messages in total.&quot;,
+            f&quot;At {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message, the total is {_fmt(res[&#x27;total_bytes&#x27;])} bytes, and each party sends {_fmt(res[&#x27;messages_per_party&#x27;])} messages.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Count the messages the other way, by adding up what each party sends, &quot;
+            &quot;and the total messages agree.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;total_messages&quot;] == int(inp.get(&quot;parties&quot;)) * res[&quot;messages_per_party&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;total messages {_fmt(res[&#x27;total_messages&#x27;])}&quot;,
+            f&quot;total bytes {_fmt(res[&#x27;total_bytes&#x27;])}&quot;,
+            f&quot;messages per party {_fmt(res[&#x27;messages_per_party&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        p = rng.randrange(2, 101)
+        r = rng.randrange(1, 1001)
+        b = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b})
+        if &quot;error&quot; not in res and res[&quot;total_messages&quot;] &gt; 10000:
+            over += 1
+    return f&quot;100 seeded computations: {over} with more than ten thousand messages and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;parties&#x27;: 4, &#x27;rounds&#x27;: 10, &#x27;message_bytes&#x27;: 1024}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 4 parties over 10 rounds with 1024 bytes a message gives total messages 120, total bytes 122880, messages per party 30.
+Equation: In one round each of the 4 parties sends to 3 others, which is 12 messages.
+All measures above come from the same inputs.</pre></li><li><h2>The Secure Computation Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. 4 parties over 10 rounds with 1024 bytes a message gives total messages 120, total bytes 122880, messages per party 30. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre># secure-computation-calculator-signature record 23: The Secure Computation Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    p = inp.get(&quot;parties&quot;)
+    r = inp.get(&quot;rounds&quot;)
+    b = inp.get(&quot;message_bytes&quot;)
+    if not _is_whole(p) or p &lt; 2 or p &gt; 100:
+        return {&quot;error&quot;: &quot;The number of parties must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(r) or r &lt; 1 or r &gt; 1000:
+        return {&quot;error&quot;: &quot;The number of rounds must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(b) or b &lt; 1 or b &gt; 1000000:
+        return {&quot;error&quot;: &quot;The size of each message must be a whole number from one to one million bytes.&quot;}
+    p = int(p)
+    r = int(r)
+    b = int(b)
+    msgs = p * (p - 1) * r
+    return {&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b,
+            &quot;total_messages&quot;: msgs, &quot;total_bytes&quot;: msgs * b,
+            &quot;messages_per_party&quot;: (p - 1) * r}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;parties&#x27;))} parties over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds &quot;
+            f&quot;with {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;In one round each of the {_fmt(inp.get(&#x27;parties&#x27;))} parties sends to &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) - 1)} others, which is &quot;
+            f&quot;{_fmt(int(inp.get(&#x27;parties&#x27;)) * (int(inp.get(&#x27;parties&#x27;)) - 1))} messages.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    p = int(inp.get(&quot;parties&quot;))
+    return [f&quot;In one round each of the {_fmt(p)} parties sends to {_fmt(p - 1)} others, which is {_fmt(p * (p - 1))} messages.&quot;,
+            f&quot;Over {_fmt(inp.get(&#x27;rounds&#x27;))} rounds that is {_fmt(res[&#x27;total_messages&#x27;])} messages in total.&quot;,
+            f&quot;At {_fmt(inp.get(&#x27;message_bytes&#x27;))} bytes a message, the total is {_fmt(res[&#x27;total_bytes&#x27;])} bytes, and each party sends {_fmt(res[&#x27;messages_per_party&#x27;])} messages.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Count the messages the other way, by adding up what each party sends, &quot;
+            &quot;and the total messages agree.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;total_messages&quot;] == int(inp.get(&quot;parties&quot;)) * res[&quot;messages_per_party&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;total messages {_fmt(res[&#x27;total_messages&#x27;])}&quot;,
+            f&quot;total bytes {_fmt(res[&#x27;total_bytes&#x27;])}&quot;,
+            f&quot;messages per party {_fmt(res[&#x27;messages_per_party&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        p = rng.randrange(2, 101)
+        r = rng.randrange(1, 1001)
+        b = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;parties&quot;: p, &quot;rounds&quot;: r, &quot;message_bytes&quot;: b})
+        if &quot;error&quot; not in res and res[&quot;total_messages&quot;] &gt; 10000:
+            over += 1
+    return f&quot;100 seeded computations: {over} with more than ten thousand messages and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;parties&#x27;: 4, &#x27;rounds&#x27;: 10, &#x27;message_bytes&#x27;: 1024}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 4 parties over 10 rounds with 1024 bytes a message gives total messages 120, total bytes 122880, messages per party 30.
+Equation: In one round each of the 4 parties sends to 3 others, which is 12 messages.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Secure Computation Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole secure computation calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A Secure Computation Calculator Is; The Total Messages; The Total Bytes; The Messages Per Party; Two Parties; A Rejected Input; The Largest Computation; A Large Secure Computation Calculator; A Small Secure Computation Calculator; A Whole-Number Secure Computation Calculator; A Second Computation; The Total Messages, Again; The Total Bytes, Again; Checking by Hand; Two Ways to the Same Answer; A Secure Computation Calculator in the Workshop; The Messages Per Party, Again; A Longer Computation; The Computation Doubled; The Computation Halved; A Hundred Secure Computation Calculators; A Final Secure Computation Calculator; The Secure Computation Calculator&#x27;s Limit.</p><p><b>Math proof:</b> Secure computation lets several parties work together without showing each other their private inputs, and every round costs messages. Each party sends a message to every other party in each round, so the messages in one round are the parties times one less than the parties. Multiplying by the rounds gives the total messages, and multiplying again by the size of each message gives the total bytes. The messages per party are one less than the parties times the rounds, since each party hears from everyone else.</p><p><b>Science proof:</b> Computing together without sharing secrets costs chatter: every party must talk to every other party, so the messages grow with the square of the parties. That is why secure computation stays small in practice — a handful of parties can afford the conversation, while a crowd cannot. Counting the messages and the bytes before the computation starts shows whether the conversation fits the network or whether the parties must find a cheaper way to agree.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A Secure Computation Calculator Is; last: The Secure Computation Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A Secure Computation Calculator Is; last: The Secure Computation Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

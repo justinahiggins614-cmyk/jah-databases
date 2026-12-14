@@ -1,0 +1,2819 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The SLAM Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The SLAM Calculator Database (Public)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. A slam calculator takes the map width, the map height, the resolution, and the features of a map, and returns the total cells, the map width, the map height, the map area, and the feature density. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/slam-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What A SLAM Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One slam calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. a map of 100 by 80 cells at 0.50000 metres per cell with 400 features gives total cells 8000, map width 50, map height 40, map area 2000, feature density 0.20000.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre># slam-calculator record 1: What A SLAM Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    width = inp.get(&quot;map_width&quot;)
+    height = inp.get(&quot;map_height&quot;)
+    res = inp.get(&quot;resolution&quot;)
+    feats = inp.get(&quot;features&quot;)
+    if not _is_whole(width) or width &lt; 1 or width &gt; 1000:
+        return {&quot;error&quot;: &quot;The map width must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(height) or height &lt; 1 or height &gt; 1000:
+        return {&quot;error&quot;: &quot;The map height must be a whole number from one to one thousand.&quot;}
+    if not _is_num(res) or res &lt;= 0 or res &gt; 10:
+        return {&quot;error&quot;: &quot;The resolution must be a number greater than zero and no more than ten.&quot;}
+    if not _is_whole(feats) or feats &lt; 0 or feats &gt; 100000:
+        return {&quot;error&quot;: &quot;The features must be a whole number from zero to one hundred thousand.&quot;}
+    cells = width * height
+    width_m = _r5(width * res)
+    height_m = _r5(height * res)
+    area = _r5(width_m * height_m)
+    density = _r5(feats / area) if area &gt; 0 else 0.0
+    return {&quot;map_width&quot;: int(width), &quot;map_height&quot;: int(height), &quot;resolution&quot;: res,
+            &quot;features&quot;: int(feats), &quot;total_cells&quot;: cells, &quot;map_width_m&quot;: width_m,
+            &quot;map_height_m&quot;: height_m, &quot;map_area&quot;: area, &quot;feature_density&quot;: density}
+def _inputs_phrase(inp):
+    return f&quot;a map of {_fmt(inp.get(&#x27;map_width&#x27;))} by {_fmt(inp.get(&#x27;map_height&#x27;))} cells at {_fmt(inp.get(&#x27;resolution&#x27;))} metres per cell with {_fmt(inp.get(&#x27;features&#x27;))} features&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; , f&quot;The map width is {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;resolution&#x27;))}, which is {_fmt(res[&#x27;map_width_m&#x27;])}.&quot; , f&quot;The map area is {_fmt(res[&#x27;map_width_m&#x27;])} times {_fmt(res[&#x27;map_height_m&#x27;])}, which is {_fmt(res[&#x27;map_area&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the area the other way: the total cells times the resolution squared is {_fmt(_r5(res[&#x27;total_cells&#x27;] * res[&#x27;resolution&#x27;] * res[&#x27;resolution&#x27;]))}, the map area.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;map_area&quot;] - res[&quot;total_cells&quot;] * res[&quot;resolution&quot;] * res[&quot;resolution&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total cells {_fmt(res[&#x27;total_cells&#x27;])}&quot;, f&quot;map width {_fmt(res[&#x27;map_width_m&#x27;])}&quot;, f&quot;map height {_fmt(res[&#x27;map_height_m&#x27;])}&quot;, f&quot;map area {_fmt(res[&#x27;map_area&#x27;])}&quot;, f&quot;feature density {_fmt(res[&#x27;feature_density&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(1, 101)
+        h = rng.randrange(1, 101)
+        r = rng.randrange(1, 101) / 100
+        if w * h * r * r &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded maps: {over} with more than a thousand square metres of area and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;map_width&#x27;: 100, &#x27;map_height&#x27;: 80, &#x27;resolution&#x27;: 0.5, &#x27;features&#x27;: 400}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a map of 100 by 80 cells at 0.50000 metres per cell with 400 features gives total cells 8000, map width 50, map height 40, map area 2000, feature density 0.20000.
+Equation: The total cells are 100 times 80, which is 8000.</pre></li><li><h2>The Total Cells</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the total cells of a slam calculator: the inputs below give the total cells step by step. a map of 200 by 100 cells at 0.50000 metres per cell with 800 features gives total cells 20000, map width 100, map height 50, map area 5000, feature density 0.16000. The focus here is the total cells: 20000.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre># slam-calculator record 2: The Total Cells
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    width = inp.get(&quot;map_width&quot;)
+    height = inp.get(&quot;map_height&quot;)
+    res = inp.get(&quot;resolution&quot;)
+    feats = inp.get(&quot;features&quot;)
+    if not _is_whole(width) or width &lt; 1 or width &gt; 1000:
+        return {&quot;error&quot;: &quot;The map width must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(height) or height &lt; 1 or height &gt; 1000:
+        return {&quot;error&quot;: &quot;The map height must be a whole number from one to one thousand.&quot;}
+    if not _is_num(res) or res &lt;= 0 or res &gt; 10:
+        return {&quot;error&quot;: &quot;The resolution must be a number greater than zero and no more than ten.&quot;}
+    if not _is_whole(feats) or feats &lt; 0 or feats &gt; 100000:
+        return {&quot;error&quot;: &quot;The features must be a whole number from zero to one hundred thousand.&quot;}
+    cells = width * height
+    width_m = _r5(width * res)
+    height_m = _r5(height * res)
+    area = _r5(width_m * height_m)
+    density = _r5(feats / area) if area &gt; 0 else 0.0
+    return {&quot;map_width&quot;: int(width), &quot;map_height&quot;: int(height), &quot;resolution&quot;: res,
+            &quot;features&quot;: int(feats), &quot;total_cells&quot;: cells, &quot;map_width_m&quot;: width_m,
+            &quot;map_height_m&quot;: height_m, &quot;map_area&quot;: area, &quot;feature_density&quot;: density}
+def _inputs_phrase(inp):
+    return f&quot;a map of {_fmt(inp.get(&#x27;map_width&#x27;))} by {_fmt(inp.get(&#x27;map_height&#x27;))} cells at {_fmt(inp.get(&#x27;resolution&#x27;))} metres per cell with {_fmt(inp.get(&#x27;features&#x27;))} features&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; , f&quot;The map width is {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;resolution&#x27;))}, which is {_fmt(res[&#x27;map_width_m&#x27;])}.&quot; , f&quot;The map area is {_fmt(res[&#x27;map_width_m&#x27;])} times {_fmt(res[&#x27;map_height_m&#x27;])}, which is {_fmt(res[&#x27;map_area&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the area the other way: the total cells times the resolution squared is {_fmt(_r5(res[&#x27;total_cells&#x27;] * res[&#x27;resolution&#x27;] * res[&#x27;resolution&#x27;]))}, the map area.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;map_area&quot;] - res[&quot;total_cells&quot;] * res[&quot;resolution&quot;] * res[&quot;resolution&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total cells {_fmt(res[&#x27;total_cells&#x27;])}&quot;, f&quot;map width {_fmt(res[&#x27;map_width_m&#x27;])}&quot;, f&quot;map height {_fmt(res[&#x27;map_height_m&#x27;])}&quot;, f&quot;map area {_fmt(res[&#x27;map_area&#x27;])}&quot;, f&quot;feature density {_fmt(res[&#x27;feature_density&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(1, 101)
+        h = rng.randrange(1, 101)
+        r = rng.randrange(1, 101) / 100
+        if w * h * r * r &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded maps: {over} with more than a thousand square metres of area and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;map_width&#x27;: 200, &#x27;map_height&#x27;: 100, &#x27;resolution&#x27;: 0.5, &#x27;features&#x27;: 800}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;total cells&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;total_cells&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a map of 200 by 100 cells at 0.50000 metres per cell with 800 features gives total cells 20000, map width 100, map height 50, map area 5000, feature density 0.16000.
+Equation: The total cells are 200 times 100, which is 20000.
+Focus: The focus here is the total cells: 20000.</pre></li><li><h2>The Map Width</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the map width of a slam calculator: the inputs below give the map width step by step. a map of 150 by 120 cells at 1 metres per cell with 600 features gives total cells 18000, map width 150, map height 120, map area 18000, feature density 0.03333. The focus here is the map width: 150.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre># slam-calculator record 3: The Map Width
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    width = inp.get(&quot;map_width&quot;)
+    height = inp.get(&quot;map_height&quot;)
+    res = inp.get(&quot;resolution&quot;)
+    feats = inp.get(&quot;features&quot;)
+    if not _is_whole(width) or width &lt; 1 or width &gt; 1000:
+        return {&quot;error&quot;: &quot;The map width must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(height) or height &lt; 1 or height &gt; 1000:
+        return {&quot;error&quot;: &quot;The map height must be a whole number from one to one thousand.&quot;}
+    if not _is_num(res) or res &lt;= 0 or res &gt; 10:
+        return {&quot;error&quot;: &quot;The resolution must be a number greater than zero and no more than ten.&quot;}
+    if not _is_whole(feats) or feats &lt; 0 or feats &gt; 100000:
+        return {&quot;error&quot;: &quot;The features must be a whole number from zero to one hundred thousand.&quot;}
+    cells = width * height
+    width_m = _r5(width * res)
+    height_m = _r5(height * res)
+    area = _r5(width_m * height_m)
+    density = _r5(feats / area) if area &gt; 0 else 0.0
+    return {&quot;map_width&quot;: int(width), &quot;map_height&quot;: int(height), &quot;resolution&quot;: res,
+            &quot;features&quot;: int(feats), &quot;total_cells&quot;: cells, &quot;map_width_m&quot;: width_m,
+            &quot;map_height_m&quot;: height_m, &quot;map_area&quot;: area, &quot;feature_density&quot;: density}
+def _inputs_phrase(inp):
+    return f&quot;a map of {_fmt(inp.get(&#x27;map_width&#x27;))} by {_fmt(inp.get(&#x27;map_height&#x27;))} cells at {_fmt(inp.get(&#x27;resolution&#x27;))} metres per cell with {_fmt(inp.get(&#x27;features&#x27;))} features&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; , f&quot;The map width is {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;resolution&#x27;))}, which is {_fmt(res[&#x27;map_width_m&#x27;])}.&quot; , f&quot;The map area is {_fmt(res[&#x27;map_width_m&#x27;])} times {_fmt(res[&#x27;map_height_m&#x27;])}, which is {_fmt(res[&#x27;map_area&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the area the other way: the total cells times the resolution squared is {_fmt(_r5(res[&#x27;total_cells&#x27;] * res[&#x27;resolution&#x27;] * res[&#x27;resolution&#x27;]))}, the map area.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;map_area&quot;] - res[&quot;total_cells&quot;] * res[&quot;resolution&quot;] * res[&quot;resolution&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total cells {_fmt(res[&#x27;total_cells&#x27;])}&quot;, f&quot;map width {_fmt(res[&#x27;map_width_m&#x27;])}&quot;, f&quot;map height {_fmt(res[&#x27;map_height_m&#x27;])}&quot;, f&quot;map area {_fmt(res[&#x27;map_area&#x27;])}&quot;, f&quot;feature density {_fmt(res[&#x27;feature_density&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(1, 101)
+        h = rng.randrange(1, 101)
+        r = rng.randrange(1, 101) / 100
+        if w * h * r * r &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded maps: {over} with more than a thousand square metres of area and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;map_width&#x27;: 150, &#x27;map_height&#x27;: 120, &#x27;resolution&#x27;: 1, &#x27;features&#x27;: 600}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;map width&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;map_width_m&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a map of 150 by 120 cells at 1 metres per cell with 600 features gives total cells 18000, map width 150, map height 120, map area 18000, feature density 0.03333.
+Equation: The total cells are 150 times 120, which is 18000.
+Focus: The focus here is the map width: 150.</pre></li><li><h2>The Map Height</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the map height of a slam calculator: the inputs below give the map height step by step. a map of 80 by 40 cells at 0.50000 metres per cell with 200 features gives total cells 3200, map width 40, map height 20, map area 800, feature density 0.25000. The focus here is the map height: 20.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre># slam-calculator record 4: The Map Height
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    width = inp.get(&quot;map_width&quot;)
+    height = inp.get(&quot;map_height&quot;)
+    res = inp.get(&quot;resolution&quot;)
+    feats = inp.get(&quot;features&quot;)
+    if not _is_whole(width) or width &lt; 1 or width &gt; 1000:
+        return {&quot;error&quot;: &quot;The map width must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(height) or height &lt; 1 or height &gt; 1000:
+        return {&quot;error&quot;: &quot;The map height must be a whole number from one to one thousand.&quot;}
+    if not _is_num(res) or res &lt;= 0 or res &gt; 10:
+        return {&quot;error&quot;: &quot;The resolution must be a number greater than zero and no more than ten.&quot;}
+    if not _is_whole(feats) or feats &lt; 0 or feats &gt; 100000:
+        return {&quot;error&quot;: &quot;The features must be a whole number from zero to one hundred thousand.&quot;}
+    cells = width * height
+    width_m = _r5(width * res)
+    height_m = _r5(height * res)
+    area = _r5(width_m * height_m)
+    density = _r5(feats / area) if area &gt; 0 else 0.0
+    return {&quot;map_width&quot;: int(width), &quot;map_height&quot;: int(height), &quot;resolution&quot;: res,
+            &quot;features&quot;: int(feats), &quot;total_cells&quot;: cells, &quot;map_width_m&quot;: width_m,
+            &quot;map_height_m&quot;: height_m, &quot;map_area&quot;: area, &quot;feature_density&quot;: density}
+def _inputs_phrase(inp):
+    return f&quot;a map of {_fmt(inp.get(&#x27;map_width&#x27;))} by {_fmt(inp.get(&#x27;map_height&#x27;))} cells at {_fmt(inp.get(&#x27;resolution&#x27;))} metres per cell with {_fmt(inp.get(&#x27;features&#x27;))} features&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; , f&quot;The map width is {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;resolution&#x27;))}, which is {_fmt(res[&#x27;map_width_m&#x27;])}.&quot; , f&quot;The map area is {_fmt(res[&#x27;map_width_m&#x27;])} times {_fmt(res[&#x27;map_height_m&#x27;])}, which is {_fmt(res[&#x27;map_area&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the area the other way: the total cells times the resolution squared is {_fmt(_r5(res[&#x27;total_cells&#x27;] * res[&#x27;resolution&#x27;] * res[&#x27;resolution&#x27;]))}, the map area.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;map_area&quot;] - res[&quot;total_cells&quot;] * res[&quot;resolution&quot;] * res[&quot;resolution&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total cells {_fmt(res[&#x27;total_cells&#x27;])}&quot;, f&quot;map width {_fmt(res[&#x27;map_width_m&#x27;])}&quot;, f&quot;map height {_fmt(res[&#x27;map_height_m&#x27;])}&quot;, f&quot;map area {_fmt(res[&#x27;map_area&#x27;])}&quot;, f&quot;feature density {_fmt(res[&#x27;feature_density&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(1, 101)
+        h = rng.randrange(1, 101)
+        r = rng.randrange(1, 101) / 100
+        if w * h * r * r &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded maps: {over} with more than a thousand square metres of area and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;map_width&#x27;: 80, &#x27;map_height&#x27;: 40, &#x27;resolution&#x27;: 0.5, &#x27;features&#x27;: 200}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;map height&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;map_height_m&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a map of 80 by 40 cells at 0.50000 metres per cell with 200 features gives total cells 3200, map width 40, map height 20, map area 800, feature density 0.25000.
+Equation: The total cells are 80 times 40, which is 3200.
+Focus: The focus here is the map height: 20.</pre></li><li><h2>A Map Of One Cell</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. a map of 1 by 1 cells at 0.50000 metres per cell with 0 features gives total cells 1, map width 0.50000, map height 0.50000, map area 0.25000, feature density 0.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre># slam-calculator record 5: A Map Of One Cell
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    width = inp.get(&quot;map_width&quot;)
+    height = inp.get(&quot;map_height&quot;)
+    res = inp.get(&quot;resolution&quot;)
+    feats = inp.get(&quot;features&quot;)
+    if not _is_whole(width) or width &lt; 1 or width &gt; 1000:
+        return {&quot;error&quot;: &quot;The map width must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(height) or height &lt; 1 or height &gt; 1000:
+        return {&quot;error&quot;: &quot;The map height must be a whole number from one to one thousand.&quot;}
+    if not _is_num(res) or res &lt;= 0 or res &gt; 10:
+        return {&quot;error&quot;: &quot;The resolution must be a number greater than zero and no more than ten.&quot;}
+    if not _is_whole(feats) or feats &lt; 0 or feats &gt; 100000:
+        return {&quot;error&quot;: &quot;The features must be a whole number from zero to one hundred thousand.&quot;}
+    cells = width * height
+    width_m = _r5(width * res)
+    height_m = _r5(height * res)
+    area = _r5(width_m * height_m)
+    density = _r5(feats / area) if area &gt; 0 else 0.0
+    return {&quot;map_width&quot;: int(width), &quot;map_height&quot;: int(height), &quot;resolution&quot;: res,
+            &quot;features&quot;: int(feats), &quot;total_cells&quot;: cells, &quot;map_width_m&quot;: width_m,
+            &quot;map_height_m&quot;: height_m, &quot;map_area&quot;: area, &quot;feature_density&quot;: density}
+def _inputs_phrase(inp):
+    return f&quot;a map of {_fmt(inp.get(&#x27;map_width&#x27;))} by {_fmt(inp.get(&#x27;map_height&#x27;))} cells at {_fmt(inp.get(&#x27;resolution&#x27;))} metres per cell with {_fmt(inp.get(&#x27;features&#x27;))} features&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; , f&quot;The map width is {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;resolution&#x27;))}, which is {_fmt(res[&#x27;map_width_m&#x27;])}.&quot; , f&quot;The map area is {_fmt(res[&#x27;map_width_m&#x27;])} times {_fmt(res[&#x27;map_height_m&#x27;])}, which is {_fmt(res[&#x27;map_area&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the area the other way: the total cells times the resolution squared is {_fmt(_r5(res[&#x27;total_cells&#x27;] * res[&#x27;resolution&#x27;] * res[&#x27;resolution&#x27;]))}, the map area.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;map_area&quot;] - res[&quot;total_cells&quot;] * res[&quot;resolution&quot;] * res[&quot;resolution&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total cells {_fmt(res[&#x27;total_cells&#x27;])}&quot;, f&quot;map width {_fmt(res[&#x27;map_width_m&#x27;])}&quot;, f&quot;map height {_fmt(res[&#x27;map_height_m&#x27;])}&quot;, f&quot;map area {_fmt(res[&#x27;map_area&#x27;])}&quot;, f&quot;feature density {_fmt(res[&#x27;feature_density&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(1, 101)
+        h = rng.randrange(1, 101)
+        r = rng.randrange(1, 101) / 100
+        if w * h * r * r &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded maps: {over} with more than a thousand square metres of area and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;map_width&#x27;: 1, &#x27;map_height&#x27;: 1, &#x27;resolution&#x27;: 0.5, &#x27;features&#x27;: 0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a map of 1 by 1 cells at 0.50000 metres per cell with 0 features gives total cells 1, map width 0.50000, map height 0.50000, map area 0.25000, feature density 0.
+Equation: The total cells are 1 times 1, which is 1.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. a map of 0 by 80 cells at 0.50000 metres per cell with 400 features is rejected: The map width must be a whole number from one to one thousand.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre># slam-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    width = inp.get(&quot;map_width&quot;)
+    height = inp.get(&quot;map_height&quot;)
+    res = inp.get(&quot;resolution&quot;)
+    feats = inp.get(&quot;features&quot;)
+    if not _is_whole(width) or width &lt; 1 or width &gt; 1000:
+        return {&quot;error&quot;: &quot;The map width must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(height) or height &lt; 1 or height &gt; 1000:
+        return {&quot;error&quot;: &quot;The map height must be a whole number from one to one thousand.&quot;}
+    if not _is_num(res) or res &lt;= 0 or res &gt; 10:
+        return {&quot;error&quot;: &quot;The resolution must be a number greater than zero and no more than ten.&quot;}
+    if not _is_whole(feats) or feats &lt; 0 or feats &gt; 100000:
+        return {&quot;error&quot;: &quot;The features must be a whole number from zero to one hundred thousand.&quot;}
+    cells = width * height
+    width_m = _r5(width * res)
+    height_m = _r5(height * res)
+    area = _r5(width_m * height_m)
+    density = _r5(feats / area) if area &gt; 0 else 0.0
+    return {&quot;map_width&quot;: int(width), &quot;map_height&quot;: int(height), &quot;resolution&quot;: res,
+            &quot;features&quot;: int(feats), &quot;total_cells&quot;: cells, &quot;map_width_m&quot;: width_m,
+            &quot;map_height_m&quot;: height_m, &quot;map_area&quot;: area, &quot;feature_density&quot;: density}
+def _inputs_phrase(inp):
+    return f&quot;a map of {_fmt(inp.get(&#x27;map_width&#x27;))} by {_fmt(inp.get(&#x27;map_height&#x27;))} cells at {_fmt(inp.get(&#x27;resolution&#x27;))} metres per cell with {_fmt(inp.get(&#x27;features&#x27;))} features&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; , f&quot;The map width is {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;resolution&#x27;))}, which is {_fmt(res[&#x27;map_width_m&#x27;])}.&quot; , f&quot;The map area is {_fmt(res[&#x27;map_width_m&#x27;])} times {_fmt(res[&#x27;map_height_m&#x27;])}, which is {_fmt(res[&#x27;map_area&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the area the other way: the total cells times the resolution squared is {_fmt(_r5(res[&#x27;total_cells&#x27;] * res[&#x27;resolution&#x27;] * res[&#x27;resolution&#x27;]))}, the map area.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;map_area&quot;] - res[&quot;total_cells&quot;] * res[&quot;resolution&quot;] * res[&quot;resolution&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total cells {_fmt(res[&#x27;total_cells&#x27;])}&quot;, f&quot;map width {_fmt(res[&#x27;map_width_m&#x27;])}&quot;, f&quot;map height {_fmt(res[&#x27;map_height_m&#x27;])}&quot;, f&quot;map area {_fmt(res[&#x27;map_area&#x27;])}&quot;, f&quot;feature density {_fmt(res[&#x27;feature_density&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(1, 101)
+        h = rng.randrange(1, 101)
+        r = rng.randrange(1, 101) / 100
+        if w * h * r * r &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded maps: {over} with more than a thousand square metres of area and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;map_width&#x27;: 0, &#x27;map_height&#x27;: 80, &#x27;resolution&#x27;: 0.5, &#x27;features&#x27;: 400}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a map of 0 by 80 cells at 0.50000 metres per cell with 400 features is rejected: The map width must be a whole number from one to one thousand.</pre></li><li><h2>The Largest Map</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. a map of 1000 by 1000 cells at 10 metres per cell with 100000 features gives total cells 1000000, map width 10000, map height 10000, map area 100000000, feature density 0.00100.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre># slam-calculator record 7: The Largest Map
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    width = inp.get(&quot;map_width&quot;)
+    height = inp.get(&quot;map_height&quot;)
+    res = inp.get(&quot;resolution&quot;)
+    feats = inp.get(&quot;features&quot;)
+    if not _is_whole(width) or width &lt; 1 or width &gt; 1000:
+        return {&quot;error&quot;: &quot;The map width must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(height) or height &lt; 1 or height &gt; 1000:
+        return {&quot;error&quot;: &quot;The map height must be a whole number from one to one thousand.&quot;}
+    if not _is_num(res) or res &lt;= 0 or res &gt; 10:
+        return {&quot;error&quot;: &quot;The resolution must be a number greater than zero and no more than ten.&quot;}
+    if not _is_whole(feats) or feats &lt; 0 or feats &gt; 100000:
+        return {&quot;error&quot;: &quot;The features must be a whole number from zero to one hundred thousand.&quot;}
+    cells = width * height
+    width_m = _r5(width * res)
+    height_m = _r5(height * res)
+    area = _r5(width_m * height_m)
+    density = _r5(feats / area) if area &gt; 0 else 0.0
+    return {&quot;map_width&quot;: int(width), &quot;map_height&quot;: int(height), &quot;resolution&quot;: res,
+            &quot;features&quot;: int(feats), &quot;total_cells&quot;: cells, &quot;map_width_m&quot;: width_m,
+            &quot;map_height_m&quot;: height_m, &quot;map_area&quot;: area, &quot;feature_density&quot;: density}
+def _inputs_phrase(inp):
+    return f&quot;a map of {_fmt(inp.get(&#x27;map_width&#x27;))} by {_fmt(inp.get(&#x27;map_height&#x27;))} cells at {_fmt(inp.get(&#x27;resolution&#x27;))} metres per cell with {_fmt(inp.get(&#x27;features&#x27;))} features&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; , f&quot;The map width is {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;resolution&#x27;))}, which is {_fmt(res[&#x27;map_width_m&#x27;])}.&quot; , f&quot;The map area is {_fmt(res[&#x27;map_width_m&#x27;])} times {_fmt(res[&#x27;map_height_m&#x27;])}, which is {_fmt(res[&#x27;map_area&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the area the other way: the total cells times the resolution squared is {_fmt(_r5(res[&#x27;total_cells&#x27;] * res[&#x27;resolution&#x27;] * res[&#x27;resolution&#x27;]))}, the map area.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;map_area&quot;] - res[&quot;total_cells&quot;] * res[&quot;resolution&quot;] * res[&quot;resolution&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total cells {_fmt(res[&#x27;total_cells&#x27;])}&quot;, f&quot;map width {_fmt(res[&#x27;map_width_m&#x27;])}&quot;, f&quot;map height {_fmt(res[&#x27;map_height_m&#x27;])}&quot;, f&quot;map area {_fmt(res[&#x27;map_area&#x27;])}&quot;, f&quot;feature density {_fmt(res[&#x27;feature_density&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(1, 101)
+        h = rng.randrange(1, 101)
+        r = rng.randrange(1, 101) / 100
+        if w * h * r * r &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded maps: {over} with more than a thousand square metres of area and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;map_width&#x27;: 1000, &#x27;map_height&#x27;: 1000, &#x27;resolution&#x27;: 10, &#x27;features&#x27;: 100000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a map of 1000 by 1000 cells at 10 metres per cell with 100000 features gives total cells 1000000, map width 10000, map height 10000, map area 100000000, feature density 0.00100.
+Equation: The total cells are 1000 times 1000, which is 1000000.</pre></li><li><h2>A Large Slam Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large slam calculator follows the same rules as a small one: only the size changes. a map of 500 by 400 cells at 1 metres per cell with 5000 features gives total cells 200000, map width 500, map height 400, map area 200000, feature density 0.02500.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre># slam-calculator record 8: A Large Slam Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    width = inp.get(&quot;map_width&quot;)
+    height = inp.get(&quot;map_height&quot;)
+    res = inp.get(&quot;resolution&quot;)
+    feats = inp.get(&quot;features&quot;)
+    if not _is_whole(width) or width &lt; 1 or width &gt; 1000:
+        return {&quot;error&quot;: &quot;The map width must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(height) or height &lt; 1 or height &gt; 1000:
+        return {&quot;error&quot;: &quot;The map height must be a whole number from one to one thousand.&quot;}
+    if not _is_num(res) or res &lt;= 0 or res &gt; 10:
+        return {&quot;error&quot;: &quot;The resolution must be a number greater than zero and no more than ten.&quot;}
+    if not _is_whole(feats) or feats &lt; 0 or feats &gt; 100000:
+        return {&quot;error&quot;: &quot;The features must be a whole number from zero to one hundred thousand.&quot;}
+    cells = width * height
+    width_m = _r5(width * res)
+    height_m = _r5(height * res)
+    area = _r5(width_m * height_m)
+    density = _r5(feats / area) if area &gt; 0 else 0.0
+    return {&quot;map_width&quot;: int(width), &quot;map_height&quot;: int(height), &quot;resolution&quot;: res,
+            &quot;features&quot;: int(feats), &quot;total_cells&quot;: cells, &quot;map_width_m&quot;: width_m,
+            &quot;map_height_m&quot;: height_m, &quot;map_area&quot;: area, &quot;feature_density&quot;: density}
+def _inputs_phrase(inp):
+    return f&quot;a map of {_fmt(inp.get(&#x27;map_width&#x27;))} by {_fmt(inp.get(&#x27;map_height&#x27;))} cells at {_fmt(inp.get(&#x27;resolution&#x27;))} metres per cell with {_fmt(inp.get(&#x27;features&#x27;))} features&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; , f&quot;The map width is {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;resolution&#x27;))}, which is {_fmt(res[&#x27;map_width_m&#x27;])}.&quot; , f&quot;The map area is {_fmt(res[&#x27;map_width_m&#x27;])} times {_fmt(res[&#x27;map_height_m&#x27;])}, which is {_fmt(res[&#x27;map_area&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the area the other way: the total cells times the resolution squared is {_fmt(_r5(res[&#x27;total_cells&#x27;] * res[&#x27;resolution&#x27;] * res[&#x27;resolution&#x27;]))}, the map area.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;map_area&quot;] - res[&quot;total_cells&quot;] * res[&quot;resolution&quot;] * res[&quot;resolution&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total cells {_fmt(res[&#x27;total_cells&#x27;])}&quot;, f&quot;map width {_fmt(res[&#x27;map_width_m&#x27;])}&quot;, f&quot;map height {_fmt(res[&#x27;map_height_m&#x27;])}&quot;, f&quot;map area {_fmt(res[&#x27;map_area&#x27;])}&quot;, f&quot;feature density {_fmt(res[&#x27;feature_density&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(1, 101)
+        h = rng.randrange(1, 101)
+        r = rng.randrange(1, 101) / 100
+        if w * h * r * r &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded maps: {over} with more than a thousand square metres of area and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;map_width&#x27;: 500, &#x27;map_height&#x27;: 400, &#x27;resolution&#x27;: 1, &#x27;features&#x27;: 5000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a map of 500 by 400 cells at 1 metres per cell with 5000 features gives total cells 200000, map width 500, map height 400, map area 200000, feature density 0.02500.
+Equation: The total cells are 500 times 400, which is 200000.</pre></li><li><h2>A Small Slam Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small slam calculator follows the same rules as a large one: only the size changes. a map of 10 by 8 cells at 0.10000 metres per cell with 20 features gives total cells 80, map width 1, map height 0.80000, map area 0.80000, feature density 25.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre># slam-calculator record 9: A Small Slam Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    width = inp.get(&quot;map_width&quot;)
+    height = inp.get(&quot;map_height&quot;)
+    res = inp.get(&quot;resolution&quot;)
+    feats = inp.get(&quot;features&quot;)
+    if not _is_whole(width) or width &lt; 1 or width &gt; 1000:
+        return {&quot;error&quot;: &quot;The map width must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(height) or height &lt; 1 or height &gt; 1000:
+        return {&quot;error&quot;: &quot;The map height must be a whole number from one to one thousand.&quot;}
+    if not _is_num(res) or res &lt;= 0 or res &gt; 10:
+        return {&quot;error&quot;: &quot;The resolution must be a number greater than zero and no more than ten.&quot;}
+    if not _is_whole(feats) or feats &lt; 0 or feats &gt; 100000:
+        return {&quot;error&quot;: &quot;The features must be a whole number from zero to one hundred thousand.&quot;}
+    cells = width * height
+    width_m = _r5(width * res)
+    height_m = _r5(height * res)
+    area = _r5(width_m * height_m)
+    density = _r5(feats / area) if area &gt; 0 else 0.0
+    return {&quot;map_width&quot;: int(width), &quot;map_height&quot;: int(height), &quot;resolution&quot;: res,
+            &quot;features&quot;: int(feats), &quot;total_cells&quot;: cells, &quot;map_width_m&quot;: width_m,
+            &quot;map_height_m&quot;: height_m, &quot;map_area&quot;: area, &quot;feature_density&quot;: density}
+def _inputs_phrase(inp):
+    return f&quot;a map of {_fmt(inp.get(&#x27;map_width&#x27;))} by {_fmt(inp.get(&#x27;map_height&#x27;))} cells at {_fmt(inp.get(&#x27;resolution&#x27;))} metres per cell with {_fmt(inp.get(&#x27;features&#x27;))} features&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; , f&quot;The map width is {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;resolution&#x27;))}, which is {_fmt(res[&#x27;map_width_m&#x27;])}.&quot; , f&quot;The map area is {_fmt(res[&#x27;map_width_m&#x27;])} times {_fmt(res[&#x27;map_height_m&#x27;])}, which is {_fmt(res[&#x27;map_area&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the area the other way: the total cells times the resolution squared is {_fmt(_r5(res[&#x27;total_cells&#x27;] * res[&#x27;resolution&#x27;] * res[&#x27;resolution&#x27;]))}, the map area.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;map_area&quot;] - res[&quot;total_cells&quot;] * res[&quot;resolution&quot;] * res[&quot;resolution&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total cells {_fmt(res[&#x27;total_cells&#x27;])}&quot;, f&quot;map width {_fmt(res[&#x27;map_width_m&#x27;])}&quot;, f&quot;map height {_fmt(res[&#x27;map_height_m&#x27;])}&quot;, f&quot;map area {_fmt(res[&#x27;map_area&#x27;])}&quot;, f&quot;feature density {_fmt(res[&#x27;feature_density&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(1, 101)
+        h = rng.randrange(1, 101)
+        r = rng.randrange(1, 101) / 100
+        if w * h * r * r &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded maps: {over} with more than a thousand square metres of area and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;map_width&#x27;: 10, &#x27;map_height&#x27;: 8, &#x27;resolution&#x27;: 0.1, &#x27;features&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a map of 10 by 8 cells at 0.10000 metres per cell with 20 features gives total cells 80, map width 1, map height 0.80000, map area 0.80000, feature density 25.
+Equation: The total cells are 10 times 8, which is 80.</pre></li><li><h2>A Whole-Number Slam Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. a map of 50 by 60 cells at 0.25000 metres per cell with 300 features gives total cells 3000, map width 12.50000, map height 15, map area 187.50000, feature density 1.60000.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre># slam-calculator record 10: A Whole-Number Slam Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    width = inp.get(&quot;map_width&quot;)
+    height = inp.get(&quot;map_height&quot;)
+    res = inp.get(&quot;resolution&quot;)
+    feats = inp.get(&quot;features&quot;)
+    if not _is_whole(width) or width &lt; 1 or width &gt; 1000:
+        return {&quot;error&quot;: &quot;The map width must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(height) or height &lt; 1 or height &gt; 1000:
+        return {&quot;error&quot;: &quot;The map height must be a whole number from one to one thousand.&quot;}
+    if not _is_num(res) or res &lt;= 0 or res &gt; 10:
+        return {&quot;error&quot;: &quot;The resolution must be a number greater than zero and no more than ten.&quot;}
+    if not _is_whole(feats) or feats &lt; 0 or feats &gt; 100000:
+        return {&quot;error&quot;: &quot;The features must be a whole number from zero to one hundred thousand.&quot;}
+    cells = width * height
+    width_m = _r5(width * res)
+    height_m = _r5(height * res)
+    area = _r5(width_m * height_m)
+    density = _r5(feats / area) if area &gt; 0 else 0.0
+    return {&quot;map_width&quot;: int(width), &quot;map_height&quot;: int(height), &quot;resolution&quot;: res,
+            &quot;features&quot;: int(feats), &quot;total_cells&quot;: cells, &quot;map_width_m&quot;: width_m,
+            &quot;map_height_m&quot;: height_m, &quot;map_area&quot;: area, &quot;feature_density&quot;: density}
+def _inputs_phrase(inp):
+    return f&quot;a map of {_fmt(inp.get(&#x27;map_width&#x27;))} by {_fmt(inp.get(&#x27;map_height&#x27;))} cells at {_fmt(inp.get(&#x27;resolution&#x27;))} metres per cell with {_fmt(inp.get(&#x27;features&#x27;))} features&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; , f&quot;The map width is {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;resolution&#x27;))}, which is {_fmt(res[&#x27;map_width_m&#x27;])}.&quot; , f&quot;The map area is {_fmt(res[&#x27;map_width_m&#x27;])} times {_fmt(res[&#x27;map_height_m&#x27;])}, which is {_fmt(res[&#x27;map_area&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the area the other way: the total cells times the resolution squared is {_fmt(_r5(res[&#x27;total_cells&#x27;] * res[&#x27;resolution&#x27;] * res[&#x27;resolution&#x27;]))}, the map area.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;map_area&quot;] - res[&quot;total_cells&quot;] * res[&quot;resolution&quot;] * res[&quot;resolution&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total cells {_fmt(res[&#x27;total_cells&#x27;])}&quot;, f&quot;map width {_fmt(res[&#x27;map_width_m&#x27;])}&quot;, f&quot;map height {_fmt(res[&#x27;map_height_m&#x27;])}&quot;, f&quot;map area {_fmt(res[&#x27;map_area&#x27;])}&quot;, f&quot;feature density {_fmt(res[&#x27;feature_density&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(1, 101)
+        h = rng.randrange(1, 101)
+        r = rng.randrange(1, 101) / 100
+        if w * h * r * r &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded maps: {over} with more than a thousand square metres of area and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;map_width&#x27;: 50, &#x27;map_height&#x27;: 60, &#x27;resolution&#x27;: 0.25, &#x27;features&#x27;: 300}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a map of 50 by 60 cells at 0.25000 metres per cell with 300 features gives total cells 3000, map width 12.50000, map height 15, map area 187.50000, feature density 1.60000.
+Equation: The total cells are 50 times 60, which is 3000.</pre></li><li><h2>A Decimal Map</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. a map of 100 by 80 cells at 0.75000 metres per cell with 400 features gives total cells 8000, map width 75, map height 60, map area 4500, feature density 0.08889.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre># slam-calculator record 11: A Decimal Map
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    width = inp.get(&quot;map_width&quot;)
+    height = inp.get(&quot;map_height&quot;)
+    res = inp.get(&quot;resolution&quot;)
+    feats = inp.get(&quot;features&quot;)
+    if not _is_whole(width) or width &lt; 1 or width &gt; 1000:
+        return {&quot;error&quot;: &quot;The map width must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(height) or height &lt; 1 or height &gt; 1000:
+        return {&quot;error&quot;: &quot;The map height must be a whole number from one to one thousand.&quot;}
+    if not _is_num(res) or res &lt;= 0 or res &gt; 10:
+        return {&quot;error&quot;: &quot;The resolution must be a number greater than zero and no more than ten.&quot;}
+    if not _is_whole(feats) or feats &lt; 0 or feats &gt; 100000:
+        return {&quot;error&quot;: &quot;The features must be a whole number from zero to one hundred thousand.&quot;}
+    cells = width * height
+    width_m = _r5(width * res)
+    height_m = _r5(height * res)
+    area = _r5(width_m * height_m)
+    density = _r5(feats / area) if area &gt; 0 else 0.0
+    return {&quot;map_width&quot;: int(width), &quot;map_height&quot;: int(height), &quot;resolution&quot;: res,
+            &quot;features&quot;: int(feats), &quot;total_cells&quot;: cells, &quot;map_width_m&quot;: width_m,
+            &quot;map_height_m&quot;: height_m, &quot;map_area&quot;: area, &quot;feature_density&quot;: density}
+def _inputs_phrase(inp):
+    return f&quot;a map of {_fmt(inp.get(&#x27;map_width&#x27;))} by {_fmt(inp.get(&#x27;map_height&#x27;))} cells at {_fmt(inp.get(&#x27;resolution&#x27;))} metres per cell with {_fmt(inp.get(&#x27;features&#x27;))} features&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; , f&quot;The map width is {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;resolution&#x27;))}, which is {_fmt(res[&#x27;map_width_m&#x27;])}.&quot; , f&quot;The map area is {_fmt(res[&#x27;map_width_m&#x27;])} times {_fmt(res[&#x27;map_height_m&#x27;])}, which is {_fmt(res[&#x27;map_area&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the area the other way: the total cells times the resolution squared is {_fmt(_r5(res[&#x27;total_cells&#x27;] * res[&#x27;resolution&#x27;] * res[&#x27;resolution&#x27;]))}, the map area.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;map_area&quot;] - res[&quot;total_cells&quot;] * res[&quot;resolution&quot;] * res[&quot;resolution&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total cells {_fmt(res[&#x27;total_cells&#x27;])}&quot;, f&quot;map width {_fmt(res[&#x27;map_width_m&#x27;])}&quot;, f&quot;map height {_fmt(res[&#x27;map_height_m&#x27;])}&quot;, f&quot;map area {_fmt(res[&#x27;map_area&#x27;])}&quot;, f&quot;feature density {_fmt(res[&#x27;feature_density&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(1, 101)
+        h = rng.randrange(1, 101)
+        r = rng.randrange(1, 101) / 100
+        if w * h * r * r &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded maps: {over} with more than a thousand square metres of area and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;map_width&#x27;: 100, &#x27;map_height&#x27;: 80, &#x27;resolution&#x27;: 0.75, &#x27;features&#x27;: 400}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a map of 100 by 80 cells at 0.75000 metres per cell with 400 features gives total cells 8000, map width 75, map height 60, map area 4500, feature density 0.08889.
+Equation: The total cells are 100 times 80, which is 8000.</pre></li><li><h2>The Map Area</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the map area of a slam calculator: the inputs below give the map area step by step. a map of 200 by 100 cells at 0.50000 metres per cell with 800 features gives total cells 20000, map width 100, map height 50, map area 5000, feature density 0.16000. The focus here is the map area: 5000.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre># slam-calculator record 12: The Map Area
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    width = inp.get(&quot;map_width&quot;)
+    height = inp.get(&quot;map_height&quot;)
+    res = inp.get(&quot;resolution&quot;)
+    feats = inp.get(&quot;features&quot;)
+    if not _is_whole(width) or width &lt; 1 or width &gt; 1000:
+        return {&quot;error&quot;: &quot;The map width must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(height) or height &lt; 1 or height &gt; 1000:
+        return {&quot;error&quot;: &quot;The map height must be a whole number from one to one thousand.&quot;}
+    if not _is_num(res) or res &lt;= 0 or res &gt; 10:
+        return {&quot;error&quot;: &quot;The resolution must be a number greater than zero and no more than ten.&quot;}
+    if not _is_whole(feats) or feats &lt; 0 or feats &gt; 100000:
+        return {&quot;error&quot;: &quot;The features must be a whole number from zero to one hundred thousand.&quot;}
+    cells = width * height
+    width_m = _r5(width * res)
+    height_m = _r5(height * res)
+    area = _r5(width_m * height_m)
+    density = _r5(feats / area) if area &gt; 0 else 0.0
+    return {&quot;map_width&quot;: int(width), &quot;map_height&quot;: int(height), &quot;resolution&quot;: res,
+            &quot;features&quot;: int(feats), &quot;total_cells&quot;: cells, &quot;map_width_m&quot;: width_m,
+            &quot;map_height_m&quot;: height_m, &quot;map_area&quot;: area, &quot;feature_density&quot;: density}
+def _inputs_phrase(inp):
+    return f&quot;a map of {_fmt(inp.get(&#x27;map_width&#x27;))} by {_fmt(inp.get(&#x27;map_height&#x27;))} cells at {_fmt(inp.get(&#x27;resolution&#x27;))} metres per cell with {_fmt(inp.get(&#x27;features&#x27;))} features&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; , f&quot;The map width is {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;resolution&#x27;))}, which is {_fmt(res[&#x27;map_width_m&#x27;])}.&quot; , f&quot;The map area is {_fmt(res[&#x27;map_width_m&#x27;])} times {_fmt(res[&#x27;map_height_m&#x27;])}, which is {_fmt(res[&#x27;map_area&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the area the other way: the total cells times the resolution squared is {_fmt(_r5(res[&#x27;total_cells&#x27;] * res[&#x27;resolution&#x27;] * res[&#x27;resolution&#x27;]))}, the map area.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;map_area&quot;] - res[&quot;total_cells&quot;] * res[&quot;resolution&quot;] * res[&quot;resolution&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total cells {_fmt(res[&#x27;total_cells&#x27;])}&quot;, f&quot;map width {_fmt(res[&#x27;map_width_m&#x27;])}&quot;, f&quot;map height {_fmt(res[&#x27;map_height_m&#x27;])}&quot;, f&quot;map area {_fmt(res[&#x27;map_area&#x27;])}&quot;, f&quot;feature density {_fmt(res[&#x27;feature_density&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(1, 101)
+        h = rng.randrange(1, 101)
+        r = rng.randrange(1, 101) / 100
+        if w * h * r * r &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded maps: {over} with more than a thousand square metres of area and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;map_width&#x27;: 200, &#x27;map_height&#x27;: 100, &#x27;resolution&#x27;: 0.5, &#x27;features&#x27;: 800}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;map area&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;map_area&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a map of 200 by 100 cells at 0.50000 metres per cell with 800 features gives total cells 20000, map width 100, map height 50, map area 5000, feature density 0.16000.
+Equation: The total cells are 200 times 100, which is 20000.
+Focus: The focus here is the map area: 5000.</pre></li><li><h2>The Feature Density</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the feature density of a slam calculator: the inputs below give the feature density step by step. a map of 150 by 120 cells at 1 metres per cell with 600 features gives total cells 18000, map width 150, map height 120, map area 18000, feature density 0.03333. The focus here is the feature density: 0.03333.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre># slam-calculator record 13: The Feature Density
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    width = inp.get(&quot;map_width&quot;)
+    height = inp.get(&quot;map_height&quot;)
+    res = inp.get(&quot;resolution&quot;)
+    feats = inp.get(&quot;features&quot;)
+    if not _is_whole(width) or width &lt; 1 or width &gt; 1000:
+        return {&quot;error&quot;: &quot;The map width must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(height) or height &lt; 1 or height &gt; 1000:
+        return {&quot;error&quot;: &quot;The map height must be a whole number from one to one thousand.&quot;}
+    if not _is_num(res) or res &lt;= 0 or res &gt; 10:
+        return {&quot;error&quot;: &quot;The resolution must be a number greater than zero and no more than ten.&quot;}
+    if not _is_whole(feats) or feats &lt; 0 or feats &gt; 100000:
+        return {&quot;error&quot;: &quot;The features must be a whole number from zero to one hundred thousand.&quot;}
+    cells = width * height
+    width_m = _r5(width * res)
+    height_m = _r5(height * res)
+    area = _r5(width_m * height_m)
+    density = _r5(feats / area) if area &gt; 0 else 0.0
+    return {&quot;map_width&quot;: int(width), &quot;map_height&quot;: int(height), &quot;resolution&quot;: res,
+            &quot;features&quot;: int(feats), &quot;total_cells&quot;: cells, &quot;map_width_m&quot;: width_m,
+            &quot;map_height_m&quot;: height_m, &quot;map_area&quot;: area, &quot;feature_density&quot;: density}
+def _inputs_phrase(inp):
+    return f&quot;a map of {_fmt(inp.get(&#x27;map_width&#x27;))} by {_fmt(inp.get(&#x27;map_height&#x27;))} cells at {_fmt(inp.get(&#x27;resolution&#x27;))} metres per cell with {_fmt(inp.get(&#x27;features&#x27;))} features&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; , f&quot;The map width is {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;resolution&#x27;))}, which is {_fmt(res[&#x27;map_width_m&#x27;])}.&quot; , f&quot;The map area is {_fmt(res[&#x27;map_width_m&#x27;])} times {_fmt(res[&#x27;map_height_m&#x27;])}, which is {_fmt(res[&#x27;map_area&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the area the other way: the total cells times the resolution squared is {_fmt(_r5(res[&#x27;total_cells&#x27;] * res[&#x27;resolution&#x27;] * res[&#x27;resolution&#x27;]))}, the map area.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;map_area&quot;] - res[&quot;total_cells&quot;] * res[&quot;resolution&quot;] * res[&quot;resolution&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total cells {_fmt(res[&#x27;total_cells&#x27;])}&quot;, f&quot;map width {_fmt(res[&#x27;map_width_m&#x27;])}&quot;, f&quot;map height {_fmt(res[&#x27;map_height_m&#x27;])}&quot;, f&quot;map area {_fmt(res[&#x27;map_area&#x27;])}&quot;, f&quot;feature density {_fmt(res[&#x27;feature_density&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(1, 101)
+        h = rng.randrange(1, 101)
+        r = rng.randrange(1, 101) / 100
+        if w * h * r * r &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded maps: {over} with more than a thousand square metres of area and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;map_width&#x27;: 150, &#x27;map_height&#x27;: 120, &#x27;resolution&#x27;: 1, &#x27;features&#x27;: 600}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;feature density&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;feature_density&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a map of 150 by 120 cells at 1 metres per cell with 600 features gives total cells 18000, map width 150, map height 120, map area 18000, feature density 0.03333.
+Equation: The total cells are 150 times 120, which is 18000.
+Focus: The focus here is the feature density: 0.03333.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. a map of 100 by 80 cells at 0.50000 metres per cell with 400 features gives total cells 8000, map width 50, map height 40, map area 2000, feature density 0.20000.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre># slam-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    width = inp.get(&quot;map_width&quot;)
+    height = inp.get(&quot;map_height&quot;)
+    res = inp.get(&quot;resolution&quot;)
+    feats = inp.get(&quot;features&quot;)
+    if not _is_whole(width) or width &lt; 1 or width &gt; 1000:
+        return {&quot;error&quot;: &quot;The map width must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(height) or height &lt; 1 or height &gt; 1000:
+        return {&quot;error&quot;: &quot;The map height must be a whole number from one to one thousand.&quot;}
+    if not _is_num(res) or res &lt;= 0 or res &gt; 10:
+        return {&quot;error&quot;: &quot;The resolution must be a number greater than zero and no more than ten.&quot;}
+    if not _is_whole(feats) or feats &lt; 0 or feats &gt; 100000:
+        return {&quot;error&quot;: &quot;The features must be a whole number from zero to one hundred thousand.&quot;}
+    cells = width * height
+    width_m = _r5(width * res)
+    height_m = _r5(height * res)
+    area = _r5(width_m * height_m)
+    density = _r5(feats / area) if area &gt; 0 else 0.0
+    return {&quot;map_width&quot;: int(width), &quot;map_height&quot;: int(height), &quot;resolution&quot;: res,
+            &quot;features&quot;: int(feats), &quot;total_cells&quot;: cells, &quot;map_width_m&quot;: width_m,
+            &quot;map_height_m&quot;: height_m, &quot;map_area&quot;: area, &quot;feature_density&quot;: density}
+def _inputs_phrase(inp):
+    return f&quot;a map of {_fmt(inp.get(&#x27;map_width&#x27;))} by {_fmt(inp.get(&#x27;map_height&#x27;))} cells at {_fmt(inp.get(&#x27;resolution&#x27;))} metres per cell with {_fmt(inp.get(&#x27;features&#x27;))} features&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; , f&quot;The map width is {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;resolution&#x27;))}, which is {_fmt(res[&#x27;map_width_m&#x27;])}.&quot; , f&quot;The map area is {_fmt(res[&#x27;map_width_m&#x27;])} times {_fmt(res[&#x27;map_height_m&#x27;])}, which is {_fmt(res[&#x27;map_area&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the area the other way: the total cells times the resolution squared is {_fmt(_r5(res[&#x27;total_cells&#x27;] * res[&#x27;resolution&#x27;] * res[&#x27;resolution&#x27;]))}, the map area.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;map_area&quot;] - res[&quot;total_cells&quot;] * res[&quot;resolution&quot;] * res[&quot;resolution&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total cells {_fmt(res[&#x27;total_cells&#x27;])}&quot;, f&quot;map width {_fmt(res[&#x27;map_width_m&#x27;])}&quot;, f&quot;map height {_fmt(res[&#x27;map_height_m&#x27;])}&quot;, f&quot;map area {_fmt(res[&#x27;map_area&#x27;])}&quot;, f&quot;feature density {_fmt(res[&#x27;feature_density&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(1, 101)
+        h = rng.randrange(1, 101)
+        r = rng.randrange(1, 101) / 100
+        if w * h * r * r &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded maps: {over} with more than a thousand square metres of area and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;map_width&#x27;: 100, &#x27;map_height&#x27;: 80, &#x27;resolution&#x27;: 0.5, &#x27;features&#x27;: 400}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: a map of 100 by 80 cells at 0.50000 metres per cell with 400 features gives total cells 8000, map width 50, map height 40, map area 2000, feature density 0.20000.
+Equation: The total cells are 100 times 80, which is 8000.
+Step: The total cells are 100 times 80, which is 8000.
+Step: The map width is 100 times 0.50000, which is 50.
+Step: The map area is 50 times 40, which is 2000.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. a map of 100 by 80 cells at 0.50000 metres per cell with 400 features gives total cells 8000, map width 50, map height 40, map area 2000, feature density 0.20000.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre># slam-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    width = inp.get(&quot;map_width&quot;)
+    height = inp.get(&quot;map_height&quot;)
+    res = inp.get(&quot;resolution&quot;)
+    feats = inp.get(&quot;features&quot;)
+    if not _is_whole(width) or width &lt; 1 or width &gt; 1000:
+        return {&quot;error&quot;: &quot;The map width must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(height) or height &lt; 1 or height &gt; 1000:
+        return {&quot;error&quot;: &quot;The map height must be a whole number from one to one thousand.&quot;}
+    if not _is_num(res) or res &lt;= 0 or res &gt; 10:
+        return {&quot;error&quot;: &quot;The resolution must be a number greater than zero and no more than ten.&quot;}
+    if not _is_whole(feats) or feats &lt; 0 or feats &gt; 100000:
+        return {&quot;error&quot;: &quot;The features must be a whole number from zero to one hundred thousand.&quot;}
+    cells = width * height
+    width_m = _r5(width * res)
+    height_m = _r5(height * res)
+    area = _r5(width_m * height_m)
+    density = _r5(feats / area) if area &gt; 0 else 0.0
+    return {&quot;map_width&quot;: int(width), &quot;map_height&quot;: int(height), &quot;resolution&quot;: res,
+            &quot;features&quot;: int(feats), &quot;total_cells&quot;: cells, &quot;map_width_m&quot;: width_m,
+            &quot;map_height_m&quot;: height_m, &quot;map_area&quot;: area, &quot;feature_density&quot;: density}
+def _inputs_phrase(inp):
+    return f&quot;a map of {_fmt(inp.get(&#x27;map_width&#x27;))} by {_fmt(inp.get(&#x27;map_height&#x27;))} cells at {_fmt(inp.get(&#x27;resolution&#x27;))} metres per cell with {_fmt(inp.get(&#x27;features&#x27;))} features&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; , f&quot;The map width is {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;resolution&#x27;))}, which is {_fmt(res[&#x27;map_width_m&#x27;])}.&quot; , f&quot;The map area is {_fmt(res[&#x27;map_width_m&#x27;])} times {_fmt(res[&#x27;map_height_m&#x27;])}, which is {_fmt(res[&#x27;map_area&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the area the other way: the total cells times the resolution squared is {_fmt(_r5(res[&#x27;total_cells&#x27;] * res[&#x27;resolution&#x27;] * res[&#x27;resolution&#x27;]))}, the map area.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;map_area&quot;] - res[&quot;total_cells&quot;] * res[&quot;resolution&quot;] * res[&quot;resolution&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total cells {_fmt(res[&#x27;total_cells&#x27;])}&quot;, f&quot;map width {_fmt(res[&#x27;map_width_m&#x27;])}&quot;, f&quot;map height {_fmt(res[&#x27;map_height_m&#x27;])}&quot;, f&quot;map area {_fmt(res[&#x27;map_area&#x27;])}&quot;, f&quot;feature density {_fmt(res[&#x27;feature_density&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(1, 101)
+        h = rng.randrange(1, 101)
+        r = rng.randrange(1, 101) / 100
+        if w * h * r * r &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded maps: {over} with more than a thousand square metres of area and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;map_width&#x27;: 100, &#x27;map_height&#x27;: 80, &#x27;resolution&#x27;: 0.5, &#x27;features&#x27;: 400}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a map of 100 by 80 cells at 0.50000 metres per cell with 400 features gives total cells 8000, map width 50, map height 40, map area 2000, feature density 0.20000.
+Equation: The total cells are 100 times 80, which is 8000.
+Second way: Check the area the other way: the total cells times the resolution squared is 2000, the map area.
+The two ways agree: True.</pre></li><li><h2>A Slam Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A slam calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. a map of 200 by 150 cells at 0.50000 metres per cell with 1000 features gives total cells 30000, map width 100, map height 75, map area 7500, feature density 0.13333.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre># slam-calculator record 16: A Slam Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    width = inp.get(&quot;map_width&quot;)
+    height = inp.get(&quot;map_height&quot;)
+    res = inp.get(&quot;resolution&quot;)
+    feats = inp.get(&quot;features&quot;)
+    if not _is_whole(width) or width &lt; 1 or width &gt; 1000:
+        return {&quot;error&quot;: &quot;The map width must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(height) or height &lt; 1 or height &gt; 1000:
+        return {&quot;error&quot;: &quot;The map height must be a whole number from one to one thousand.&quot;}
+    if not _is_num(res) or res &lt;= 0 or res &gt; 10:
+        return {&quot;error&quot;: &quot;The resolution must be a number greater than zero and no more than ten.&quot;}
+    if not _is_whole(feats) or feats &lt; 0 or feats &gt; 100000:
+        return {&quot;error&quot;: &quot;The features must be a whole number from zero to one hundred thousand.&quot;}
+    cells = width * height
+    width_m = _r5(width * res)
+    height_m = _r5(height * res)
+    area = _r5(width_m * height_m)
+    density = _r5(feats / area) if area &gt; 0 else 0.0
+    return {&quot;map_width&quot;: int(width), &quot;map_height&quot;: int(height), &quot;resolution&quot;: res,
+            &quot;features&quot;: int(feats), &quot;total_cells&quot;: cells, &quot;map_width_m&quot;: width_m,
+            &quot;map_height_m&quot;: height_m, &quot;map_area&quot;: area, &quot;feature_density&quot;: density}
+def _inputs_phrase(inp):
+    return f&quot;a map of {_fmt(inp.get(&#x27;map_width&#x27;))} by {_fmt(inp.get(&#x27;map_height&#x27;))} cells at {_fmt(inp.get(&#x27;resolution&#x27;))} metres per cell with {_fmt(inp.get(&#x27;features&#x27;))} features&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; , f&quot;The map width is {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;resolution&#x27;))}, which is {_fmt(res[&#x27;map_width_m&#x27;])}.&quot; , f&quot;The map area is {_fmt(res[&#x27;map_width_m&#x27;])} times {_fmt(res[&#x27;map_height_m&#x27;])}, which is {_fmt(res[&#x27;map_area&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the area the other way: the total cells times the resolution squared is {_fmt(_r5(res[&#x27;total_cells&#x27;] * res[&#x27;resolution&#x27;] * res[&#x27;resolution&#x27;]))}, the map area.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;map_area&quot;] - res[&quot;total_cells&quot;] * res[&quot;resolution&quot;] * res[&quot;resolution&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total cells {_fmt(res[&#x27;total_cells&#x27;])}&quot;, f&quot;map width {_fmt(res[&#x27;map_width_m&#x27;])}&quot;, f&quot;map height {_fmt(res[&#x27;map_height_m&#x27;])}&quot;, f&quot;map area {_fmt(res[&#x27;map_area&#x27;])}&quot;, f&quot;feature density {_fmt(res[&#x27;feature_density&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(1, 101)
+        h = rng.randrange(1, 101)
+        r = rng.randrange(1, 101) / 100
+        if w * h * r * r &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded maps: {over} with more than a thousand square metres of area and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;map_width&#x27;: 200, &#x27;map_height&#x27;: 150, &#x27;resolution&#x27;: 0.5, &#x27;features&#x27;: 1000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a map of 200 by 150 cells at 0.50000 metres per cell with 1000 features gives total cells 30000, map width 100, map height 75, map area 7500, feature density 0.13333.
+Equation: The total cells are 200 times 150, which is 30000.</pre></li><li><h2>The Total Cells, Again</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the total cells, again of a slam calculator: the inputs below give the total cells, again step by step. a map of 80 by 40 cells at 0.50000 metres per cell with 200 features gives total cells 3200, map width 40, map height 20, map area 800, feature density 0.25000. The focus here is the total cells, again: 3200.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre># slam-calculator record 17: The Total Cells, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    width = inp.get(&quot;map_width&quot;)
+    height = inp.get(&quot;map_height&quot;)
+    res = inp.get(&quot;resolution&quot;)
+    feats = inp.get(&quot;features&quot;)
+    if not _is_whole(width) or width &lt; 1 or width &gt; 1000:
+        return {&quot;error&quot;: &quot;The map width must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(height) or height &lt; 1 or height &gt; 1000:
+        return {&quot;error&quot;: &quot;The map height must be a whole number from one to one thousand.&quot;}
+    if not _is_num(res) or res &lt;= 0 or res &gt; 10:
+        return {&quot;error&quot;: &quot;The resolution must be a number greater than zero and no more than ten.&quot;}
+    if not _is_whole(feats) or feats &lt; 0 or feats &gt; 100000:
+        return {&quot;error&quot;: &quot;The features must be a whole number from zero to one hundred thousand.&quot;}
+    cells = width * height
+    width_m = _r5(width * res)
+    height_m = _r5(height * res)
+    area = _r5(width_m * height_m)
+    density = _r5(feats / area) if area &gt; 0 else 0.0
+    return {&quot;map_width&quot;: int(width), &quot;map_height&quot;: int(height), &quot;resolution&quot;: res,
+            &quot;features&quot;: int(feats), &quot;total_cells&quot;: cells, &quot;map_width_m&quot;: width_m,
+            &quot;map_height_m&quot;: height_m, &quot;map_area&quot;: area, &quot;feature_density&quot;: density}
+def _inputs_phrase(inp):
+    return f&quot;a map of {_fmt(inp.get(&#x27;map_width&#x27;))} by {_fmt(inp.get(&#x27;map_height&#x27;))} cells at {_fmt(inp.get(&#x27;resolution&#x27;))} metres per cell with {_fmt(inp.get(&#x27;features&#x27;))} features&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; , f&quot;The map width is {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;resolution&#x27;))}, which is {_fmt(res[&#x27;map_width_m&#x27;])}.&quot; , f&quot;The map area is {_fmt(res[&#x27;map_width_m&#x27;])} times {_fmt(res[&#x27;map_height_m&#x27;])}, which is {_fmt(res[&#x27;map_area&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the area the other way: the total cells times the resolution squared is {_fmt(_r5(res[&#x27;total_cells&#x27;] * res[&#x27;resolution&#x27;] * res[&#x27;resolution&#x27;]))}, the map area.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;map_area&quot;] - res[&quot;total_cells&quot;] * res[&quot;resolution&quot;] * res[&quot;resolution&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total cells {_fmt(res[&#x27;total_cells&#x27;])}&quot;, f&quot;map width {_fmt(res[&#x27;map_width_m&#x27;])}&quot;, f&quot;map height {_fmt(res[&#x27;map_height_m&#x27;])}&quot;, f&quot;map area {_fmt(res[&#x27;map_area&#x27;])}&quot;, f&quot;feature density {_fmt(res[&#x27;feature_density&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(1, 101)
+        h = rng.randrange(1, 101)
+        r = rng.randrange(1, 101) / 100
+        if w * h * r * r &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded maps: {over} with more than a thousand square metres of area and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;map_width&#x27;: 80, &#x27;map_height&#x27;: 40, &#x27;resolution&#x27;: 0.5, &#x27;features&#x27;: 200}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;total cells, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;total_cells&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a map of 80 by 40 cells at 0.50000 metres per cell with 200 features gives total cells 3200, map width 40, map height 20, map area 800, feature density 0.25000.
+Equation: The total cells are 80 times 40, which is 3200.
+Focus: The focus here is the total cells, again: 3200.</pre></li><li><h2>A Longer Map</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. a map of 800 by 600 cells at 0.25000 metres per cell with 8000 features gives total cells 480000, map width 200, map height 150, map area 30000, feature density 0.26667.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre># slam-calculator record 18: A Longer Map
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    width = inp.get(&quot;map_width&quot;)
+    height = inp.get(&quot;map_height&quot;)
+    res = inp.get(&quot;resolution&quot;)
+    feats = inp.get(&quot;features&quot;)
+    if not _is_whole(width) or width &lt; 1 or width &gt; 1000:
+        return {&quot;error&quot;: &quot;The map width must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(height) or height &lt; 1 or height &gt; 1000:
+        return {&quot;error&quot;: &quot;The map height must be a whole number from one to one thousand.&quot;}
+    if not _is_num(res) or res &lt;= 0 or res &gt; 10:
+        return {&quot;error&quot;: &quot;The resolution must be a number greater than zero and no more than ten.&quot;}
+    if not _is_whole(feats) or feats &lt; 0 or feats &gt; 100000:
+        return {&quot;error&quot;: &quot;The features must be a whole number from zero to one hundred thousand.&quot;}
+    cells = width * height
+    width_m = _r5(width * res)
+    height_m = _r5(height * res)
+    area = _r5(width_m * height_m)
+    density = _r5(feats / area) if area &gt; 0 else 0.0
+    return {&quot;map_width&quot;: int(width), &quot;map_height&quot;: int(height), &quot;resolution&quot;: res,
+            &quot;features&quot;: int(feats), &quot;total_cells&quot;: cells, &quot;map_width_m&quot;: width_m,
+            &quot;map_height_m&quot;: height_m, &quot;map_area&quot;: area, &quot;feature_density&quot;: density}
+def _inputs_phrase(inp):
+    return f&quot;a map of {_fmt(inp.get(&#x27;map_width&#x27;))} by {_fmt(inp.get(&#x27;map_height&#x27;))} cells at {_fmt(inp.get(&#x27;resolution&#x27;))} metres per cell with {_fmt(inp.get(&#x27;features&#x27;))} features&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; , f&quot;The map width is {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;resolution&#x27;))}, which is {_fmt(res[&#x27;map_width_m&#x27;])}.&quot; , f&quot;The map area is {_fmt(res[&#x27;map_width_m&#x27;])} times {_fmt(res[&#x27;map_height_m&#x27;])}, which is {_fmt(res[&#x27;map_area&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the area the other way: the total cells times the resolution squared is {_fmt(_r5(res[&#x27;total_cells&#x27;] * res[&#x27;resolution&#x27;] * res[&#x27;resolution&#x27;]))}, the map area.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;map_area&quot;] - res[&quot;total_cells&quot;] * res[&quot;resolution&quot;] * res[&quot;resolution&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total cells {_fmt(res[&#x27;total_cells&#x27;])}&quot;, f&quot;map width {_fmt(res[&#x27;map_width_m&#x27;])}&quot;, f&quot;map height {_fmt(res[&#x27;map_height_m&#x27;])}&quot;, f&quot;map area {_fmt(res[&#x27;map_area&#x27;])}&quot;, f&quot;feature density {_fmt(res[&#x27;feature_density&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(1, 101)
+        h = rng.randrange(1, 101)
+        r = rng.randrange(1, 101) / 100
+        if w * h * r * r &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded maps: {over} with more than a thousand square metres of area and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;map_width&#x27;: 800, &#x27;map_height&#x27;: 600, &#x27;resolution&#x27;: 0.25, &#x27;features&#x27;: 8000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a map of 800 by 600 cells at 0.25000 metres per cell with 8000 features gives total cells 480000, map width 200, map height 150, map area 30000, feature density 0.26667.
+Equation: The total cells are 800 times 600, which is 480000.</pre></li><li><h2>The Map Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. a map of 200 by 160 cells at 1 metres per cell with 800 features gives total cells 32000, map width 200, map height 160, map area 32000, feature density 0.02500. Each input is twice the textbook input.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre># slam-calculator record 19: The Map Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    width = inp.get(&quot;map_width&quot;)
+    height = inp.get(&quot;map_height&quot;)
+    res = inp.get(&quot;resolution&quot;)
+    feats = inp.get(&quot;features&quot;)
+    if not _is_whole(width) or width &lt; 1 or width &gt; 1000:
+        return {&quot;error&quot;: &quot;The map width must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(height) or height &lt; 1 or height &gt; 1000:
+        return {&quot;error&quot;: &quot;The map height must be a whole number from one to one thousand.&quot;}
+    if not _is_num(res) or res &lt;= 0 or res &gt; 10:
+        return {&quot;error&quot;: &quot;The resolution must be a number greater than zero and no more than ten.&quot;}
+    if not _is_whole(feats) or feats &lt; 0 or feats &gt; 100000:
+        return {&quot;error&quot;: &quot;The features must be a whole number from zero to one hundred thousand.&quot;}
+    cells = width * height
+    width_m = _r5(width * res)
+    height_m = _r5(height * res)
+    area = _r5(width_m * height_m)
+    density = _r5(feats / area) if area &gt; 0 else 0.0
+    return {&quot;map_width&quot;: int(width), &quot;map_height&quot;: int(height), &quot;resolution&quot;: res,
+            &quot;features&quot;: int(feats), &quot;total_cells&quot;: cells, &quot;map_width_m&quot;: width_m,
+            &quot;map_height_m&quot;: height_m, &quot;map_area&quot;: area, &quot;feature_density&quot;: density}
+def _inputs_phrase(inp):
+    return f&quot;a map of {_fmt(inp.get(&#x27;map_width&#x27;))} by {_fmt(inp.get(&#x27;map_height&#x27;))} cells at {_fmt(inp.get(&#x27;resolution&#x27;))} metres per cell with {_fmt(inp.get(&#x27;features&#x27;))} features&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; , f&quot;The map width is {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;resolution&#x27;))}, which is {_fmt(res[&#x27;map_width_m&#x27;])}.&quot; , f&quot;The map area is {_fmt(res[&#x27;map_width_m&#x27;])} times {_fmt(res[&#x27;map_height_m&#x27;])}, which is {_fmt(res[&#x27;map_area&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the area the other way: the total cells times the resolution squared is {_fmt(_r5(res[&#x27;total_cells&#x27;] * res[&#x27;resolution&#x27;] * res[&#x27;resolution&#x27;]))}, the map area.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;map_area&quot;] - res[&quot;total_cells&quot;] * res[&quot;resolution&quot;] * res[&quot;resolution&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total cells {_fmt(res[&#x27;total_cells&#x27;])}&quot;, f&quot;map width {_fmt(res[&#x27;map_width_m&#x27;])}&quot;, f&quot;map height {_fmt(res[&#x27;map_height_m&#x27;])}&quot;, f&quot;map area {_fmt(res[&#x27;map_area&#x27;])}&quot;, f&quot;feature density {_fmt(res[&#x27;feature_density&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(1, 101)
+        h = rng.randrange(1, 101)
+        r = rng.randrange(1, 101) / 100
+        if w * h * r * r &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded maps: {over} with more than a thousand square metres of area and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;map_width&#x27;: 200, &#x27;map_height&#x27;: 160, &#x27;resolution&#x27;: 1, &#x27;features&#x27;: 800}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a map of 200 by 160 cells at 1 metres per cell with 800 features gives total cells 32000, map width 200, map height 160, map area 32000, feature density 0.02500.
+Equation: The total cells are 200 times 160, which is 32000.
+Each input is twice the textbook input.</pre></li><li><h2>The Map Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. a map of 50 by 40 cells at 0.25000 metres per cell with 200 features gives total cells 2000, map width 12.50000, map height 10, map area 125, feature density 1.60000. Each input is half the textbook input.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre># slam-calculator record 20: The Map Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    width = inp.get(&quot;map_width&quot;)
+    height = inp.get(&quot;map_height&quot;)
+    res = inp.get(&quot;resolution&quot;)
+    feats = inp.get(&quot;features&quot;)
+    if not _is_whole(width) or width &lt; 1 or width &gt; 1000:
+        return {&quot;error&quot;: &quot;The map width must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(height) or height &lt; 1 or height &gt; 1000:
+        return {&quot;error&quot;: &quot;The map height must be a whole number from one to one thousand.&quot;}
+    if not _is_num(res) or res &lt;= 0 or res &gt; 10:
+        return {&quot;error&quot;: &quot;The resolution must be a number greater than zero and no more than ten.&quot;}
+    if not _is_whole(feats) or feats &lt; 0 or feats &gt; 100000:
+        return {&quot;error&quot;: &quot;The features must be a whole number from zero to one hundred thousand.&quot;}
+    cells = width * height
+    width_m = _r5(width * res)
+    height_m = _r5(height * res)
+    area = _r5(width_m * height_m)
+    density = _r5(feats / area) if area &gt; 0 else 0.0
+    return {&quot;map_width&quot;: int(width), &quot;map_height&quot;: int(height), &quot;resolution&quot;: res,
+            &quot;features&quot;: int(feats), &quot;total_cells&quot;: cells, &quot;map_width_m&quot;: width_m,
+            &quot;map_height_m&quot;: height_m, &quot;map_area&quot;: area, &quot;feature_density&quot;: density}
+def _inputs_phrase(inp):
+    return f&quot;a map of {_fmt(inp.get(&#x27;map_width&#x27;))} by {_fmt(inp.get(&#x27;map_height&#x27;))} cells at {_fmt(inp.get(&#x27;resolution&#x27;))} metres per cell with {_fmt(inp.get(&#x27;features&#x27;))} features&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; , f&quot;The map width is {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;resolution&#x27;))}, which is {_fmt(res[&#x27;map_width_m&#x27;])}.&quot; , f&quot;The map area is {_fmt(res[&#x27;map_width_m&#x27;])} times {_fmt(res[&#x27;map_height_m&#x27;])}, which is {_fmt(res[&#x27;map_area&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the area the other way: the total cells times the resolution squared is {_fmt(_r5(res[&#x27;total_cells&#x27;] * res[&#x27;resolution&#x27;] * res[&#x27;resolution&#x27;]))}, the map area.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;map_area&quot;] - res[&quot;total_cells&quot;] * res[&quot;resolution&quot;] * res[&quot;resolution&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total cells {_fmt(res[&#x27;total_cells&#x27;])}&quot;, f&quot;map width {_fmt(res[&#x27;map_width_m&#x27;])}&quot;, f&quot;map height {_fmt(res[&#x27;map_height_m&#x27;])}&quot;, f&quot;map area {_fmt(res[&#x27;map_area&#x27;])}&quot;, f&quot;feature density {_fmt(res[&#x27;feature_density&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(1, 101)
+        h = rng.randrange(1, 101)
+        r = rng.randrange(1, 101) / 100
+        if w * h * r * r &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded maps: {over} with more than a thousand square metres of area and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;map_width&#x27;: 50, &#x27;map_height&#x27;: 40, &#x27;resolution&#x27;: 0.25, &#x27;features&#x27;: 200}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a map of 50 by 40 cells at 0.25000 metres per cell with 200 features gives total cells 2000, map width 12.50000, map height 10, map area 125, feature density 1.60000.
+Equation: The total cells are 50 times 40, which is 2000.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Slam Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded slam calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded maps: 18 with more than a thousand square metres of area and 82 at or under it.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre># slam-calculator record 21: A Hundred Slam Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    width = inp.get(&quot;map_width&quot;)
+    height = inp.get(&quot;map_height&quot;)
+    res = inp.get(&quot;resolution&quot;)
+    feats = inp.get(&quot;features&quot;)
+    if not _is_whole(width) or width &lt; 1 or width &gt; 1000:
+        return {&quot;error&quot;: &quot;The map width must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(height) or height &lt; 1 or height &gt; 1000:
+        return {&quot;error&quot;: &quot;The map height must be a whole number from one to one thousand.&quot;}
+    if not _is_num(res) or res &lt;= 0 or res &gt; 10:
+        return {&quot;error&quot;: &quot;The resolution must be a number greater than zero and no more than ten.&quot;}
+    if not _is_whole(feats) or feats &lt; 0 or feats &gt; 100000:
+        return {&quot;error&quot;: &quot;The features must be a whole number from zero to one hundred thousand.&quot;}
+    cells = width * height
+    width_m = _r5(width * res)
+    height_m = _r5(height * res)
+    area = _r5(width_m * height_m)
+    density = _r5(feats / area) if area &gt; 0 else 0.0
+    return {&quot;map_width&quot;: int(width), &quot;map_height&quot;: int(height), &quot;resolution&quot;: res,
+            &quot;features&quot;: int(feats), &quot;total_cells&quot;: cells, &quot;map_width_m&quot;: width_m,
+            &quot;map_height_m&quot;: height_m, &quot;map_area&quot;: area, &quot;feature_density&quot;: density}
+def _inputs_phrase(inp):
+    return f&quot;a map of {_fmt(inp.get(&#x27;map_width&#x27;))} by {_fmt(inp.get(&#x27;map_height&#x27;))} cells at {_fmt(inp.get(&#x27;resolution&#x27;))} metres per cell with {_fmt(inp.get(&#x27;features&#x27;))} features&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; , f&quot;The map width is {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;resolution&#x27;))}, which is {_fmt(res[&#x27;map_width_m&#x27;])}.&quot; , f&quot;The map area is {_fmt(res[&#x27;map_width_m&#x27;])} times {_fmt(res[&#x27;map_height_m&#x27;])}, which is {_fmt(res[&#x27;map_area&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the area the other way: the total cells times the resolution squared is {_fmt(_r5(res[&#x27;total_cells&#x27;] * res[&#x27;resolution&#x27;] * res[&#x27;resolution&#x27;]))}, the map area.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;map_area&quot;] - res[&quot;total_cells&quot;] * res[&quot;resolution&quot;] * res[&quot;resolution&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total cells {_fmt(res[&#x27;total_cells&#x27;])}&quot;, f&quot;map width {_fmt(res[&#x27;map_width_m&#x27;])}&quot;, f&quot;map height {_fmt(res[&#x27;map_height_m&#x27;])}&quot;, f&quot;map area {_fmt(res[&#x27;map_area&#x27;])}&quot;, f&quot;feature density {_fmt(res[&#x27;feature_density&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(1, 101)
+        h = rng.randrange(1, 101)
+        r = rng.randrange(1, 101) / 100
+        if w * h * r * r &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded maps: {over} with more than a thousand square metres of area and {100 - over} at or under it.&#x27;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded maps: 18 with more than a thousand square metres of area and 82 at or under it.</pre></li><li><h2>A Final Slam Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final slam calculator gathers every measure at once, so the whole calculator can be seen in one worked example. a map of 100 by 80 cells at 0.50000 metres per cell with 400 features gives total cells 8000, map width 50, map height 40, map area 2000, feature density 0.20000. All measures above come from the same inputs.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre># slam-calculator record 22: A Final Slam Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    width = inp.get(&quot;map_width&quot;)
+    height = inp.get(&quot;map_height&quot;)
+    res = inp.get(&quot;resolution&quot;)
+    feats = inp.get(&quot;features&quot;)
+    if not _is_whole(width) or width &lt; 1 or width &gt; 1000:
+        return {&quot;error&quot;: &quot;The map width must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(height) or height &lt; 1 or height &gt; 1000:
+        return {&quot;error&quot;: &quot;The map height must be a whole number from one to one thousand.&quot;}
+    if not _is_num(res) or res &lt;= 0 or res &gt; 10:
+        return {&quot;error&quot;: &quot;The resolution must be a number greater than zero and no more than ten.&quot;}
+    if not _is_whole(feats) or feats &lt; 0 or feats &gt; 100000:
+        return {&quot;error&quot;: &quot;The features must be a whole number from zero to one hundred thousand.&quot;}
+    cells = width * height
+    width_m = _r5(width * res)
+    height_m = _r5(height * res)
+    area = _r5(width_m * height_m)
+    density = _r5(feats / area) if area &gt; 0 else 0.0
+    return {&quot;map_width&quot;: int(width), &quot;map_height&quot;: int(height), &quot;resolution&quot;: res,
+            &quot;features&quot;: int(feats), &quot;total_cells&quot;: cells, &quot;map_width_m&quot;: width_m,
+            &quot;map_height_m&quot;: height_m, &quot;map_area&quot;: area, &quot;feature_density&quot;: density}
+def _inputs_phrase(inp):
+    return f&quot;a map of {_fmt(inp.get(&#x27;map_width&#x27;))} by {_fmt(inp.get(&#x27;map_height&#x27;))} cells at {_fmt(inp.get(&#x27;resolution&#x27;))} metres per cell with {_fmt(inp.get(&#x27;features&#x27;))} features&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; , f&quot;The map width is {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;resolution&#x27;))}, which is {_fmt(res[&#x27;map_width_m&#x27;])}.&quot; , f&quot;The map area is {_fmt(res[&#x27;map_width_m&#x27;])} times {_fmt(res[&#x27;map_height_m&#x27;])}, which is {_fmt(res[&#x27;map_area&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the area the other way: the total cells times the resolution squared is {_fmt(_r5(res[&#x27;total_cells&#x27;] * res[&#x27;resolution&#x27;] * res[&#x27;resolution&#x27;]))}, the map area.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;map_area&quot;] - res[&quot;total_cells&quot;] * res[&quot;resolution&quot;] * res[&quot;resolution&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total cells {_fmt(res[&#x27;total_cells&#x27;])}&quot;, f&quot;map width {_fmt(res[&#x27;map_width_m&#x27;])}&quot;, f&quot;map height {_fmt(res[&#x27;map_height_m&#x27;])}&quot;, f&quot;map area {_fmt(res[&#x27;map_area&#x27;])}&quot;, f&quot;feature density {_fmt(res[&#x27;feature_density&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(1, 101)
+        h = rng.randrange(1, 101)
+        r = rng.randrange(1, 101) / 100
+        if w * h * r * r &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded maps: {over} with more than a thousand square metres of area and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;map_width&#x27;: 100, &#x27;map_height&#x27;: 80, &#x27;resolution&#x27;: 0.5, &#x27;features&#x27;: 400}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a map of 100 by 80 cells at 0.50000 metres per cell with 400 features gives total cells 8000, map width 50, map height 40, map area 2000, feature density 0.20000.
+Equation: The total cells are 100 times 80, which is 8000.
+All measures above come from the same inputs.</pre></li><li><h2>The Slam Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. a map of 100 by 80 cells at 0.50000 metres per cell with 400 features gives total cells 8000, map width 50, map height 40, map area 2000, feature density 0.20000. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre># slam-calculator record 23: The Slam Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    width = inp.get(&quot;map_width&quot;)
+    height = inp.get(&quot;map_height&quot;)
+    res = inp.get(&quot;resolution&quot;)
+    feats = inp.get(&quot;features&quot;)
+    if not _is_whole(width) or width &lt; 1 or width &gt; 1000:
+        return {&quot;error&quot;: &quot;The map width must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(height) or height &lt; 1 or height &gt; 1000:
+        return {&quot;error&quot;: &quot;The map height must be a whole number from one to one thousand.&quot;}
+    if not _is_num(res) or res &lt;= 0 or res &gt; 10:
+        return {&quot;error&quot;: &quot;The resolution must be a number greater than zero and no more than ten.&quot;}
+    if not _is_whole(feats) or feats &lt; 0 or feats &gt; 100000:
+        return {&quot;error&quot;: &quot;The features must be a whole number from zero to one hundred thousand.&quot;}
+    cells = width * height
+    width_m = _r5(width * res)
+    height_m = _r5(height * res)
+    area = _r5(width_m * height_m)
+    density = _r5(feats / area) if area &gt; 0 else 0.0
+    return {&quot;map_width&quot;: int(width), &quot;map_height&quot;: int(height), &quot;resolution&quot;: res,
+            &quot;features&quot;: int(feats), &quot;total_cells&quot;: cells, &quot;map_width_m&quot;: width_m,
+            &quot;map_height_m&quot;: height_m, &quot;map_area&quot;: area, &quot;feature_density&quot;: density}
+def _inputs_phrase(inp):
+    return f&quot;a map of {_fmt(inp.get(&#x27;map_width&#x27;))} by {_fmt(inp.get(&#x27;map_height&#x27;))} cells at {_fmt(inp.get(&#x27;resolution&#x27;))} metres per cell with {_fmt(inp.get(&#x27;features&#x27;))} features&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total cells are {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;map_height&#x27;))}, which is {_fmt(res[&#x27;total_cells&#x27;])}.&quot; , f&quot;The map width is {_fmt(inp.get(&#x27;map_width&#x27;))} times {_fmt(inp.get(&#x27;resolution&#x27;))}, which is {_fmt(res[&#x27;map_width_m&#x27;])}.&quot; , f&quot;The map area is {_fmt(res[&#x27;map_width_m&#x27;])} times {_fmt(res[&#x27;map_height_m&#x27;])}, which is {_fmt(res[&#x27;map_area&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the area the other way: the total cells times the resolution squared is {_fmt(_r5(res[&#x27;total_cells&#x27;] * res[&#x27;resolution&#x27;] * res[&#x27;resolution&#x27;]))}, the map area.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;map_area&quot;] - res[&quot;total_cells&quot;] * res[&quot;resolution&quot;] * res[&quot;resolution&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total cells {_fmt(res[&#x27;total_cells&#x27;])}&quot;, f&quot;map width {_fmt(res[&#x27;map_width_m&#x27;])}&quot;, f&quot;map height {_fmt(res[&#x27;map_height_m&#x27;])}&quot;, f&quot;map area {_fmt(res[&#x27;map_area&#x27;])}&quot;, f&quot;feature density {_fmt(res[&#x27;feature_density&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(1, 101)
+        h = rng.randrange(1, 101)
+        r = rng.randrange(1, 101) / 100
+        if w * h * r * r &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded maps: {over} with more than a thousand square metres of area and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;map_width&#x27;: 100, &#x27;map_height&#x27;: 80, &#x27;resolution&#x27;: 0.5, &#x27;features&#x27;: 400}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a map of 100 by 80 cells at 0.50000 metres per cell with 400 features gives total cells 8000, map width 50, map height 40, map area 2000, feature density 0.20000.
+Equation: The total cells are 100 times 80, which is 8000.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>SLAM Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole slam calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A SLAM Calculator Is; The Total Cells; The Map Width; The Map Height; A Map Of One Cell; A Rejected Input; The Largest Map; A Large Slam Calculator; A Small Slam Calculator; A Whole-Number Slam Calculator; A Decimal Map; The Map Area; The Feature Density; Checking by Hand; Two Ways to the Same Answer; A Slam Calculator in the Workshop; The Total Cells, Again; A Longer Map; The Map Doubled; The Map Halved; A Hundred Slam Calculators; A Final Slam Calculator; The Slam Calculator&#x27;s Limit.</p><p><b>Math proof:</b> Total cells are the map width times the map height. The map width in metres is the cells across times the resolution, and the same holds for the height. The map area is the width in metres times the height in metres. Feature density is the features over the area. The total cells times the resolution squared returns the map area, which is how the answers are checked.</p><p><b>Science proof:</b> A robot that maps as it moves builds a grid of cells, each cell holding what the sensors saw there: the grid grows cell by cell, and the resolution sets how much ground each cell covers. Landmarks in the grid let the robot tell where it is, and the density of landmarks shows how well the map can hold a position.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A SLAM Calculator Is; last: The Slam Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A SLAM Calculator Is; last: The Slam Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

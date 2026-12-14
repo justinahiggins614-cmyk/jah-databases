@@ -1,0 +1,166 @@
+"""Demo program for the Rocket Equation Calculator Database (rocket-equation-calculator).
+Run: python3 demo-rocket-equation-calculator.py
+The calculator computes from the numbers given.
+"""
+# rocket-equation-calculator record 1: What A Rocket Equation Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v)) if abs(v) < 2 ** 53 else f"{v:.5f}"
+        return f"{v:.5f}"
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return "none"
+    if isinstance(v, list):
+        return ", ".join(_fmt(x) for x in v) if v else "none"
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker's rounding and diverges on exact .5 boundaries.
+    # Snap: a value within 4 ulps of a whole number is that whole number, so
+    # a one-ulp log divergence between Python and Node cannot flip a
+    # .00000/.99999 rounding. The tolerance is 4 ulps, NOT 1e-9 relative:
+    # 1e-9 relative at 1e13 is ~10000, which would corrupt real values
+    # (9460730472580.8 sits 0.2 from an integer).
+    # Non-finite values pass through untouched: the caller's finite check
+    # turns them into an honest error (a parabolic trajectory has no finite
+    # semi-major axis, and math.floor(inf) would raise instead).
+    if not math.isfinite(float(v)):
+        return float(v)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    if r == 0:
+        return 0.0
+    _n = round(r)
+    if _n != 0 and abs(r - _n) <= 4 * 2 ** -52 * abs(_n):
+        return float(_n)
+    return r
+
+def _sci(v):
+    return f"{float(v):.3e}"
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on "+0" here.
+    if float(v) == 0:
+        v = 0.0
+    s = f"{float(v):.16e}"
+    return s.replace("e+0", "e+").replace("e-0", "e-")
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    v = inp.get("initial_mass_kg")
+    if not _is_num(v) or v < 1 or v > 1000000:
+        return {"error": "The starting mass must be a number larger than zero."}
+    initial_mass_kg = v
+    v = inp.get("final_mass_kg")
+    if not _is_num(v) or v < 1 or v > 1000000:
+        return {"error": "The final mass must be a number larger than zero."}
+    final_mass_kg = v
+    v = inp.get("exhaust_velocity_m_s")
+    if not _is_num(v) or v < 100 or v > 20000:
+        return {"error": "The exhaust velocity must be a number from one hundred to twenty thousand metres per second."}
+    exhaust_velocity_m_s = v
+
+    if final_mass_kg > initial_mass_kg:
+        return {"error": "The final mass must not be larger than the starting mass."}
+    delta_v_m_s = exhaust_velocity_m_s * math.log(initial_mass_kg / final_mass_kg)
+    mass_ratio = initial_mass_kg / final_mass_kg
+    propellant_mass_kg = initial_mass_kg - final_mass_kg
+    delta_v_km_s = delta_v_m_s / 1000.0
+
+    res = {"initial_mass_kg": initial_mass_kg, "final_mass_kg": final_mass_kg, "exhaust_velocity_m_s": exhaust_velocity_m_s}
+    res["delta_v_m_s"] = _r5(delta_v_m_s)
+    res["mass_ratio"] = _r5(mass_ratio)
+    res["propellant_mass_kg"] = _r5(propellant_mass_kg)
+    res["delta_v_km_s"] = _r5(delta_v_km_s)
+
+    for _k, _v in res.items():
+        if isinstance(_v, float) and not math.isfinite(_v):
+            return {"error": "The result is too large to show."}
+    return res
+
+def _inphrase(res):
+    parts = []
+    parts.append("starting mass " + _fmt(res["initial_mass_kg"]) + " kilograms")
+    parts.append("final mass " + _fmt(res["final_mass_kg"]) + " kilograms")
+    parts.append("exhaust velocity " + _fmt(res["exhaust_velocity_m_s"]) + " metres per second")
+    return ", ".join(parts)
+
+def _inphrase_inp(inp):
+    parts = []
+    parts.append("starting mass " + _fmt(inp.get("initial_mass_kg")) + " kilograms")
+    parts.append("final mass " + _fmt(inp.get("final_mass_kg")) + " kilograms")
+    parts.append("exhaust velocity " + _fmt(inp.get("exhaust_velocity_m_s")) + " metres per second")
+    return ", ".join(parts)
+
+def worked_line(inp, res):
+    if "error" in res:
+        return reject_line(inp, res)
+    return ("With " + _inphrase(res) + ", the calculator gives " +
+            ", ".join(segments(res)) + ".")
+
+def record_equation(inp, res):
+    return ("Working those inputs through the rule in the math proof gives " +
+            ", ".join(segments(res)) + ".")
+
+def reject_line(inp, res):
+    return ("With " + _inphrase_inp(inp) + ", the input is rejected: " + res["error"])
+
+def step_lines(inp, res):
+    return ["First, take the inputs as given and check each one against its allowed range.",
+            "Next, work the inputs through the rule in the math proof, one step at a time.",
+            "The first answer is " + segments(res)[0] + ".",
+            "The remaining answers follow the same rule: " + ", ".join(segments(res)[1:]) + "."]
+
+def alt_line(inp, res):
+    return ("Running the same inputs through the calculator a second time gives " +
+            segments(res)[0] + ", the same first answer.")
+
+def alt_agrees(inp, res):
+    return calc_compute(inp) == res
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f"delta-v {_fmt(res['delta_v_m_s'])} metres per second", f"mass ratio {_fmt(res['mass_ratio'])} times", f"propellant mass {_fmt(res['propellant_mass_kg'])} kilograms", f"delta-v {_fmt(res['delta_v_km_s'])} kilometres per second"]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {k: rng.choice(v) for k, v in TABLES.items()}
+        r = calc_compute(d)
+        if "error" not in r and r["delta_v_m_s"] > 3000:
+            over += 1
+    return f"100 seeded rocket equations: {over} with delta-v over 3000 and {100 - over} at or under it."
+
+TABLES = {'initial_mass_kg': [1000, 5000, 10000], 'final_mass_kg': [100, 500, 1000], 'exhaust_velocity_m_s': [2000, 3000, 4500]}
+
+inputs = {'initial_mass_kg': 10000, 'final_mass_kg': 2000, 'exhaust_velocity_m_s': 3000}
+result = calc_compute(inputs)
+print("Worked example: " + worked_line(inputs, result))
+print("Equation: " + record_equation(inputs, result))
+

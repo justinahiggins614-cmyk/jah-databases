@@ -1,0 +1,2842 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Railway Scheduling Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The Railway Scheduling Calculator Database (Public)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. A railway scheduling calculator takes trains, trips, late trips, and stations and returns trips per train, late share, on-time trips, and trips per station. It runs entirely in the browser, with no sign-in and no payment, and each answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/railway-scheduling-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What A Railway Scheduling Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One railway scheduling calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. four inputs 10, 200, 10, and 20 gives trips per train 20, late share 5, on-time trips 190, trips per station 10.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre># railway-scheduling-calculator record 1: What A Railway Scheduling Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    trains = inp.get(&quot;trains&quot;)
+    trips = inp.get(&quot;trips&quot;)
+    late_trips = inp.get(&quot;late_trips&quot;)
+    stations = inp.get(&quot;stations&quot;)
+    if not _is_whole(trains) or trains &lt; 1 or trains &gt; 1000:
+        return {&quot;error&quot;: &quot;The train count must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(trips) or trips &lt; 1 or trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The trip count must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(late_trips) or late_trips &lt; 0 or late_trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The late trip count must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(stations) or stations &lt; 2 or stations &gt; 200:
+        return {&quot;error&quot;: &quot;The station count must be a whole number from two to two hundred.&quot;}
+    trips_per_train = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;trains&quot;) if inp.get(&quot;trains&quot;) &gt; 0 else 0)
+    late_pct = _r5(inp.get(&quot;late_trips&quot;) / inp.get(&quot;trips&quot;) * 100 if inp.get(&quot;trips&quot;) &gt; 0 else 0)
+    on_time = _r5(max(0, inp.get(&quot;trips&quot;) - inp.get(&quot;late_trips&quot;)))
+    trips_per_station = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;stations&quot;) if inp.get(&quot;stations&quot;) &gt; 0 else 0)
+    return {&quot;trains&quot;: trains, &quot;trips&quot;: trips, &quot;late_trips&quot;: late_trips, &quot;stations&quot;: stations, &quot;trips_per_train&quot;: trips_per_train, &quot;late_pct&quot;: late_pct, &quot;on_time&quot;: on_time, &quot;trips_per_station&quot;: trips_per_station}
+def _inputs_phrase(inp):
+    return f&quot;four inputs {_fmt(inp.get(&#x27;trains&#x27;))}, {_fmt(inp.get(&#x27;trips&#x27;))}, {_fmt(inp.get(&#x27;late_trips&#x27;))}, and {_fmt(inp.get(&#x27;stations&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The trips per train is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The trips per train are the trips over the trains, which is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; , f&quot;The late share is the late trips over the trips, times one hundred, which is {_fmt(res[&#x27;late_pct&#x27;])}.&quot; , f&quot;The on-time trips are the trips less the late trips, never below zero, which is {_fmt(res[&#x27;on_time&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the trips per train times the trains gives {_fmt(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))))} which is the trip count.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))) - (inp.get(&#x27;trips&#x27;))) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;trips per train {_fmt(res[&#x27;trips_per_train&#x27;])}&quot;, f&quot;late share {_fmt(res[&#x27;late_pct&#x27;])}&quot;, f&quot;on-time trips {_fmt(res[&#x27;on_time&#x27;])}&quot;, f&quot;trips per station {_fmt(res[&#x27;trips_per_station&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vs = {&#x27;trains&#x27;: rng.randrange(1, 1001), &#x27;trips&#x27;: rng.randrange(1, 10001), &#x27;late_trips&#x27;: rng.randrange(0, 10001), &#x27;stations&#x27;: rng.randrange(2, 201)}
+        res = calc_compute(vs)
+        if &quot;error&quot; not in res and res[&quot;trips_per_train&quot;] &gt; 20.0:
+            over += 1
+    return f&#x27;100 seeded sets: {over} have a trips per train above the textbook value and {100 - over} have it at or below the textbook value.&#x27;
+
+inputs = {&#x27;trains&#x27;: 10, &#x27;trips&#x27;: 200, &#x27;late_trips&#x27;: 10, &#x27;stations&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: four inputs 10, 200, 10, and 20 gives trips per train 20, late share 5, on-time trips 190, trips per station 10.
+Equation: The trips per train is 20.</pre></li><li><h2>The Trips Per Train</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the trips per train of a railway scheduling calculator: the inputs below give the trips per train step by step. four inputs 11, 200, 10, and 20 gives trips per train 18.18182, late share 5, on-time trips 190, trips per station 10. The focus here is the trips per train: 18.18182.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre># railway-scheduling-calculator record 2: The Trips Per Train
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    trains = inp.get(&quot;trains&quot;)
+    trips = inp.get(&quot;trips&quot;)
+    late_trips = inp.get(&quot;late_trips&quot;)
+    stations = inp.get(&quot;stations&quot;)
+    if not _is_whole(trains) or trains &lt; 1 or trains &gt; 1000:
+        return {&quot;error&quot;: &quot;The train count must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(trips) or trips &lt; 1 or trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The trip count must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(late_trips) or late_trips &lt; 0 or late_trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The late trip count must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(stations) or stations &lt; 2 or stations &gt; 200:
+        return {&quot;error&quot;: &quot;The station count must be a whole number from two to two hundred.&quot;}
+    trips_per_train = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;trains&quot;) if inp.get(&quot;trains&quot;) &gt; 0 else 0)
+    late_pct = _r5(inp.get(&quot;late_trips&quot;) / inp.get(&quot;trips&quot;) * 100 if inp.get(&quot;trips&quot;) &gt; 0 else 0)
+    on_time = _r5(max(0, inp.get(&quot;trips&quot;) - inp.get(&quot;late_trips&quot;)))
+    trips_per_station = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;stations&quot;) if inp.get(&quot;stations&quot;) &gt; 0 else 0)
+    return {&quot;trains&quot;: trains, &quot;trips&quot;: trips, &quot;late_trips&quot;: late_trips, &quot;stations&quot;: stations, &quot;trips_per_train&quot;: trips_per_train, &quot;late_pct&quot;: late_pct, &quot;on_time&quot;: on_time, &quot;trips_per_station&quot;: trips_per_station}
+def _inputs_phrase(inp):
+    return f&quot;four inputs {_fmt(inp.get(&#x27;trains&#x27;))}, {_fmt(inp.get(&#x27;trips&#x27;))}, {_fmt(inp.get(&#x27;late_trips&#x27;))}, and {_fmt(inp.get(&#x27;stations&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The trips per train is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The trips per train are the trips over the trains, which is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; , f&quot;The late share is the late trips over the trips, times one hundred, which is {_fmt(res[&#x27;late_pct&#x27;])}.&quot; , f&quot;The on-time trips are the trips less the late trips, never below zero, which is {_fmt(res[&#x27;on_time&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the trips per train times the trains gives {_fmt(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))))} which is the trip count.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))) - (inp.get(&#x27;trips&#x27;))) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;trips per train {_fmt(res[&#x27;trips_per_train&#x27;])}&quot;, f&quot;late share {_fmt(res[&#x27;late_pct&#x27;])}&quot;, f&quot;on-time trips {_fmt(res[&#x27;on_time&#x27;])}&quot;, f&quot;trips per station {_fmt(res[&#x27;trips_per_station&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vs = {&#x27;trains&#x27;: rng.randrange(1, 1001), &#x27;trips&#x27;: rng.randrange(1, 10001), &#x27;late_trips&#x27;: rng.randrange(0, 10001), &#x27;stations&#x27;: rng.randrange(2, 201)}
+        res = calc_compute(vs)
+        if &quot;error&quot; not in res and res[&quot;trips_per_train&quot;] &gt; 20.0:
+            over += 1
+    return f&#x27;100 seeded sets: {over} have a trips per train above the textbook value and {100 - over} have it at or below the textbook value.&#x27;
+
+inputs = {&#x27;trains&#x27;: 11, &#x27;trips&#x27;: 200, &#x27;late_trips&#x27;: 10, &#x27;stations&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;trips per train&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;trips_per_train&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: four inputs 11, 200, 10, and 20 gives trips per train 18.18182, late share 5, on-time trips 190, trips per station 10.
+Equation: The trips per train is 18.18182.
+Focus: The focus here is the trips per train: 18.18182.</pre></li><li><h2>The Late Share</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the late share of a railway scheduling calculator: the inputs below give the late share step by step. four inputs 10, 201, 10, and 20 gives trips per train 20.10000, late share 4.97512, on-time trips 191, trips per station 10.05000. The focus here is the late share: 4.97512.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre># railway-scheduling-calculator record 3: The Late Share
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    trains = inp.get(&quot;trains&quot;)
+    trips = inp.get(&quot;trips&quot;)
+    late_trips = inp.get(&quot;late_trips&quot;)
+    stations = inp.get(&quot;stations&quot;)
+    if not _is_whole(trains) or trains &lt; 1 or trains &gt; 1000:
+        return {&quot;error&quot;: &quot;The train count must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(trips) or trips &lt; 1 or trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The trip count must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(late_trips) or late_trips &lt; 0 or late_trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The late trip count must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(stations) or stations &lt; 2 or stations &gt; 200:
+        return {&quot;error&quot;: &quot;The station count must be a whole number from two to two hundred.&quot;}
+    trips_per_train = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;trains&quot;) if inp.get(&quot;trains&quot;) &gt; 0 else 0)
+    late_pct = _r5(inp.get(&quot;late_trips&quot;) / inp.get(&quot;trips&quot;) * 100 if inp.get(&quot;trips&quot;) &gt; 0 else 0)
+    on_time = _r5(max(0, inp.get(&quot;trips&quot;) - inp.get(&quot;late_trips&quot;)))
+    trips_per_station = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;stations&quot;) if inp.get(&quot;stations&quot;) &gt; 0 else 0)
+    return {&quot;trains&quot;: trains, &quot;trips&quot;: trips, &quot;late_trips&quot;: late_trips, &quot;stations&quot;: stations, &quot;trips_per_train&quot;: trips_per_train, &quot;late_pct&quot;: late_pct, &quot;on_time&quot;: on_time, &quot;trips_per_station&quot;: trips_per_station}
+def _inputs_phrase(inp):
+    return f&quot;four inputs {_fmt(inp.get(&#x27;trains&#x27;))}, {_fmt(inp.get(&#x27;trips&#x27;))}, {_fmt(inp.get(&#x27;late_trips&#x27;))}, and {_fmt(inp.get(&#x27;stations&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The trips per train is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The trips per train are the trips over the trains, which is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; , f&quot;The late share is the late trips over the trips, times one hundred, which is {_fmt(res[&#x27;late_pct&#x27;])}.&quot; , f&quot;The on-time trips are the trips less the late trips, never below zero, which is {_fmt(res[&#x27;on_time&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the trips per train times the trains gives {_fmt(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))))} which is the trip count.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))) - (inp.get(&#x27;trips&#x27;))) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;trips per train {_fmt(res[&#x27;trips_per_train&#x27;])}&quot;, f&quot;late share {_fmt(res[&#x27;late_pct&#x27;])}&quot;, f&quot;on-time trips {_fmt(res[&#x27;on_time&#x27;])}&quot;, f&quot;trips per station {_fmt(res[&#x27;trips_per_station&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vs = {&#x27;trains&#x27;: rng.randrange(1, 1001), &#x27;trips&#x27;: rng.randrange(1, 10001), &#x27;late_trips&#x27;: rng.randrange(0, 10001), &#x27;stations&#x27;: rng.randrange(2, 201)}
+        res = calc_compute(vs)
+        if &quot;error&quot; not in res and res[&quot;trips_per_train&quot;] &gt; 20.0:
+            over += 1
+    return f&#x27;100 seeded sets: {over} have a trips per train above the textbook value and {100 - over} have it at or below the textbook value.&#x27;
+
+inputs = {&#x27;trains&#x27;: 10, &#x27;trips&#x27;: 201, &#x27;late_trips&#x27;: 10, &#x27;stations&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;late share&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;late_pct&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: four inputs 10, 201, 10, and 20 gives trips per train 20.10000, late share 4.97512, on-time trips 191, trips per station 10.05000.
+Equation: The trips per train is 20.10000.
+Focus: The focus here is the late share: 4.97512.</pre></li><li><h2>The On-Time Trips</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the on-time trips of a railway scheduling calculator: the inputs below give the on-time trips step by step. four inputs 10, 200, 11, and 20 gives trips per train 20, late share 5.50000, on-time trips 189, trips per station 10. The focus here is the on-time trips: 189.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre># railway-scheduling-calculator record 4: The On-Time Trips
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    trains = inp.get(&quot;trains&quot;)
+    trips = inp.get(&quot;trips&quot;)
+    late_trips = inp.get(&quot;late_trips&quot;)
+    stations = inp.get(&quot;stations&quot;)
+    if not _is_whole(trains) or trains &lt; 1 or trains &gt; 1000:
+        return {&quot;error&quot;: &quot;The train count must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(trips) or trips &lt; 1 or trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The trip count must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(late_trips) or late_trips &lt; 0 or late_trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The late trip count must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(stations) or stations &lt; 2 or stations &gt; 200:
+        return {&quot;error&quot;: &quot;The station count must be a whole number from two to two hundred.&quot;}
+    trips_per_train = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;trains&quot;) if inp.get(&quot;trains&quot;) &gt; 0 else 0)
+    late_pct = _r5(inp.get(&quot;late_trips&quot;) / inp.get(&quot;trips&quot;) * 100 if inp.get(&quot;trips&quot;) &gt; 0 else 0)
+    on_time = _r5(max(0, inp.get(&quot;trips&quot;) - inp.get(&quot;late_trips&quot;)))
+    trips_per_station = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;stations&quot;) if inp.get(&quot;stations&quot;) &gt; 0 else 0)
+    return {&quot;trains&quot;: trains, &quot;trips&quot;: trips, &quot;late_trips&quot;: late_trips, &quot;stations&quot;: stations, &quot;trips_per_train&quot;: trips_per_train, &quot;late_pct&quot;: late_pct, &quot;on_time&quot;: on_time, &quot;trips_per_station&quot;: trips_per_station}
+def _inputs_phrase(inp):
+    return f&quot;four inputs {_fmt(inp.get(&#x27;trains&#x27;))}, {_fmt(inp.get(&#x27;trips&#x27;))}, {_fmt(inp.get(&#x27;late_trips&#x27;))}, and {_fmt(inp.get(&#x27;stations&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The trips per train is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The trips per train are the trips over the trains, which is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; , f&quot;The late share is the late trips over the trips, times one hundred, which is {_fmt(res[&#x27;late_pct&#x27;])}.&quot; , f&quot;The on-time trips are the trips less the late trips, never below zero, which is {_fmt(res[&#x27;on_time&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the trips per train times the trains gives {_fmt(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))))} which is the trip count.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))) - (inp.get(&#x27;trips&#x27;))) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;trips per train {_fmt(res[&#x27;trips_per_train&#x27;])}&quot;, f&quot;late share {_fmt(res[&#x27;late_pct&#x27;])}&quot;, f&quot;on-time trips {_fmt(res[&#x27;on_time&#x27;])}&quot;, f&quot;trips per station {_fmt(res[&#x27;trips_per_station&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vs = {&#x27;trains&#x27;: rng.randrange(1, 1001), &#x27;trips&#x27;: rng.randrange(1, 10001), &#x27;late_trips&#x27;: rng.randrange(0, 10001), &#x27;stations&#x27;: rng.randrange(2, 201)}
+        res = calc_compute(vs)
+        if &quot;error&quot; not in res and res[&quot;trips_per_train&quot;] &gt; 20.0:
+            over += 1
+    return f&#x27;100 seeded sets: {over} have a trips per train above the textbook value and {100 - over} have it at or below the textbook value.&#x27;
+
+inputs = {&#x27;trains&#x27;: 10, &#x27;trips&#x27;: 200, &#x27;late_trips&#x27;: 11, &#x27;stations&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;on-time trips&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;on_time&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: four inputs 10, 200, 11, and 20 gives trips per train 20, late share 5.50000, on-time trips 189, trips per station 10.
+Equation: The trips per train is 20.
+Focus: The focus here is the on-time trips: 189.</pre></li><li><h2>The Smallest Railway Scheduling</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. four inputs 1, 1, 0, and 2 gives trips per train 1, late share 0, on-time trips 1, trips per station 0.50000.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre># railway-scheduling-calculator record 5: The Smallest Railway Scheduling
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    trains = inp.get(&quot;trains&quot;)
+    trips = inp.get(&quot;trips&quot;)
+    late_trips = inp.get(&quot;late_trips&quot;)
+    stations = inp.get(&quot;stations&quot;)
+    if not _is_whole(trains) or trains &lt; 1 or trains &gt; 1000:
+        return {&quot;error&quot;: &quot;The train count must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(trips) or trips &lt; 1 or trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The trip count must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(late_trips) or late_trips &lt; 0 or late_trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The late trip count must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(stations) or stations &lt; 2 or stations &gt; 200:
+        return {&quot;error&quot;: &quot;The station count must be a whole number from two to two hundred.&quot;}
+    trips_per_train = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;trains&quot;) if inp.get(&quot;trains&quot;) &gt; 0 else 0)
+    late_pct = _r5(inp.get(&quot;late_trips&quot;) / inp.get(&quot;trips&quot;) * 100 if inp.get(&quot;trips&quot;) &gt; 0 else 0)
+    on_time = _r5(max(0, inp.get(&quot;trips&quot;) - inp.get(&quot;late_trips&quot;)))
+    trips_per_station = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;stations&quot;) if inp.get(&quot;stations&quot;) &gt; 0 else 0)
+    return {&quot;trains&quot;: trains, &quot;trips&quot;: trips, &quot;late_trips&quot;: late_trips, &quot;stations&quot;: stations, &quot;trips_per_train&quot;: trips_per_train, &quot;late_pct&quot;: late_pct, &quot;on_time&quot;: on_time, &quot;trips_per_station&quot;: trips_per_station}
+def _inputs_phrase(inp):
+    return f&quot;four inputs {_fmt(inp.get(&#x27;trains&#x27;))}, {_fmt(inp.get(&#x27;trips&#x27;))}, {_fmt(inp.get(&#x27;late_trips&#x27;))}, and {_fmt(inp.get(&#x27;stations&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The trips per train is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The trips per train are the trips over the trains, which is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; , f&quot;The late share is the late trips over the trips, times one hundred, which is {_fmt(res[&#x27;late_pct&#x27;])}.&quot; , f&quot;The on-time trips are the trips less the late trips, never below zero, which is {_fmt(res[&#x27;on_time&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the trips per train times the trains gives {_fmt(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))))} which is the trip count.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))) - (inp.get(&#x27;trips&#x27;))) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;trips per train {_fmt(res[&#x27;trips_per_train&#x27;])}&quot;, f&quot;late share {_fmt(res[&#x27;late_pct&#x27;])}&quot;, f&quot;on-time trips {_fmt(res[&#x27;on_time&#x27;])}&quot;, f&quot;trips per station {_fmt(res[&#x27;trips_per_station&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vs = {&#x27;trains&#x27;: rng.randrange(1, 1001), &#x27;trips&#x27;: rng.randrange(1, 10001), &#x27;late_trips&#x27;: rng.randrange(0, 10001), &#x27;stations&#x27;: rng.randrange(2, 201)}
+        res = calc_compute(vs)
+        if &quot;error&quot; not in res and res[&quot;trips_per_train&quot;] &gt; 20.0:
+            over += 1
+    return f&#x27;100 seeded sets: {over} have a trips per train above the textbook value and {100 - over} have it at or below the textbook value.&#x27;
+
+inputs = {&#x27;trains&#x27;: 1, &#x27;trips&#x27;: 1, &#x27;late_trips&#x27;: 0, &#x27;stations&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: four inputs 1, 1, 0, and 2 gives trips per train 1, late share 0, on-time trips 1, trips per station 0.50000.
+Equation: The trips per train is 1.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. four inputs -1, 200, 10, and 20 is rejected: The train count must be a whole number from one to one thousand.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre># railway-scheduling-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    trains = inp.get(&quot;trains&quot;)
+    trips = inp.get(&quot;trips&quot;)
+    late_trips = inp.get(&quot;late_trips&quot;)
+    stations = inp.get(&quot;stations&quot;)
+    if not _is_whole(trains) or trains &lt; 1 or trains &gt; 1000:
+        return {&quot;error&quot;: &quot;The train count must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(trips) or trips &lt; 1 or trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The trip count must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(late_trips) or late_trips &lt; 0 or late_trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The late trip count must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(stations) or stations &lt; 2 or stations &gt; 200:
+        return {&quot;error&quot;: &quot;The station count must be a whole number from two to two hundred.&quot;}
+    trips_per_train = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;trains&quot;) if inp.get(&quot;trains&quot;) &gt; 0 else 0)
+    late_pct = _r5(inp.get(&quot;late_trips&quot;) / inp.get(&quot;trips&quot;) * 100 if inp.get(&quot;trips&quot;) &gt; 0 else 0)
+    on_time = _r5(max(0, inp.get(&quot;trips&quot;) - inp.get(&quot;late_trips&quot;)))
+    trips_per_station = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;stations&quot;) if inp.get(&quot;stations&quot;) &gt; 0 else 0)
+    return {&quot;trains&quot;: trains, &quot;trips&quot;: trips, &quot;late_trips&quot;: late_trips, &quot;stations&quot;: stations, &quot;trips_per_train&quot;: trips_per_train, &quot;late_pct&quot;: late_pct, &quot;on_time&quot;: on_time, &quot;trips_per_station&quot;: trips_per_station}
+def _inputs_phrase(inp):
+    return f&quot;four inputs {_fmt(inp.get(&#x27;trains&#x27;))}, {_fmt(inp.get(&#x27;trips&#x27;))}, {_fmt(inp.get(&#x27;late_trips&#x27;))}, and {_fmt(inp.get(&#x27;stations&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The trips per train is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The trips per train are the trips over the trains, which is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; , f&quot;The late share is the late trips over the trips, times one hundred, which is {_fmt(res[&#x27;late_pct&#x27;])}.&quot; , f&quot;The on-time trips are the trips less the late trips, never below zero, which is {_fmt(res[&#x27;on_time&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the trips per train times the trains gives {_fmt(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))))} which is the trip count.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))) - (inp.get(&#x27;trips&#x27;))) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;trips per train {_fmt(res[&#x27;trips_per_train&#x27;])}&quot;, f&quot;late share {_fmt(res[&#x27;late_pct&#x27;])}&quot;, f&quot;on-time trips {_fmt(res[&#x27;on_time&#x27;])}&quot;, f&quot;trips per station {_fmt(res[&#x27;trips_per_station&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vs = {&#x27;trains&#x27;: rng.randrange(1, 1001), &#x27;trips&#x27;: rng.randrange(1, 10001), &#x27;late_trips&#x27;: rng.randrange(0, 10001), &#x27;stations&#x27;: rng.randrange(2, 201)}
+        res = calc_compute(vs)
+        if &quot;error&quot; not in res and res[&quot;trips_per_train&quot;] &gt; 20.0:
+            over += 1
+    return f&#x27;100 seeded sets: {over} have a trips per train above the textbook value and {100 - over} have it at or below the textbook value.&#x27;
+
+inputs = {&#x27;trains&#x27;: -1, &#x27;trips&#x27;: 200, &#x27;late_trips&#x27;: 10, &#x27;stations&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: four inputs -1, 200, 10, and 20 is rejected: The train count must be a whole number from one to one thousand.</pre></li><li><h2>The Largest Railway Scheduling</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. four inputs 1000, 10000, 10000, and 200 gives trips per train 10, late share 100, on-time trips 0, trips per station 50.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre># railway-scheduling-calculator record 7: The Largest Railway Scheduling
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    trains = inp.get(&quot;trains&quot;)
+    trips = inp.get(&quot;trips&quot;)
+    late_trips = inp.get(&quot;late_trips&quot;)
+    stations = inp.get(&quot;stations&quot;)
+    if not _is_whole(trains) or trains &lt; 1 or trains &gt; 1000:
+        return {&quot;error&quot;: &quot;The train count must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(trips) or trips &lt; 1 or trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The trip count must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(late_trips) or late_trips &lt; 0 or late_trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The late trip count must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(stations) or stations &lt; 2 or stations &gt; 200:
+        return {&quot;error&quot;: &quot;The station count must be a whole number from two to two hundred.&quot;}
+    trips_per_train = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;trains&quot;) if inp.get(&quot;trains&quot;) &gt; 0 else 0)
+    late_pct = _r5(inp.get(&quot;late_trips&quot;) / inp.get(&quot;trips&quot;) * 100 if inp.get(&quot;trips&quot;) &gt; 0 else 0)
+    on_time = _r5(max(0, inp.get(&quot;trips&quot;) - inp.get(&quot;late_trips&quot;)))
+    trips_per_station = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;stations&quot;) if inp.get(&quot;stations&quot;) &gt; 0 else 0)
+    return {&quot;trains&quot;: trains, &quot;trips&quot;: trips, &quot;late_trips&quot;: late_trips, &quot;stations&quot;: stations, &quot;trips_per_train&quot;: trips_per_train, &quot;late_pct&quot;: late_pct, &quot;on_time&quot;: on_time, &quot;trips_per_station&quot;: trips_per_station}
+def _inputs_phrase(inp):
+    return f&quot;four inputs {_fmt(inp.get(&#x27;trains&#x27;))}, {_fmt(inp.get(&#x27;trips&#x27;))}, {_fmt(inp.get(&#x27;late_trips&#x27;))}, and {_fmt(inp.get(&#x27;stations&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The trips per train is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The trips per train are the trips over the trains, which is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; , f&quot;The late share is the late trips over the trips, times one hundred, which is {_fmt(res[&#x27;late_pct&#x27;])}.&quot; , f&quot;The on-time trips are the trips less the late trips, never below zero, which is {_fmt(res[&#x27;on_time&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the trips per train times the trains gives {_fmt(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))))} which is the trip count.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))) - (inp.get(&#x27;trips&#x27;))) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;trips per train {_fmt(res[&#x27;trips_per_train&#x27;])}&quot;, f&quot;late share {_fmt(res[&#x27;late_pct&#x27;])}&quot;, f&quot;on-time trips {_fmt(res[&#x27;on_time&#x27;])}&quot;, f&quot;trips per station {_fmt(res[&#x27;trips_per_station&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vs = {&#x27;trains&#x27;: rng.randrange(1, 1001), &#x27;trips&#x27;: rng.randrange(1, 10001), &#x27;late_trips&#x27;: rng.randrange(0, 10001), &#x27;stations&#x27;: rng.randrange(2, 201)}
+        res = calc_compute(vs)
+        if &quot;error&quot; not in res and res[&quot;trips_per_train&quot;] &gt; 20.0:
+            over += 1
+    return f&#x27;100 seeded sets: {over} have a trips per train above the textbook value and {100 - over} have it at or below the textbook value.&#x27;
+
+inputs = {&#x27;trains&#x27;: 1000, &#x27;trips&#x27;: 10000, &#x27;late_trips&#x27;: 10000, &#x27;stations&#x27;: 200}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: four inputs 1000, 10000, 10000, and 200 gives trips per train 10, late share 100, on-time trips 0, trips per station 50.
+Equation: The trips per train is 10.</pre></li><li><h2>A Large Railway Scheduling Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large railway scheduling calculator follows the same rules as a small one: only the size changes. four inputs 40, 800, 40, and 80 gives trips per train 20, late share 5, on-time trips 760, trips per station 10.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre># railway-scheduling-calculator record 8: A Large Railway Scheduling Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    trains = inp.get(&quot;trains&quot;)
+    trips = inp.get(&quot;trips&quot;)
+    late_trips = inp.get(&quot;late_trips&quot;)
+    stations = inp.get(&quot;stations&quot;)
+    if not _is_whole(trains) or trains &lt; 1 or trains &gt; 1000:
+        return {&quot;error&quot;: &quot;The train count must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(trips) or trips &lt; 1 or trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The trip count must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(late_trips) or late_trips &lt; 0 or late_trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The late trip count must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(stations) or stations &lt; 2 or stations &gt; 200:
+        return {&quot;error&quot;: &quot;The station count must be a whole number from two to two hundred.&quot;}
+    trips_per_train = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;trains&quot;) if inp.get(&quot;trains&quot;) &gt; 0 else 0)
+    late_pct = _r5(inp.get(&quot;late_trips&quot;) / inp.get(&quot;trips&quot;) * 100 if inp.get(&quot;trips&quot;) &gt; 0 else 0)
+    on_time = _r5(max(0, inp.get(&quot;trips&quot;) - inp.get(&quot;late_trips&quot;)))
+    trips_per_station = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;stations&quot;) if inp.get(&quot;stations&quot;) &gt; 0 else 0)
+    return {&quot;trains&quot;: trains, &quot;trips&quot;: trips, &quot;late_trips&quot;: late_trips, &quot;stations&quot;: stations, &quot;trips_per_train&quot;: trips_per_train, &quot;late_pct&quot;: late_pct, &quot;on_time&quot;: on_time, &quot;trips_per_station&quot;: trips_per_station}
+def _inputs_phrase(inp):
+    return f&quot;four inputs {_fmt(inp.get(&#x27;trains&#x27;))}, {_fmt(inp.get(&#x27;trips&#x27;))}, {_fmt(inp.get(&#x27;late_trips&#x27;))}, and {_fmt(inp.get(&#x27;stations&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The trips per train is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The trips per train are the trips over the trains, which is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; , f&quot;The late share is the late trips over the trips, times one hundred, which is {_fmt(res[&#x27;late_pct&#x27;])}.&quot; , f&quot;The on-time trips are the trips less the late trips, never below zero, which is {_fmt(res[&#x27;on_time&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the trips per train times the trains gives {_fmt(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))))} which is the trip count.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))) - (inp.get(&#x27;trips&#x27;))) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;trips per train {_fmt(res[&#x27;trips_per_train&#x27;])}&quot;, f&quot;late share {_fmt(res[&#x27;late_pct&#x27;])}&quot;, f&quot;on-time trips {_fmt(res[&#x27;on_time&#x27;])}&quot;, f&quot;trips per station {_fmt(res[&#x27;trips_per_station&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vs = {&#x27;trains&#x27;: rng.randrange(1, 1001), &#x27;trips&#x27;: rng.randrange(1, 10001), &#x27;late_trips&#x27;: rng.randrange(0, 10001), &#x27;stations&#x27;: rng.randrange(2, 201)}
+        res = calc_compute(vs)
+        if &quot;error&quot; not in res and res[&quot;trips_per_train&quot;] &gt; 20.0:
+            over += 1
+    return f&#x27;100 seeded sets: {over} have a trips per train above the textbook value and {100 - over} have it at or below the textbook value.&#x27;
+
+inputs = {&#x27;trains&#x27;: 40, &#x27;trips&#x27;: 800, &#x27;late_trips&#x27;: 40, &#x27;stations&#x27;: 80}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: four inputs 40, 800, 40, and 80 gives trips per train 20, late share 5, on-time trips 760, trips per station 10.
+Equation: The trips per train is 20.</pre></li><li><h2>A Small Railway Scheduling Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small railway scheduling calculator follows the same rules as a large one: only the size changes. four inputs 2, 50, 2, and 5 gives trips per train 25, late share 4, on-time trips 48, trips per station 10.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre># railway-scheduling-calculator record 9: A Small Railway Scheduling Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    trains = inp.get(&quot;trains&quot;)
+    trips = inp.get(&quot;trips&quot;)
+    late_trips = inp.get(&quot;late_trips&quot;)
+    stations = inp.get(&quot;stations&quot;)
+    if not _is_whole(trains) or trains &lt; 1 or trains &gt; 1000:
+        return {&quot;error&quot;: &quot;The train count must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(trips) or trips &lt; 1 or trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The trip count must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(late_trips) or late_trips &lt; 0 or late_trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The late trip count must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(stations) or stations &lt; 2 or stations &gt; 200:
+        return {&quot;error&quot;: &quot;The station count must be a whole number from two to two hundred.&quot;}
+    trips_per_train = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;trains&quot;) if inp.get(&quot;trains&quot;) &gt; 0 else 0)
+    late_pct = _r5(inp.get(&quot;late_trips&quot;) / inp.get(&quot;trips&quot;) * 100 if inp.get(&quot;trips&quot;) &gt; 0 else 0)
+    on_time = _r5(max(0, inp.get(&quot;trips&quot;) - inp.get(&quot;late_trips&quot;)))
+    trips_per_station = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;stations&quot;) if inp.get(&quot;stations&quot;) &gt; 0 else 0)
+    return {&quot;trains&quot;: trains, &quot;trips&quot;: trips, &quot;late_trips&quot;: late_trips, &quot;stations&quot;: stations, &quot;trips_per_train&quot;: trips_per_train, &quot;late_pct&quot;: late_pct, &quot;on_time&quot;: on_time, &quot;trips_per_station&quot;: trips_per_station}
+def _inputs_phrase(inp):
+    return f&quot;four inputs {_fmt(inp.get(&#x27;trains&#x27;))}, {_fmt(inp.get(&#x27;trips&#x27;))}, {_fmt(inp.get(&#x27;late_trips&#x27;))}, and {_fmt(inp.get(&#x27;stations&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The trips per train is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The trips per train are the trips over the trains, which is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; , f&quot;The late share is the late trips over the trips, times one hundred, which is {_fmt(res[&#x27;late_pct&#x27;])}.&quot; , f&quot;The on-time trips are the trips less the late trips, never below zero, which is {_fmt(res[&#x27;on_time&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the trips per train times the trains gives {_fmt(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))))} which is the trip count.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))) - (inp.get(&#x27;trips&#x27;))) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;trips per train {_fmt(res[&#x27;trips_per_train&#x27;])}&quot;, f&quot;late share {_fmt(res[&#x27;late_pct&#x27;])}&quot;, f&quot;on-time trips {_fmt(res[&#x27;on_time&#x27;])}&quot;, f&quot;trips per station {_fmt(res[&#x27;trips_per_station&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vs = {&#x27;trains&#x27;: rng.randrange(1, 1001), &#x27;trips&#x27;: rng.randrange(1, 10001), &#x27;late_trips&#x27;: rng.randrange(0, 10001), &#x27;stations&#x27;: rng.randrange(2, 201)}
+        res = calc_compute(vs)
+        if &quot;error&quot; not in res and res[&quot;trips_per_train&quot;] &gt; 20.0:
+            over += 1
+    return f&#x27;100 seeded sets: {over} have a trips per train above the textbook value and {100 - over} have it at or below the textbook value.&#x27;
+
+inputs = {&#x27;trains&#x27;: 2, &#x27;trips&#x27;: 50, &#x27;late_trips&#x27;: 2, &#x27;stations&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: four inputs 2, 50, 2, and 5 gives trips per train 25, late share 4, on-time trips 48, trips per station 10.
+Equation: The trips per train is 25.</pre></li><li><h2>A Whole-Number Railway Scheduling Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. four inputs 10, 200, 10, and 20 gives trips per train 20, late share 5, on-time trips 190, trips per station 10.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre># railway-scheduling-calculator record 10: A Whole-Number Railway Scheduling Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    trains = inp.get(&quot;trains&quot;)
+    trips = inp.get(&quot;trips&quot;)
+    late_trips = inp.get(&quot;late_trips&quot;)
+    stations = inp.get(&quot;stations&quot;)
+    if not _is_whole(trains) or trains &lt; 1 or trains &gt; 1000:
+        return {&quot;error&quot;: &quot;The train count must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(trips) or trips &lt; 1 or trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The trip count must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(late_trips) or late_trips &lt; 0 or late_trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The late trip count must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(stations) or stations &lt; 2 or stations &gt; 200:
+        return {&quot;error&quot;: &quot;The station count must be a whole number from two to two hundred.&quot;}
+    trips_per_train = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;trains&quot;) if inp.get(&quot;trains&quot;) &gt; 0 else 0)
+    late_pct = _r5(inp.get(&quot;late_trips&quot;) / inp.get(&quot;trips&quot;) * 100 if inp.get(&quot;trips&quot;) &gt; 0 else 0)
+    on_time = _r5(max(0, inp.get(&quot;trips&quot;) - inp.get(&quot;late_trips&quot;)))
+    trips_per_station = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;stations&quot;) if inp.get(&quot;stations&quot;) &gt; 0 else 0)
+    return {&quot;trains&quot;: trains, &quot;trips&quot;: trips, &quot;late_trips&quot;: late_trips, &quot;stations&quot;: stations, &quot;trips_per_train&quot;: trips_per_train, &quot;late_pct&quot;: late_pct, &quot;on_time&quot;: on_time, &quot;trips_per_station&quot;: trips_per_station}
+def _inputs_phrase(inp):
+    return f&quot;four inputs {_fmt(inp.get(&#x27;trains&#x27;))}, {_fmt(inp.get(&#x27;trips&#x27;))}, {_fmt(inp.get(&#x27;late_trips&#x27;))}, and {_fmt(inp.get(&#x27;stations&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The trips per train is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The trips per train are the trips over the trains, which is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; , f&quot;The late share is the late trips over the trips, times one hundred, which is {_fmt(res[&#x27;late_pct&#x27;])}.&quot; , f&quot;The on-time trips are the trips less the late trips, never below zero, which is {_fmt(res[&#x27;on_time&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the trips per train times the trains gives {_fmt(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))))} which is the trip count.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))) - (inp.get(&#x27;trips&#x27;))) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;trips per train {_fmt(res[&#x27;trips_per_train&#x27;])}&quot;, f&quot;late share {_fmt(res[&#x27;late_pct&#x27;])}&quot;, f&quot;on-time trips {_fmt(res[&#x27;on_time&#x27;])}&quot;, f&quot;trips per station {_fmt(res[&#x27;trips_per_station&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vs = {&#x27;trains&#x27;: rng.randrange(1, 1001), &#x27;trips&#x27;: rng.randrange(1, 10001), &#x27;late_trips&#x27;: rng.randrange(0, 10001), &#x27;stations&#x27;: rng.randrange(2, 201)}
+        res = calc_compute(vs)
+        if &quot;error&quot; not in res and res[&quot;trips_per_train&quot;] &gt; 20.0:
+            over += 1
+    return f&#x27;100 seeded sets: {over} have a trips per train above the textbook value and {100 - over} have it at or below the textbook value.&#x27;
+
+inputs = {&#x27;trains&#x27;: 10, &#x27;trips&#x27;: 200, &#x27;late_trips&#x27;: 10, &#x27;stations&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: four inputs 10, 200, 10, and 20 gives trips per train 20, late share 5, on-time trips 190, trips per station 10.
+Equation: The trips per train is 20.</pre></li><li><h2>A Different Railway Scheduling</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. four inputs 11, 200, 10, and 20 gives trips per train 18.18182, late share 5, on-time trips 190, trips per station 10.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre># railway-scheduling-calculator record 11: A Different Railway Scheduling
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    trains = inp.get(&quot;trains&quot;)
+    trips = inp.get(&quot;trips&quot;)
+    late_trips = inp.get(&quot;late_trips&quot;)
+    stations = inp.get(&quot;stations&quot;)
+    if not _is_whole(trains) or trains &lt; 1 or trains &gt; 1000:
+        return {&quot;error&quot;: &quot;The train count must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(trips) or trips &lt; 1 or trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The trip count must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(late_trips) or late_trips &lt; 0 or late_trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The late trip count must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(stations) or stations &lt; 2 or stations &gt; 200:
+        return {&quot;error&quot;: &quot;The station count must be a whole number from two to two hundred.&quot;}
+    trips_per_train = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;trains&quot;) if inp.get(&quot;trains&quot;) &gt; 0 else 0)
+    late_pct = _r5(inp.get(&quot;late_trips&quot;) / inp.get(&quot;trips&quot;) * 100 if inp.get(&quot;trips&quot;) &gt; 0 else 0)
+    on_time = _r5(max(0, inp.get(&quot;trips&quot;) - inp.get(&quot;late_trips&quot;)))
+    trips_per_station = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;stations&quot;) if inp.get(&quot;stations&quot;) &gt; 0 else 0)
+    return {&quot;trains&quot;: trains, &quot;trips&quot;: trips, &quot;late_trips&quot;: late_trips, &quot;stations&quot;: stations, &quot;trips_per_train&quot;: trips_per_train, &quot;late_pct&quot;: late_pct, &quot;on_time&quot;: on_time, &quot;trips_per_station&quot;: trips_per_station}
+def _inputs_phrase(inp):
+    return f&quot;four inputs {_fmt(inp.get(&#x27;trains&#x27;))}, {_fmt(inp.get(&#x27;trips&#x27;))}, {_fmt(inp.get(&#x27;late_trips&#x27;))}, and {_fmt(inp.get(&#x27;stations&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The trips per train is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The trips per train are the trips over the trains, which is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; , f&quot;The late share is the late trips over the trips, times one hundred, which is {_fmt(res[&#x27;late_pct&#x27;])}.&quot; , f&quot;The on-time trips are the trips less the late trips, never below zero, which is {_fmt(res[&#x27;on_time&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the trips per train times the trains gives {_fmt(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))))} which is the trip count.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))) - (inp.get(&#x27;trips&#x27;))) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;trips per train {_fmt(res[&#x27;trips_per_train&#x27;])}&quot;, f&quot;late share {_fmt(res[&#x27;late_pct&#x27;])}&quot;, f&quot;on-time trips {_fmt(res[&#x27;on_time&#x27;])}&quot;, f&quot;trips per station {_fmt(res[&#x27;trips_per_station&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vs = {&#x27;trains&#x27;: rng.randrange(1, 1001), &#x27;trips&#x27;: rng.randrange(1, 10001), &#x27;late_trips&#x27;: rng.randrange(0, 10001), &#x27;stations&#x27;: rng.randrange(2, 201)}
+        res = calc_compute(vs)
+        if &quot;error&quot; not in res and res[&quot;trips_per_train&quot;] &gt; 20.0:
+            over += 1
+    return f&#x27;100 seeded sets: {over} have a trips per train above the textbook value and {100 - over} have it at or below the textbook value.&#x27;
+
+inputs = {&#x27;trains&#x27;: 11, &#x27;trips&#x27;: 200, &#x27;late_trips&#x27;: 10, &#x27;stations&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: four inputs 11, 200, 10, and 20 gives trips per train 18.18182, late share 5, on-time trips 190, trips per station 10.
+Equation: The trips per train is 18.18182.</pre></li><li><h2>The Trips Per Station</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the trips per station of a railway scheduling calculator: the inputs below give the trips per station step by step. four inputs 11, 200, 10, and 20 gives trips per train 18.18182, late share 5, on-time trips 190, trips per station 10. The focus here is the trips per station: 10.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre># railway-scheduling-calculator record 12: The Trips Per Station
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    trains = inp.get(&quot;trains&quot;)
+    trips = inp.get(&quot;trips&quot;)
+    late_trips = inp.get(&quot;late_trips&quot;)
+    stations = inp.get(&quot;stations&quot;)
+    if not _is_whole(trains) or trains &lt; 1 or trains &gt; 1000:
+        return {&quot;error&quot;: &quot;The train count must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(trips) or trips &lt; 1 or trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The trip count must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(late_trips) or late_trips &lt; 0 or late_trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The late trip count must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(stations) or stations &lt; 2 or stations &gt; 200:
+        return {&quot;error&quot;: &quot;The station count must be a whole number from two to two hundred.&quot;}
+    trips_per_train = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;trains&quot;) if inp.get(&quot;trains&quot;) &gt; 0 else 0)
+    late_pct = _r5(inp.get(&quot;late_trips&quot;) / inp.get(&quot;trips&quot;) * 100 if inp.get(&quot;trips&quot;) &gt; 0 else 0)
+    on_time = _r5(max(0, inp.get(&quot;trips&quot;) - inp.get(&quot;late_trips&quot;)))
+    trips_per_station = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;stations&quot;) if inp.get(&quot;stations&quot;) &gt; 0 else 0)
+    return {&quot;trains&quot;: trains, &quot;trips&quot;: trips, &quot;late_trips&quot;: late_trips, &quot;stations&quot;: stations, &quot;trips_per_train&quot;: trips_per_train, &quot;late_pct&quot;: late_pct, &quot;on_time&quot;: on_time, &quot;trips_per_station&quot;: trips_per_station}
+def _inputs_phrase(inp):
+    return f&quot;four inputs {_fmt(inp.get(&#x27;trains&#x27;))}, {_fmt(inp.get(&#x27;trips&#x27;))}, {_fmt(inp.get(&#x27;late_trips&#x27;))}, and {_fmt(inp.get(&#x27;stations&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The trips per train is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The trips per train are the trips over the trains, which is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; , f&quot;The late share is the late trips over the trips, times one hundred, which is {_fmt(res[&#x27;late_pct&#x27;])}.&quot; , f&quot;The on-time trips are the trips less the late trips, never below zero, which is {_fmt(res[&#x27;on_time&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the trips per train times the trains gives {_fmt(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))))} which is the trip count.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))) - (inp.get(&#x27;trips&#x27;))) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;trips per train {_fmt(res[&#x27;trips_per_train&#x27;])}&quot;, f&quot;late share {_fmt(res[&#x27;late_pct&#x27;])}&quot;, f&quot;on-time trips {_fmt(res[&#x27;on_time&#x27;])}&quot;, f&quot;trips per station {_fmt(res[&#x27;trips_per_station&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vs = {&#x27;trains&#x27;: rng.randrange(1, 1001), &#x27;trips&#x27;: rng.randrange(1, 10001), &#x27;late_trips&#x27;: rng.randrange(0, 10001), &#x27;stations&#x27;: rng.randrange(2, 201)}
+        res = calc_compute(vs)
+        if &quot;error&quot; not in res and res[&quot;trips_per_train&quot;] &gt; 20.0:
+            over += 1
+    return f&#x27;100 seeded sets: {over} have a trips per train above the textbook value and {100 - over} have it at or below the textbook value.&#x27;
+
+inputs = {&#x27;trains&#x27;: 11, &#x27;trips&#x27;: 200, &#x27;late_trips&#x27;: 10, &#x27;stations&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;trips per station&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;trips_per_station&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: four inputs 11, 200, 10, and 20 gives trips per train 18.18182, late share 5, on-time trips 190, trips per station 10.
+Equation: The trips per train is 18.18182.
+Focus: The focus here is the trips per station: 10.</pre></li><li><h2>The Trips Per Train, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the trips per train, again of a railway scheduling calculator: the inputs below give the trips per train, again step by step. four inputs 10, 201, 10, and 20 gives trips per train 20.10000, late share 4.97512, on-time trips 191, trips per station 10.05000. The focus here is the trips per train, again: 20.10000.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre># railway-scheduling-calculator record 13: The Trips Per Train, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    trains = inp.get(&quot;trains&quot;)
+    trips = inp.get(&quot;trips&quot;)
+    late_trips = inp.get(&quot;late_trips&quot;)
+    stations = inp.get(&quot;stations&quot;)
+    if not _is_whole(trains) or trains &lt; 1 or trains &gt; 1000:
+        return {&quot;error&quot;: &quot;The train count must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(trips) or trips &lt; 1 or trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The trip count must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(late_trips) or late_trips &lt; 0 or late_trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The late trip count must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(stations) or stations &lt; 2 or stations &gt; 200:
+        return {&quot;error&quot;: &quot;The station count must be a whole number from two to two hundred.&quot;}
+    trips_per_train = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;trains&quot;) if inp.get(&quot;trains&quot;) &gt; 0 else 0)
+    late_pct = _r5(inp.get(&quot;late_trips&quot;) / inp.get(&quot;trips&quot;) * 100 if inp.get(&quot;trips&quot;) &gt; 0 else 0)
+    on_time = _r5(max(0, inp.get(&quot;trips&quot;) - inp.get(&quot;late_trips&quot;)))
+    trips_per_station = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;stations&quot;) if inp.get(&quot;stations&quot;) &gt; 0 else 0)
+    return {&quot;trains&quot;: trains, &quot;trips&quot;: trips, &quot;late_trips&quot;: late_trips, &quot;stations&quot;: stations, &quot;trips_per_train&quot;: trips_per_train, &quot;late_pct&quot;: late_pct, &quot;on_time&quot;: on_time, &quot;trips_per_station&quot;: trips_per_station}
+def _inputs_phrase(inp):
+    return f&quot;four inputs {_fmt(inp.get(&#x27;trains&#x27;))}, {_fmt(inp.get(&#x27;trips&#x27;))}, {_fmt(inp.get(&#x27;late_trips&#x27;))}, and {_fmt(inp.get(&#x27;stations&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The trips per train is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The trips per train are the trips over the trains, which is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; , f&quot;The late share is the late trips over the trips, times one hundred, which is {_fmt(res[&#x27;late_pct&#x27;])}.&quot; , f&quot;The on-time trips are the trips less the late trips, never below zero, which is {_fmt(res[&#x27;on_time&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the trips per train times the trains gives {_fmt(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))))} which is the trip count.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))) - (inp.get(&#x27;trips&#x27;))) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;trips per train {_fmt(res[&#x27;trips_per_train&#x27;])}&quot;, f&quot;late share {_fmt(res[&#x27;late_pct&#x27;])}&quot;, f&quot;on-time trips {_fmt(res[&#x27;on_time&#x27;])}&quot;, f&quot;trips per station {_fmt(res[&#x27;trips_per_station&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vs = {&#x27;trains&#x27;: rng.randrange(1, 1001), &#x27;trips&#x27;: rng.randrange(1, 10001), &#x27;late_trips&#x27;: rng.randrange(0, 10001), &#x27;stations&#x27;: rng.randrange(2, 201)}
+        res = calc_compute(vs)
+        if &quot;error&quot; not in res and res[&quot;trips_per_train&quot;] &gt; 20.0:
+            over += 1
+    return f&#x27;100 seeded sets: {over} have a trips per train above the textbook value and {100 - over} have it at or below the textbook value.&#x27;
+
+inputs = {&#x27;trains&#x27;: 10, &#x27;trips&#x27;: 201, &#x27;late_trips&#x27;: 10, &#x27;stations&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;trips per train, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;trips_per_train&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: four inputs 10, 201, 10, and 20 gives trips per train 20.10000, late share 4.97512, on-time trips 191, trips per station 10.05000.
+Equation: The trips per train is 20.10000.
+Focus: The focus here is the trips per train, again: 20.10000.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. four inputs 10, 200, 10, and 20 gives trips per train 20, late share 5, on-time trips 190, trips per station 10.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre># railway-scheduling-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    trains = inp.get(&quot;trains&quot;)
+    trips = inp.get(&quot;trips&quot;)
+    late_trips = inp.get(&quot;late_trips&quot;)
+    stations = inp.get(&quot;stations&quot;)
+    if not _is_whole(trains) or trains &lt; 1 or trains &gt; 1000:
+        return {&quot;error&quot;: &quot;The train count must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(trips) or trips &lt; 1 or trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The trip count must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(late_trips) or late_trips &lt; 0 or late_trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The late trip count must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(stations) or stations &lt; 2 or stations &gt; 200:
+        return {&quot;error&quot;: &quot;The station count must be a whole number from two to two hundred.&quot;}
+    trips_per_train = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;trains&quot;) if inp.get(&quot;trains&quot;) &gt; 0 else 0)
+    late_pct = _r5(inp.get(&quot;late_trips&quot;) / inp.get(&quot;trips&quot;) * 100 if inp.get(&quot;trips&quot;) &gt; 0 else 0)
+    on_time = _r5(max(0, inp.get(&quot;trips&quot;) - inp.get(&quot;late_trips&quot;)))
+    trips_per_station = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;stations&quot;) if inp.get(&quot;stations&quot;) &gt; 0 else 0)
+    return {&quot;trains&quot;: trains, &quot;trips&quot;: trips, &quot;late_trips&quot;: late_trips, &quot;stations&quot;: stations, &quot;trips_per_train&quot;: trips_per_train, &quot;late_pct&quot;: late_pct, &quot;on_time&quot;: on_time, &quot;trips_per_station&quot;: trips_per_station}
+def _inputs_phrase(inp):
+    return f&quot;four inputs {_fmt(inp.get(&#x27;trains&#x27;))}, {_fmt(inp.get(&#x27;trips&#x27;))}, {_fmt(inp.get(&#x27;late_trips&#x27;))}, and {_fmt(inp.get(&#x27;stations&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The trips per train is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The trips per train are the trips over the trains, which is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; , f&quot;The late share is the late trips over the trips, times one hundred, which is {_fmt(res[&#x27;late_pct&#x27;])}.&quot; , f&quot;The on-time trips are the trips less the late trips, never below zero, which is {_fmt(res[&#x27;on_time&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the trips per train times the trains gives {_fmt(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))))} which is the trip count.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))) - (inp.get(&#x27;trips&#x27;))) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;trips per train {_fmt(res[&#x27;trips_per_train&#x27;])}&quot;, f&quot;late share {_fmt(res[&#x27;late_pct&#x27;])}&quot;, f&quot;on-time trips {_fmt(res[&#x27;on_time&#x27;])}&quot;, f&quot;trips per station {_fmt(res[&#x27;trips_per_station&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vs = {&#x27;trains&#x27;: rng.randrange(1, 1001), &#x27;trips&#x27;: rng.randrange(1, 10001), &#x27;late_trips&#x27;: rng.randrange(0, 10001), &#x27;stations&#x27;: rng.randrange(2, 201)}
+        res = calc_compute(vs)
+        if &quot;error&quot; not in res and res[&quot;trips_per_train&quot;] &gt; 20.0:
+            over += 1
+    return f&#x27;100 seeded sets: {over} have a trips per train above the textbook value and {100 - over} have it at or below the textbook value.&#x27;
+
+inputs = {&#x27;trains&#x27;: 10, &#x27;trips&#x27;: 200, &#x27;late_trips&#x27;: 10, &#x27;stations&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: four inputs 10, 200, 10, and 20 gives trips per train 20, late share 5, on-time trips 190, trips per station 10.
+Equation: The trips per train is 20.
+Step: The trips per train are the trips over the trains, which is 20.
+Step: The late share is the late trips over the trips, times one hundred, which is 5.
+Step: The on-time trips are the trips less the late trips, never below zero, which is 190.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. four inputs 10, 200, 10, and 20 gives trips per train 20, late share 5, on-time trips 190, trips per station 10.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre># railway-scheduling-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    trains = inp.get(&quot;trains&quot;)
+    trips = inp.get(&quot;trips&quot;)
+    late_trips = inp.get(&quot;late_trips&quot;)
+    stations = inp.get(&quot;stations&quot;)
+    if not _is_whole(trains) or trains &lt; 1 or trains &gt; 1000:
+        return {&quot;error&quot;: &quot;The train count must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(trips) or trips &lt; 1 or trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The trip count must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(late_trips) or late_trips &lt; 0 or late_trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The late trip count must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(stations) or stations &lt; 2 or stations &gt; 200:
+        return {&quot;error&quot;: &quot;The station count must be a whole number from two to two hundred.&quot;}
+    trips_per_train = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;trains&quot;) if inp.get(&quot;trains&quot;) &gt; 0 else 0)
+    late_pct = _r5(inp.get(&quot;late_trips&quot;) / inp.get(&quot;trips&quot;) * 100 if inp.get(&quot;trips&quot;) &gt; 0 else 0)
+    on_time = _r5(max(0, inp.get(&quot;trips&quot;) - inp.get(&quot;late_trips&quot;)))
+    trips_per_station = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;stations&quot;) if inp.get(&quot;stations&quot;) &gt; 0 else 0)
+    return {&quot;trains&quot;: trains, &quot;trips&quot;: trips, &quot;late_trips&quot;: late_trips, &quot;stations&quot;: stations, &quot;trips_per_train&quot;: trips_per_train, &quot;late_pct&quot;: late_pct, &quot;on_time&quot;: on_time, &quot;trips_per_station&quot;: trips_per_station}
+def _inputs_phrase(inp):
+    return f&quot;four inputs {_fmt(inp.get(&#x27;trains&#x27;))}, {_fmt(inp.get(&#x27;trips&#x27;))}, {_fmt(inp.get(&#x27;late_trips&#x27;))}, and {_fmt(inp.get(&#x27;stations&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The trips per train is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The trips per train are the trips over the trains, which is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; , f&quot;The late share is the late trips over the trips, times one hundred, which is {_fmt(res[&#x27;late_pct&#x27;])}.&quot; , f&quot;The on-time trips are the trips less the late trips, never below zero, which is {_fmt(res[&#x27;on_time&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the trips per train times the trains gives {_fmt(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))))} which is the trip count.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))) - (inp.get(&#x27;trips&#x27;))) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;trips per train {_fmt(res[&#x27;trips_per_train&#x27;])}&quot;, f&quot;late share {_fmt(res[&#x27;late_pct&#x27;])}&quot;, f&quot;on-time trips {_fmt(res[&#x27;on_time&#x27;])}&quot;, f&quot;trips per station {_fmt(res[&#x27;trips_per_station&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vs = {&#x27;trains&#x27;: rng.randrange(1, 1001), &#x27;trips&#x27;: rng.randrange(1, 10001), &#x27;late_trips&#x27;: rng.randrange(0, 10001), &#x27;stations&#x27;: rng.randrange(2, 201)}
+        res = calc_compute(vs)
+        if &quot;error&quot; not in res and res[&quot;trips_per_train&quot;] &gt; 20.0:
+            over += 1
+    return f&#x27;100 seeded sets: {over} have a trips per train above the textbook value and {100 - over} have it at or below the textbook value.&#x27;
+
+inputs = {&#x27;trains&#x27;: 10, &#x27;trips&#x27;: 200, &#x27;late_trips&#x27;: 10, &#x27;stations&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: four inputs 10, 200, 10, and 20 gives trips per train 20, late share 5, on-time trips 190, trips per station 10.
+Equation: The trips per train is 20.
+Second way: Check the other way: the trips per train times the trains gives 200 which is the trip count.
+The two ways agree: True.</pre></li><li><h2>A Railway Scheduling Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A railway scheduling calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. four inputs 11, 200, 10, and 20 gives trips per train 18.18182, late share 5, on-time trips 190, trips per station 10.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre># railway-scheduling-calculator record 16: A Railway Scheduling Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    trains = inp.get(&quot;trains&quot;)
+    trips = inp.get(&quot;trips&quot;)
+    late_trips = inp.get(&quot;late_trips&quot;)
+    stations = inp.get(&quot;stations&quot;)
+    if not _is_whole(trains) or trains &lt; 1 or trains &gt; 1000:
+        return {&quot;error&quot;: &quot;The train count must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(trips) or trips &lt; 1 or trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The trip count must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(late_trips) or late_trips &lt; 0 or late_trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The late trip count must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(stations) or stations &lt; 2 or stations &gt; 200:
+        return {&quot;error&quot;: &quot;The station count must be a whole number from two to two hundred.&quot;}
+    trips_per_train = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;trains&quot;) if inp.get(&quot;trains&quot;) &gt; 0 else 0)
+    late_pct = _r5(inp.get(&quot;late_trips&quot;) / inp.get(&quot;trips&quot;) * 100 if inp.get(&quot;trips&quot;) &gt; 0 else 0)
+    on_time = _r5(max(0, inp.get(&quot;trips&quot;) - inp.get(&quot;late_trips&quot;)))
+    trips_per_station = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;stations&quot;) if inp.get(&quot;stations&quot;) &gt; 0 else 0)
+    return {&quot;trains&quot;: trains, &quot;trips&quot;: trips, &quot;late_trips&quot;: late_trips, &quot;stations&quot;: stations, &quot;trips_per_train&quot;: trips_per_train, &quot;late_pct&quot;: late_pct, &quot;on_time&quot;: on_time, &quot;trips_per_station&quot;: trips_per_station}
+def _inputs_phrase(inp):
+    return f&quot;four inputs {_fmt(inp.get(&#x27;trains&#x27;))}, {_fmt(inp.get(&#x27;trips&#x27;))}, {_fmt(inp.get(&#x27;late_trips&#x27;))}, and {_fmt(inp.get(&#x27;stations&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The trips per train is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The trips per train are the trips over the trains, which is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; , f&quot;The late share is the late trips over the trips, times one hundred, which is {_fmt(res[&#x27;late_pct&#x27;])}.&quot; , f&quot;The on-time trips are the trips less the late trips, never below zero, which is {_fmt(res[&#x27;on_time&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the trips per train times the trains gives {_fmt(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))))} which is the trip count.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))) - (inp.get(&#x27;trips&#x27;))) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;trips per train {_fmt(res[&#x27;trips_per_train&#x27;])}&quot;, f&quot;late share {_fmt(res[&#x27;late_pct&#x27;])}&quot;, f&quot;on-time trips {_fmt(res[&#x27;on_time&#x27;])}&quot;, f&quot;trips per station {_fmt(res[&#x27;trips_per_station&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vs = {&#x27;trains&#x27;: rng.randrange(1, 1001), &#x27;trips&#x27;: rng.randrange(1, 10001), &#x27;late_trips&#x27;: rng.randrange(0, 10001), &#x27;stations&#x27;: rng.randrange(2, 201)}
+        res = calc_compute(vs)
+        if &quot;error&quot; not in res and res[&quot;trips_per_train&quot;] &gt; 20.0:
+            over += 1
+    return f&#x27;100 seeded sets: {over} have a trips per train above the textbook value and {100 - over} have it at or below the textbook value.&#x27;
+
+inputs = {&#x27;trains&#x27;: 11, &#x27;trips&#x27;: 200, &#x27;late_trips&#x27;: 10, &#x27;stations&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: four inputs 11, 200, 10, and 20 gives trips per train 18.18182, late share 5, on-time trips 190, trips per station 10.
+Equation: The trips per train is 18.18182.</pre></li><li><h2>The Late Share, Once More</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the late share, once more of a railway scheduling calculator: the inputs below give the late share, once more step by step. four inputs 10, 200, 11, and 20 gives trips per train 20, late share 5.50000, on-time trips 189, trips per station 10. The focus here is the late share, once more: 5.50000.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre># railway-scheduling-calculator record 17: The Late Share, Once More
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    trains = inp.get(&quot;trains&quot;)
+    trips = inp.get(&quot;trips&quot;)
+    late_trips = inp.get(&quot;late_trips&quot;)
+    stations = inp.get(&quot;stations&quot;)
+    if not _is_whole(trains) or trains &lt; 1 or trains &gt; 1000:
+        return {&quot;error&quot;: &quot;The train count must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(trips) or trips &lt; 1 or trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The trip count must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(late_trips) or late_trips &lt; 0 or late_trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The late trip count must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(stations) or stations &lt; 2 or stations &gt; 200:
+        return {&quot;error&quot;: &quot;The station count must be a whole number from two to two hundred.&quot;}
+    trips_per_train = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;trains&quot;) if inp.get(&quot;trains&quot;) &gt; 0 else 0)
+    late_pct = _r5(inp.get(&quot;late_trips&quot;) / inp.get(&quot;trips&quot;) * 100 if inp.get(&quot;trips&quot;) &gt; 0 else 0)
+    on_time = _r5(max(0, inp.get(&quot;trips&quot;) - inp.get(&quot;late_trips&quot;)))
+    trips_per_station = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;stations&quot;) if inp.get(&quot;stations&quot;) &gt; 0 else 0)
+    return {&quot;trains&quot;: trains, &quot;trips&quot;: trips, &quot;late_trips&quot;: late_trips, &quot;stations&quot;: stations, &quot;trips_per_train&quot;: trips_per_train, &quot;late_pct&quot;: late_pct, &quot;on_time&quot;: on_time, &quot;trips_per_station&quot;: trips_per_station}
+def _inputs_phrase(inp):
+    return f&quot;four inputs {_fmt(inp.get(&#x27;trains&#x27;))}, {_fmt(inp.get(&#x27;trips&#x27;))}, {_fmt(inp.get(&#x27;late_trips&#x27;))}, and {_fmt(inp.get(&#x27;stations&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The trips per train is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The trips per train are the trips over the trains, which is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; , f&quot;The late share is the late trips over the trips, times one hundred, which is {_fmt(res[&#x27;late_pct&#x27;])}.&quot; , f&quot;The on-time trips are the trips less the late trips, never below zero, which is {_fmt(res[&#x27;on_time&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the trips per train times the trains gives {_fmt(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))))} which is the trip count.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))) - (inp.get(&#x27;trips&#x27;))) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;trips per train {_fmt(res[&#x27;trips_per_train&#x27;])}&quot;, f&quot;late share {_fmt(res[&#x27;late_pct&#x27;])}&quot;, f&quot;on-time trips {_fmt(res[&#x27;on_time&#x27;])}&quot;, f&quot;trips per station {_fmt(res[&#x27;trips_per_station&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vs = {&#x27;trains&#x27;: rng.randrange(1, 1001), &#x27;trips&#x27;: rng.randrange(1, 10001), &#x27;late_trips&#x27;: rng.randrange(0, 10001), &#x27;stations&#x27;: rng.randrange(2, 201)}
+        res = calc_compute(vs)
+        if &quot;error&quot; not in res and res[&quot;trips_per_train&quot;] &gt; 20.0:
+            over += 1
+    return f&#x27;100 seeded sets: {over} have a trips per train above the textbook value and {100 - over} have it at or below the textbook value.&#x27;
+
+inputs = {&#x27;trains&#x27;: 10, &#x27;trips&#x27;: 200, &#x27;late_trips&#x27;: 11, &#x27;stations&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;late share, once more&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;late_pct&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: four inputs 10, 200, 11, and 20 gives trips per train 20, late share 5.50000, on-time trips 189, trips per station 10.
+Equation: The trips per train is 20.
+Focus: The focus here is the late share, once more: 5.50000.</pre></li><li><h2>A Longer Railway Scheduling</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. four inputs 10, 200, 10, and 60 gives trips per train 20, late share 5, on-time trips 190, trips per station 3.33333.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre># railway-scheduling-calculator record 18: A Longer Railway Scheduling
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    trains = inp.get(&quot;trains&quot;)
+    trips = inp.get(&quot;trips&quot;)
+    late_trips = inp.get(&quot;late_trips&quot;)
+    stations = inp.get(&quot;stations&quot;)
+    if not _is_whole(trains) or trains &lt; 1 or trains &gt; 1000:
+        return {&quot;error&quot;: &quot;The train count must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(trips) or trips &lt; 1 or trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The trip count must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(late_trips) or late_trips &lt; 0 or late_trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The late trip count must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(stations) or stations &lt; 2 or stations &gt; 200:
+        return {&quot;error&quot;: &quot;The station count must be a whole number from two to two hundred.&quot;}
+    trips_per_train = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;trains&quot;) if inp.get(&quot;trains&quot;) &gt; 0 else 0)
+    late_pct = _r5(inp.get(&quot;late_trips&quot;) / inp.get(&quot;trips&quot;) * 100 if inp.get(&quot;trips&quot;) &gt; 0 else 0)
+    on_time = _r5(max(0, inp.get(&quot;trips&quot;) - inp.get(&quot;late_trips&quot;)))
+    trips_per_station = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;stations&quot;) if inp.get(&quot;stations&quot;) &gt; 0 else 0)
+    return {&quot;trains&quot;: trains, &quot;trips&quot;: trips, &quot;late_trips&quot;: late_trips, &quot;stations&quot;: stations, &quot;trips_per_train&quot;: trips_per_train, &quot;late_pct&quot;: late_pct, &quot;on_time&quot;: on_time, &quot;trips_per_station&quot;: trips_per_station}
+def _inputs_phrase(inp):
+    return f&quot;four inputs {_fmt(inp.get(&#x27;trains&#x27;))}, {_fmt(inp.get(&#x27;trips&#x27;))}, {_fmt(inp.get(&#x27;late_trips&#x27;))}, and {_fmt(inp.get(&#x27;stations&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The trips per train is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The trips per train are the trips over the trains, which is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; , f&quot;The late share is the late trips over the trips, times one hundred, which is {_fmt(res[&#x27;late_pct&#x27;])}.&quot; , f&quot;The on-time trips are the trips less the late trips, never below zero, which is {_fmt(res[&#x27;on_time&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the trips per train times the trains gives {_fmt(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))))} which is the trip count.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))) - (inp.get(&#x27;trips&#x27;))) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;trips per train {_fmt(res[&#x27;trips_per_train&#x27;])}&quot;, f&quot;late share {_fmt(res[&#x27;late_pct&#x27;])}&quot;, f&quot;on-time trips {_fmt(res[&#x27;on_time&#x27;])}&quot;, f&quot;trips per station {_fmt(res[&#x27;trips_per_station&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vs = {&#x27;trains&#x27;: rng.randrange(1, 1001), &#x27;trips&#x27;: rng.randrange(1, 10001), &#x27;late_trips&#x27;: rng.randrange(0, 10001), &#x27;stations&#x27;: rng.randrange(2, 201)}
+        res = calc_compute(vs)
+        if &quot;error&quot; not in res and res[&quot;trips_per_train&quot;] &gt; 20.0:
+            over += 1
+    return f&#x27;100 seeded sets: {over} have a trips per train above the textbook value and {100 - over} have it at or below the textbook value.&#x27;
+
+inputs = {&#x27;trains&#x27;: 10, &#x27;trips&#x27;: 200, &#x27;late_trips&#x27;: 10, &#x27;stations&#x27;: 60}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: four inputs 10, 200, 10, and 60 gives trips per train 20, late share 5, on-time trips 190, trips per station 3.33333.
+Equation: The trips per train is 20.</pre></li><li><h2>The Railway Scheduling Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. four inputs 20, 400, 20, and 40 gives trips per train 20, late share 5, on-time trips 380, trips per station 10. Each input is twice the textbook input.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre># railway-scheduling-calculator record 19: The Railway Scheduling Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    trains = inp.get(&quot;trains&quot;)
+    trips = inp.get(&quot;trips&quot;)
+    late_trips = inp.get(&quot;late_trips&quot;)
+    stations = inp.get(&quot;stations&quot;)
+    if not _is_whole(trains) or trains &lt; 1 or trains &gt; 1000:
+        return {&quot;error&quot;: &quot;The train count must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(trips) or trips &lt; 1 or trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The trip count must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(late_trips) or late_trips &lt; 0 or late_trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The late trip count must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(stations) or stations &lt; 2 or stations &gt; 200:
+        return {&quot;error&quot;: &quot;The station count must be a whole number from two to two hundred.&quot;}
+    trips_per_train = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;trains&quot;) if inp.get(&quot;trains&quot;) &gt; 0 else 0)
+    late_pct = _r5(inp.get(&quot;late_trips&quot;) / inp.get(&quot;trips&quot;) * 100 if inp.get(&quot;trips&quot;) &gt; 0 else 0)
+    on_time = _r5(max(0, inp.get(&quot;trips&quot;) - inp.get(&quot;late_trips&quot;)))
+    trips_per_station = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;stations&quot;) if inp.get(&quot;stations&quot;) &gt; 0 else 0)
+    return {&quot;trains&quot;: trains, &quot;trips&quot;: trips, &quot;late_trips&quot;: late_trips, &quot;stations&quot;: stations, &quot;trips_per_train&quot;: trips_per_train, &quot;late_pct&quot;: late_pct, &quot;on_time&quot;: on_time, &quot;trips_per_station&quot;: trips_per_station}
+def _inputs_phrase(inp):
+    return f&quot;four inputs {_fmt(inp.get(&#x27;trains&#x27;))}, {_fmt(inp.get(&#x27;trips&#x27;))}, {_fmt(inp.get(&#x27;late_trips&#x27;))}, and {_fmt(inp.get(&#x27;stations&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The trips per train is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The trips per train are the trips over the trains, which is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; , f&quot;The late share is the late trips over the trips, times one hundred, which is {_fmt(res[&#x27;late_pct&#x27;])}.&quot; , f&quot;The on-time trips are the trips less the late trips, never below zero, which is {_fmt(res[&#x27;on_time&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the trips per train times the trains gives {_fmt(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))))} which is the trip count.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))) - (inp.get(&#x27;trips&#x27;))) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;trips per train {_fmt(res[&#x27;trips_per_train&#x27;])}&quot;, f&quot;late share {_fmt(res[&#x27;late_pct&#x27;])}&quot;, f&quot;on-time trips {_fmt(res[&#x27;on_time&#x27;])}&quot;, f&quot;trips per station {_fmt(res[&#x27;trips_per_station&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vs = {&#x27;trains&#x27;: rng.randrange(1, 1001), &#x27;trips&#x27;: rng.randrange(1, 10001), &#x27;late_trips&#x27;: rng.randrange(0, 10001), &#x27;stations&#x27;: rng.randrange(2, 201)}
+        res = calc_compute(vs)
+        if &quot;error&quot; not in res and res[&quot;trips_per_train&quot;] &gt; 20.0:
+            over += 1
+    return f&#x27;100 seeded sets: {over} have a trips per train above the textbook value and {100 - over} have it at or below the textbook value.&#x27;
+
+inputs = {&#x27;trains&#x27;: 20, &#x27;trips&#x27;: 400, &#x27;late_trips&#x27;: 20, &#x27;stations&#x27;: 40}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: four inputs 20, 400, 20, and 40 gives trips per train 20, late share 5, on-time trips 380, trips per station 10.
+Equation: The trips per train is 20.
+Each input is twice the textbook input.</pre></li><li><h2>The Railway Scheduling Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. four inputs 5, 100, 5, and 10 gives trips per train 20, late share 5, on-time trips 95, trips per station 10. Each input is half the textbook input.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre># railway-scheduling-calculator record 20: The Railway Scheduling Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    trains = inp.get(&quot;trains&quot;)
+    trips = inp.get(&quot;trips&quot;)
+    late_trips = inp.get(&quot;late_trips&quot;)
+    stations = inp.get(&quot;stations&quot;)
+    if not _is_whole(trains) or trains &lt; 1 or trains &gt; 1000:
+        return {&quot;error&quot;: &quot;The train count must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(trips) or trips &lt; 1 or trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The trip count must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(late_trips) or late_trips &lt; 0 or late_trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The late trip count must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(stations) or stations &lt; 2 or stations &gt; 200:
+        return {&quot;error&quot;: &quot;The station count must be a whole number from two to two hundred.&quot;}
+    trips_per_train = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;trains&quot;) if inp.get(&quot;trains&quot;) &gt; 0 else 0)
+    late_pct = _r5(inp.get(&quot;late_trips&quot;) / inp.get(&quot;trips&quot;) * 100 if inp.get(&quot;trips&quot;) &gt; 0 else 0)
+    on_time = _r5(max(0, inp.get(&quot;trips&quot;) - inp.get(&quot;late_trips&quot;)))
+    trips_per_station = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;stations&quot;) if inp.get(&quot;stations&quot;) &gt; 0 else 0)
+    return {&quot;trains&quot;: trains, &quot;trips&quot;: trips, &quot;late_trips&quot;: late_trips, &quot;stations&quot;: stations, &quot;trips_per_train&quot;: trips_per_train, &quot;late_pct&quot;: late_pct, &quot;on_time&quot;: on_time, &quot;trips_per_station&quot;: trips_per_station}
+def _inputs_phrase(inp):
+    return f&quot;four inputs {_fmt(inp.get(&#x27;trains&#x27;))}, {_fmt(inp.get(&#x27;trips&#x27;))}, {_fmt(inp.get(&#x27;late_trips&#x27;))}, and {_fmt(inp.get(&#x27;stations&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The trips per train is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The trips per train are the trips over the trains, which is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; , f&quot;The late share is the late trips over the trips, times one hundred, which is {_fmt(res[&#x27;late_pct&#x27;])}.&quot; , f&quot;The on-time trips are the trips less the late trips, never below zero, which is {_fmt(res[&#x27;on_time&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the trips per train times the trains gives {_fmt(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))))} which is the trip count.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))) - (inp.get(&#x27;trips&#x27;))) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;trips per train {_fmt(res[&#x27;trips_per_train&#x27;])}&quot;, f&quot;late share {_fmt(res[&#x27;late_pct&#x27;])}&quot;, f&quot;on-time trips {_fmt(res[&#x27;on_time&#x27;])}&quot;, f&quot;trips per station {_fmt(res[&#x27;trips_per_station&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vs = {&#x27;trains&#x27;: rng.randrange(1, 1001), &#x27;trips&#x27;: rng.randrange(1, 10001), &#x27;late_trips&#x27;: rng.randrange(0, 10001), &#x27;stations&#x27;: rng.randrange(2, 201)}
+        res = calc_compute(vs)
+        if &quot;error&quot; not in res and res[&quot;trips_per_train&quot;] &gt; 20.0:
+            over += 1
+    return f&#x27;100 seeded sets: {over} have a trips per train above the textbook value and {100 - over} have it at or below the textbook value.&#x27;
+
+inputs = {&#x27;trains&#x27;: 5, &#x27;trips&#x27;: 100, &#x27;late_trips&#x27;: 5, &#x27;stations&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: four inputs 5, 100, 5, and 10 gives trips per train 20, late share 5, on-time trips 95, trips per station 10.
+Equation: The trips per train is 20.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Railway Scheduling Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded railway scheduling calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded sets: 24 have a trips per train above the textbook value and 76 have it at or below the textbook value.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre># railway-scheduling-calculator record 21: A Hundred Railway Scheduling Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    trains = inp.get(&quot;trains&quot;)
+    trips = inp.get(&quot;trips&quot;)
+    late_trips = inp.get(&quot;late_trips&quot;)
+    stations = inp.get(&quot;stations&quot;)
+    if not _is_whole(trains) or trains &lt; 1 or trains &gt; 1000:
+        return {&quot;error&quot;: &quot;The train count must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(trips) or trips &lt; 1 or trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The trip count must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(late_trips) or late_trips &lt; 0 or late_trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The late trip count must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(stations) or stations &lt; 2 or stations &gt; 200:
+        return {&quot;error&quot;: &quot;The station count must be a whole number from two to two hundred.&quot;}
+    trips_per_train = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;trains&quot;) if inp.get(&quot;trains&quot;) &gt; 0 else 0)
+    late_pct = _r5(inp.get(&quot;late_trips&quot;) / inp.get(&quot;trips&quot;) * 100 if inp.get(&quot;trips&quot;) &gt; 0 else 0)
+    on_time = _r5(max(0, inp.get(&quot;trips&quot;) - inp.get(&quot;late_trips&quot;)))
+    trips_per_station = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;stations&quot;) if inp.get(&quot;stations&quot;) &gt; 0 else 0)
+    return {&quot;trains&quot;: trains, &quot;trips&quot;: trips, &quot;late_trips&quot;: late_trips, &quot;stations&quot;: stations, &quot;trips_per_train&quot;: trips_per_train, &quot;late_pct&quot;: late_pct, &quot;on_time&quot;: on_time, &quot;trips_per_station&quot;: trips_per_station}
+def _inputs_phrase(inp):
+    return f&quot;four inputs {_fmt(inp.get(&#x27;trains&#x27;))}, {_fmt(inp.get(&#x27;trips&#x27;))}, {_fmt(inp.get(&#x27;late_trips&#x27;))}, and {_fmt(inp.get(&#x27;stations&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The trips per train is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The trips per train are the trips over the trains, which is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; , f&quot;The late share is the late trips over the trips, times one hundred, which is {_fmt(res[&#x27;late_pct&#x27;])}.&quot; , f&quot;The on-time trips are the trips less the late trips, never below zero, which is {_fmt(res[&#x27;on_time&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the trips per train times the trains gives {_fmt(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))))} which is the trip count.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))) - (inp.get(&#x27;trips&#x27;))) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;trips per train {_fmt(res[&#x27;trips_per_train&#x27;])}&quot;, f&quot;late share {_fmt(res[&#x27;late_pct&#x27;])}&quot;, f&quot;on-time trips {_fmt(res[&#x27;on_time&#x27;])}&quot;, f&quot;trips per station {_fmt(res[&#x27;trips_per_station&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vs = {&#x27;trains&#x27;: rng.randrange(1, 1001), &#x27;trips&#x27;: rng.randrange(1, 10001), &#x27;late_trips&#x27;: rng.randrange(0, 10001), &#x27;stations&#x27;: rng.randrange(2, 201)}
+        res = calc_compute(vs)
+        if &quot;error&quot; not in res and res[&quot;trips_per_train&quot;] &gt; 20.0:
+            over += 1
+    return f&#x27;100 seeded sets: {over} have a trips per train above the textbook value and {100 - over} have it at or below the textbook value.&#x27;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded sets: 24 have a trips per train above the textbook value and 76 have it at or below the textbook value.</pre></li><li><h2>A Final Railway Scheduling Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final railway scheduling calculator gathers every measure at once, so the whole calculator can be seen in one worked example. four inputs 10, 200, 10, and 20 gives trips per train 20, late share 5, on-time trips 190, trips per station 10. All measures above come from the same inputs.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre># railway-scheduling-calculator record 22: A Final Railway Scheduling Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    trains = inp.get(&quot;trains&quot;)
+    trips = inp.get(&quot;trips&quot;)
+    late_trips = inp.get(&quot;late_trips&quot;)
+    stations = inp.get(&quot;stations&quot;)
+    if not _is_whole(trains) or trains &lt; 1 or trains &gt; 1000:
+        return {&quot;error&quot;: &quot;The train count must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(trips) or trips &lt; 1 or trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The trip count must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(late_trips) or late_trips &lt; 0 or late_trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The late trip count must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(stations) or stations &lt; 2 or stations &gt; 200:
+        return {&quot;error&quot;: &quot;The station count must be a whole number from two to two hundred.&quot;}
+    trips_per_train = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;trains&quot;) if inp.get(&quot;trains&quot;) &gt; 0 else 0)
+    late_pct = _r5(inp.get(&quot;late_trips&quot;) / inp.get(&quot;trips&quot;) * 100 if inp.get(&quot;trips&quot;) &gt; 0 else 0)
+    on_time = _r5(max(0, inp.get(&quot;trips&quot;) - inp.get(&quot;late_trips&quot;)))
+    trips_per_station = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;stations&quot;) if inp.get(&quot;stations&quot;) &gt; 0 else 0)
+    return {&quot;trains&quot;: trains, &quot;trips&quot;: trips, &quot;late_trips&quot;: late_trips, &quot;stations&quot;: stations, &quot;trips_per_train&quot;: trips_per_train, &quot;late_pct&quot;: late_pct, &quot;on_time&quot;: on_time, &quot;trips_per_station&quot;: trips_per_station}
+def _inputs_phrase(inp):
+    return f&quot;four inputs {_fmt(inp.get(&#x27;trains&#x27;))}, {_fmt(inp.get(&#x27;trips&#x27;))}, {_fmt(inp.get(&#x27;late_trips&#x27;))}, and {_fmt(inp.get(&#x27;stations&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The trips per train is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The trips per train are the trips over the trains, which is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; , f&quot;The late share is the late trips over the trips, times one hundred, which is {_fmt(res[&#x27;late_pct&#x27;])}.&quot; , f&quot;The on-time trips are the trips less the late trips, never below zero, which is {_fmt(res[&#x27;on_time&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the trips per train times the trains gives {_fmt(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))))} which is the trip count.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))) - (inp.get(&#x27;trips&#x27;))) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;trips per train {_fmt(res[&#x27;trips_per_train&#x27;])}&quot;, f&quot;late share {_fmt(res[&#x27;late_pct&#x27;])}&quot;, f&quot;on-time trips {_fmt(res[&#x27;on_time&#x27;])}&quot;, f&quot;trips per station {_fmt(res[&#x27;trips_per_station&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vs = {&#x27;trains&#x27;: rng.randrange(1, 1001), &#x27;trips&#x27;: rng.randrange(1, 10001), &#x27;late_trips&#x27;: rng.randrange(0, 10001), &#x27;stations&#x27;: rng.randrange(2, 201)}
+        res = calc_compute(vs)
+        if &quot;error&quot; not in res and res[&quot;trips_per_train&quot;] &gt; 20.0:
+            over += 1
+    return f&#x27;100 seeded sets: {over} have a trips per train above the textbook value and {100 - over} have it at or below the textbook value.&#x27;
+
+inputs = {&#x27;trains&#x27;: 10, &#x27;trips&#x27;: 200, &#x27;late_trips&#x27;: 10, &#x27;stations&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: four inputs 10, 200, 10, and 20 gives trips per train 20, late share 5, on-time trips 190, trips per station 10.
+Equation: The trips per train is 20.
+All measures above come from the same inputs.</pre></li><li><h2>The Railway Scheduling Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. four inputs 10, 200, 10, and 20 gives trips per train 20, late share 5, on-time trips 190, trips per station 10. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre># railway-scheduling-calculator record 23: The Railway Scheduling Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    trains = inp.get(&quot;trains&quot;)
+    trips = inp.get(&quot;trips&quot;)
+    late_trips = inp.get(&quot;late_trips&quot;)
+    stations = inp.get(&quot;stations&quot;)
+    if not _is_whole(trains) or trains &lt; 1 or trains &gt; 1000:
+        return {&quot;error&quot;: &quot;The train count must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(trips) or trips &lt; 1 or trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The trip count must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(late_trips) or late_trips &lt; 0 or late_trips &gt; 10000:
+        return {&quot;error&quot;: &quot;The late trip count must be a whole number from zero to ten thousand.&quot;}
+    if not _is_whole(stations) or stations &lt; 2 or stations &gt; 200:
+        return {&quot;error&quot;: &quot;The station count must be a whole number from two to two hundred.&quot;}
+    trips_per_train = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;trains&quot;) if inp.get(&quot;trains&quot;) &gt; 0 else 0)
+    late_pct = _r5(inp.get(&quot;late_trips&quot;) / inp.get(&quot;trips&quot;) * 100 if inp.get(&quot;trips&quot;) &gt; 0 else 0)
+    on_time = _r5(max(0, inp.get(&quot;trips&quot;) - inp.get(&quot;late_trips&quot;)))
+    trips_per_station = _r5(inp.get(&quot;trips&quot;) / inp.get(&quot;stations&quot;) if inp.get(&quot;stations&quot;) &gt; 0 else 0)
+    return {&quot;trains&quot;: trains, &quot;trips&quot;: trips, &quot;late_trips&quot;: late_trips, &quot;stations&quot;: stations, &quot;trips_per_train&quot;: trips_per_train, &quot;late_pct&quot;: late_pct, &quot;on_time&quot;: on_time, &quot;trips_per_station&quot;: trips_per_station}
+def _inputs_phrase(inp):
+    return f&quot;four inputs {_fmt(inp.get(&#x27;trains&#x27;))}, {_fmt(inp.get(&#x27;trips&#x27;))}, {_fmt(inp.get(&#x27;late_trips&#x27;))}, and {_fmt(inp.get(&#x27;stations&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The trips per train is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The trips per train are the trips over the trains, which is {_fmt(res[&#x27;trips_per_train&#x27;])}.&quot; , f&quot;The late share is the late trips over the trips, times one hundred, which is {_fmt(res[&#x27;late_pct&#x27;])}.&quot; , f&quot;The on-time trips are the trips less the late trips, never below zero, which is {_fmt(res[&#x27;on_time&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the other way: the trips per train times the trains gives {_fmt(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))))} which is the trip count.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&#x27;trips_per_train&#x27;] * (inp.get(&#x27;trains&#x27;))) - (inp.get(&#x27;trips&#x27;))) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;trips per train {_fmt(res[&#x27;trips_per_train&#x27;])}&quot;, f&quot;late share {_fmt(res[&#x27;late_pct&#x27;])}&quot;, f&quot;on-time trips {_fmt(res[&#x27;on_time&#x27;])}&quot;, f&quot;trips per station {_fmt(res[&#x27;trips_per_station&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vs = {&#x27;trains&#x27;: rng.randrange(1, 1001), &#x27;trips&#x27;: rng.randrange(1, 10001), &#x27;late_trips&#x27;: rng.randrange(0, 10001), &#x27;stations&#x27;: rng.randrange(2, 201)}
+        res = calc_compute(vs)
+        if &quot;error&quot; not in res and res[&quot;trips_per_train&quot;] &gt; 20.0:
+            over += 1
+    return f&#x27;100 seeded sets: {over} have a trips per train above the textbook value and {100 - over} have it at or below the textbook value.&#x27;
+
+inputs = {&#x27;trains&#x27;: 10, &#x27;trips&#x27;: 200, &#x27;late_trips&#x27;: 10, &#x27;stations&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: four inputs 10, 200, 10, and 20 gives trips per train 20, late share 5, on-time trips 190, trips per station 10.
+Equation: The trips per train is 20.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Railway Scheduling Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole railway scheduling calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A Railway Scheduling Calculator Is; The Trips Per Train; The Late Share; The On-Time Trips; The Smallest Railway Scheduling; A Rejected Input; The Largest Railway Scheduling; A Large Railway Scheduling Calculator; A Small Railway Scheduling Calculator; A Whole-Number Railway Scheduling Calculator; A Different Railway Scheduling; The Trips Per Station; The Trips Per Train, Again; Checking by Hand; Two Ways to the Same Answer; A Railway Scheduling Calculator in the Workshop; The Late Share, Once More; A Longer Railway Scheduling; The Railway Scheduling Doubled; The Railway Scheduling Halved; A Hundred Railway Scheduling Calculators; A Final Railway Scheduling Calculator; The Railway Scheduling Calculator&#x27;s Limit.</p><p><b>Math proof:</b> Trips per train are the trips over the trains. The late share is the late trips over the trips, times one hundred. On-time trips are the trips less the late trips, never below zero. Trips per station are the trips over the stations.</p><p><b>Science proof:</b> A railway timetable is a promise repeated many times a day: each train runs its trips, each trip calls at its stations, and a late trip steals time from the trips behind it. The shares on this page show how thin the promise is stretched and how often it holds.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A Railway Scheduling Calculator Is; last: The Railway Scheduling Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A Railway Scheduling Calculator Is; last: The Railway Scheduling Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>
