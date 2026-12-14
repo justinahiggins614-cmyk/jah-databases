@@ -1,0 +1,5 @@
+"""Demo program for the Internet Architecture Generator Database (internet-architecture-generator).
+Run: python3 demo-internet-architecture-generator.py
+"""
+names = ['alpha', 'beta', 'gamma']
+print(f"The generator reads {len(names)} networks")
