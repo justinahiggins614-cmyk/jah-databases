@@ -1,0 +1,8 @@
+# Factorial Calculator Database — files (factorial-calculator)
+
+- `demo-factorial-calculator.py` — runnable demo program (run with `python3 demo-factorial-calculator.py`).
+- `factorial-calculator-sample.txt` — a plain-text sample of the database.
+- `equations/` — ten shards of one thousand filed equations each (10,000 of 1,000,000 solvable).
+- The full database is `data/factorial-calculator/index.jsonl.gz` (24 records).
+- The generator is `gen-factorial-calculator.js`; the generator website is `generator/`.
+- The two AI specs are `ai/website-ai.json` and `ai/thing-ai.json`.

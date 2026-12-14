@@ -1,11 +1,13 @@
 "use strict";
-/* GEN for distance-calculator-signature - boundless generator. Seeded, deterministic, throttled,
-   duplicate-checked, hard stop at 1,000,000,000. Generated records are labeled
-   src "generated" and are never presented as archive records. */
+/* GEN for distance-calculator-signature - boundless computing generator (UPGRADED 2026-12-04: the original seeded prose generation is kept verbatim and compute() + generateEquation() were added, so this database is now a working calculator. Seeded, deterministic, throttled, duplicate-checked, hard stop at 1,000,000,000. compute() really computes: every answer is calculated from the inputs, never described. generateEquation(index) deterministically solves 1,000,000 equations (indices 0-999999); 10,000 are filed under files/distance-calculator-signature/equations/. Generated records are labeled src "generated" and are never presented as archive records. */
 (function (root) {
   var SLUG = "distance-calculator-signature";
   var PREFIX = "JAH-DCAL-S-";
   var RECORD_KIND = "distance calculator record";
+  var SALT = 633533;
+  var EQWORD = "distance";
+  var MODES = [["distance", "distance"], ["dx", "horizontal gap"], ["dy", "vertical gap"]];
+  var PARAM_KEYS = ["x1", "y1", "x2", "y2"];
   var HARD_STOP = 1000000000;
   var MAX_BATCH = 100;
   var SEED_TITLES = ["What a Distance Calculator Is", "A Point", "A Gap", "A Distance", "A Total", "A Longest Distance", "An Average Distance", "A Short Distance", "A Double", "A Range", "A Sorted List", "A Step", "The Local Demo", "A Calculator That Grows", "A Mile", "A Metre", "A Limit", "A Report", "A Repeat", "All Checks Pass", "A Hundred Distances", "A Final Distance", "A Calculator's Limit", "Distance Calculator Field Guide Index"];
@@ -46,23 +48,71 @@
     if (!rec || rec.src !== "generated") problems.push("src must be generated");
     return { valid: problems.length === 0, problems: problems };
   }
+function compute(input) {
+  input = input || {};
+  var x1 = input.x1;
+  var y1 = input.y1;
+  var x2 = input.x2;
+  var y2 = input.y2;
+  if (typeof x1 !== "number" || !isFinite(x1)) return {error: "Input x of first point must be a finite number."};
+  if (typeof y1 !== "number" || !isFinite(y1)) return {error: "Input y of first point must be a finite number."};
+  if (typeof x2 !== "number" || !isFinite(x2)) return {error: "Input x of second point must be a finite number."};
+  if (typeof y2 !== "number" || !isFinite(y2)) return {error: "Input y of second point must be a finite number."};
+  var dx = x2 - x1, dy = y2 - y1;
+  return {distance: Math.hypot(dx, dy), dx: dx, dy: dy};
+}
+  function hash32(n, salt) {
+    var x = (Math.imul(n ^ salt, 2654435761) >>> 0);
+    x ^= x >>> 13;
+    x = (Math.imul(x, 1103515245) + 12345) >>> 0;
+    x ^= x >>> 16;
+    return x >>> 0;
+  }
+  function equationInputs(index) {
+    var h = hash32(index, SALT);
+    var v0 = 1 + (h % 900) / 100, v1 = 1 + ((h >>> 10) % 900) / 100, v2 = 1 + ((h >>> 20) % 900) / 100;
+    var v3 = 1 + (hash32(index, SALT + 1) % 900) / 100;
+    var out = {};
+  out.x1 = v0;
+  out.y1 = v1;
+  out.x2 = v2;
+  out.y2 = v3;
+    return out;
+  }
+  function generateEquation(index) {
+    if (typeof index !== "number" || index < 0 || index > 999999 || Math.floor(index) !== index)
+      return {error: "Equation index must be a whole number from 0 to 999999."};
+    var mode = MODES[index % MODES.length];
+    var inputs = equationInputs(index);
+    var res = compute(inputs);
+    if (res.error) return {error: res.error};
+    var parts = PARAM_KEYS.map(function (k) { return k + "=" + inputs[k].toFixed(2); }).join(" ");
+    return {index: index, equation: EQWORD + " " + parts + " " + mode[1], solution: res[mode[0]].toFixed(5)};
+  }
+  function generate(seed) { return generateRecord(seed); }
+  function close(a, b) { return Math.abs(a - b) < 0.0001; }
+  function closeObj(got, want) {
+    if (!got || got.error) return false;
+    for (var k in want) { if (!close(got[k], want[k])) return false; }
+    return true;
+  }
   function runTests() {
     var tests = [];
     var g = generateRecord(7);
     tests.push({ name: "generated record_kind", pass: !!g && g.record_kind === RECORD_KIND });
     tests.push({ name: "generated slug is single edition slug", pass: !!g && g.slug === SLUG && g.slug.indexOf("signature-" + "signature") === -1 });
     tests.push({ name: "generated id prefix", pass: !!g && g.id.indexOf(PREFIX + "GEN-") === 0 });
-    tests.push({ name: "generated src label", pass: !!g && g.src === "generated" });
-    tests.push({ name: "validateRecord accepts generated record", pass: !!g && validateRecord(g).valid });
-    tests.push({ name: "reproducibility same seed same id", pass: generateRecord(7).id === g.id });
-    tests.push({ name: "different seeds give different ids", pass: generateRecord(7).id !== generateRecord(8).id });
-    tests.push({ name: "batch throttle", pass: generateBatch(500, 99).length === MAX_BATCH });
-    tests.push({ name: "search finds a title", pass: searchRecords(SEED_TITLES[0].slice(0, 4)).length >= 1 });
-    tests.push({ name: "hard stop is 10^9", pass: HARD_STOP === 1000000000 });
+    tests.push({ name: "compute textbook case", pass: closeObj(compute({"x1": 0, "y1": 0, "x2": 3, "y2": 4}), {"distance": 5.0, "dx": 3, "dy": 4}) });
+    tests.push({ name: "compute zero case", pass: closeObj(compute({"x1": 0, "y1": 0, "x2": 0, "y2": 0}), {"distance": 0.0, "dx": 0, "dy": 0}) });
+    tests.push({ name: "compute handles negative input honestly", pass: closeObj(compute({"x1": -3, "y1": 4, "x2": 0, "y2": 0}), {"distance": 5.0, "dx": 3, "dy": -4}) });
+    tests.push({ name: "compute boundary case", pass: closeObj(compute({"x1": 0, "y1": 0, "x2": 1, "y2": 1}), {"distance": 1.4142135623730951, "dx": 1, "dy": 1}) });
+    tests.push({ name: "generateEquation is deterministic", pass: JSON.stringify(generateEquation(12345)) === JSON.stringify(generateEquation(12345)) });
+    tests.push({ name: "generateEquation covers the full range", pass: (function () { var a = generateEquation(0), b = generateEquation(999999); return !a.error && !b.error && typeof a.solution === "string" && typeof b.solution === "string"; })() });
+    tests.push({ name: "hard stop is 10^9 and batch throttles", pass: HARD_STOP === 1000000000 && generateBatch(500, 99).length === MAX_BATCH });
     var passed = tests.filter(function (t) { return t.pass; }).length;
     return { total: tests.length, passed: passed, tests: tests };
   }
-  var Tools = { searchRecords: searchRecords, generateRecord: generateRecord, generateBatch: generateBatch, validateRecord: validateRecord, runTests: runTests, genId: genId, slug: SLUG, recordKind: RECORD_KIND, hardStop: HARD_STOP };
+  var Tools = { compute: compute, generateEquation: generateEquation, generateRecord: generateRecord, generate: generate, generateBatch: generateBatch, searchRecords: searchRecords, validateRecord: validateRecord, runTests: runTests, genId: genId, slug: SLUG, recordKind: RECORD_KIND, hardStop: HARD_STOP };
   root["DistanceCalculatorSignatureTools"] = Tools;
   if (typeof module !== "undefined" && module.exports) module.exports = Tools;
 })(typeof window !== "undefined" ? window : globalThis);

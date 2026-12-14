@@ -1,0 +1,2934 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Egress Capacity Calculator Database (Signature) (Accessible)</title></head><body>
+<h1>The Egress Capacity Calculator Database (Signature)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. An egress capacity calculator takes an exit width, a stair width, the occupants, and the travel distance, and returns the bottleneck width, the capacity, the required width, the flow, the egress time, and the travel time. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-1/data/egress-capacity-calculator-signature/index.jsonl.gz</p>
+<ol>
+<li><h2>What An Egress Capacity Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One egress capacity calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. an exit of 72 inches, a stair of 60 inches, 100 occupants, and a travel distance of 105 feet gives capacity 300, required width 20, flow 150, egress time 1.16667.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre># egress-capacity-calculator-signature record 1: What An Egress Capacity Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ew = inp.get(&quot;exit_width_in&quot;)
+    sw = inp.get(&quot;stair_width_in&quot;)
+    occ = inp.get(&quot;occupants&quot;)
+    dist = inp.get(&quot;travel_distance_ft&quot;)
+    if not _is_num(ew) or ew &lt;= 0 or ew &gt; 500:
+        return {&quot;error&quot;: &quot;The exit width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_num(sw) or sw &lt;= 0 or sw &gt; 500:
+        return {&quot;error&quot;: &quot;The stair width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_whole(occ) or occ &lt; 1 or occ &gt; 100000:
+        return {&quot;error&quot;: &quot;The occupants must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(dist) or dist &lt;= 0 or dist &gt; 1000:
+        return {&quot;error&quot;: &quot;The travel distance must be a number greater than zero and no more than one thousand.&quot;}
+    neck = min(ew, sw)
+    cap = math.floor(neck / 0.2)
+    req = _r5(occ * 0.2)
+    flow = _r5(neck * 2.5)
+    egress = _r5(occ / flow + dist / 210)
+    travel = _r5(dist / 210)
+    return {&quot;exit_width_in&quot;: ew, &quot;stair_width_in&quot;: sw, &quot;occupants&quot;: int(occ),
+            &quot;travel_distance_ft&quot;: dist, &quot;bottleneck_in&quot;: neck, &quot;capacity_persons&quot;: cap,
+            &quot;required_width_in&quot;: req, &quot;flow_per_min&quot;: flow, &quot;egress_time_min&quot;: egress,
+            &quot;travel_time_min&quot;: travel}
+def _inputs_phrase(inp):
+    return f&quot;an exit of {_fmt(inp.get(&#x27;exit_width_in&#x27;))} inches, a stair of {_fmt(inp.get(&#x27;stair_width_in&#x27;))} inches, {_fmt(inp.get(&#x27;occupants&#x27;))} occupants, and a travel distance of {_fmt(inp.get(&#x27;travel_distance_ft&#x27;))} feet&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity is the bottleneck width over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The bottleneck is the smaller of the exit and the stair, which is {_fmt(res[&#x27;bottleneck_in&#x27;])}.&quot; , f&quot;The capacity is the bottleneck over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; , f&quot;The egress time is the occupants over the flow plus the travel over two hundred and ten, which is {_fmt(res[&#x27;egress_time_min&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the capacity the other way: the bottleneck times five is {_fmt(_r5(res[&#x27;bottleneck_in&#x27;] * 5))}, which is the capacity.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;capacity_persons&quot;] - res[&quot;bottleneck_in&quot;] * 5) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity {_fmt(res[&#x27;capacity_persons&#x27;])}&quot;, f&quot;required width {_fmt(res[&#x27;required_width_in&#x27;])}&quot;, f&quot;flow {_fmt(res[&#x27;flow_per_min&#x27;])}&quot;, f&quot;egress time {_fmt(res[&#x27;egress_time_min&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(100, 5001) / 10
+        if math.floor(w / 0.2) &gt; 200:
+            over += 1
+    return f&#x27;100 seeded exits: {over} with a capacity over two hundred persons and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;exit_width_in&#x27;: 72, &#x27;stair_width_in&#x27;: 60, &#x27;occupants&#x27;: 100, &#x27;travel_distance_ft&#x27;: 105}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: an exit of 72 inches, a stair of 60 inches, 100 occupants, and a travel distance of 105 feet gives capacity 300, required width 20, flow 150, egress time 1.16667.
+Equation: The capacity is the bottleneck width over two tenths, rounded down, which is 300.</pre></li><li><h2>The Capacity</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the capacity of an egress capacity calculator: the inputs below give the capacity step by step. an exit of 48 inches, a stair of 44 inches, 80 occupants, and a travel distance of 84 feet gives capacity 220, required width 16, flow 110, egress time 1.12727. The focus here is the capacity: 220.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre># egress-capacity-calculator-signature record 2: The Capacity
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ew = inp.get(&quot;exit_width_in&quot;)
+    sw = inp.get(&quot;stair_width_in&quot;)
+    occ = inp.get(&quot;occupants&quot;)
+    dist = inp.get(&quot;travel_distance_ft&quot;)
+    if not _is_num(ew) or ew &lt;= 0 or ew &gt; 500:
+        return {&quot;error&quot;: &quot;The exit width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_num(sw) or sw &lt;= 0 or sw &gt; 500:
+        return {&quot;error&quot;: &quot;The stair width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_whole(occ) or occ &lt; 1 or occ &gt; 100000:
+        return {&quot;error&quot;: &quot;The occupants must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(dist) or dist &lt;= 0 or dist &gt; 1000:
+        return {&quot;error&quot;: &quot;The travel distance must be a number greater than zero and no more than one thousand.&quot;}
+    neck = min(ew, sw)
+    cap = math.floor(neck / 0.2)
+    req = _r5(occ * 0.2)
+    flow = _r5(neck * 2.5)
+    egress = _r5(occ / flow + dist / 210)
+    travel = _r5(dist / 210)
+    return {&quot;exit_width_in&quot;: ew, &quot;stair_width_in&quot;: sw, &quot;occupants&quot;: int(occ),
+            &quot;travel_distance_ft&quot;: dist, &quot;bottleneck_in&quot;: neck, &quot;capacity_persons&quot;: cap,
+            &quot;required_width_in&quot;: req, &quot;flow_per_min&quot;: flow, &quot;egress_time_min&quot;: egress,
+            &quot;travel_time_min&quot;: travel}
+def _inputs_phrase(inp):
+    return f&quot;an exit of {_fmt(inp.get(&#x27;exit_width_in&#x27;))} inches, a stair of {_fmt(inp.get(&#x27;stair_width_in&#x27;))} inches, {_fmt(inp.get(&#x27;occupants&#x27;))} occupants, and a travel distance of {_fmt(inp.get(&#x27;travel_distance_ft&#x27;))} feet&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity is the bottleneck width over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The bottleneck is the smaller of the exit and the stair, which is {_fmt(res[&#x27;bottleneck_in&#x27;])}.&quot; , f&quot;The capacity is the bottleneck over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; , f&quot;The egress time is the occupants over the flow plus the travel over two hundred and ten, which is {_fmt(res[&#x27;egress_time_min&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the capacity the other way: the bottleneck times five is {_fmt(_r5(res[&#x27;bottleneck_in&#x27;] * 5))}, which is the capacity.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;capacity_persons&quot;] - res[&quot;bottleneck_in&quot;] * 5) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity {_fmt(res[&#x27;capacity_persons&#x27;])}&quot;, f&quot;required width {_fmt(res[&#x27;required_width_in&#x27;])}&quot;, f&quot;flow {_fmt(res[&#x27;flow_per_min&#x27;])}&quot;, f&quot;egress time {_fmt(res[&#x27;egress_time_min&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(100, 5001) / 10
+        if math.floor(w / 0.2) &gt; 200:
+            over += 1
+    return f&#x27;100 seeded exits: {over} with a capacity over two hundred persons and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;exit_width_in&#x27;: 48, &#x27;stair_width_in&#x27;: 44, &#x27;occupants&#x27;: 80, &#x27;travel_distance_ft&#x27;: 84}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;capacity&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;capacity_persons&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: an exit of 48 inches, a stair of 44 inches, 80 occupants, and a travel distance of 84 feet gives capacity 220, required width 16, flow 110, egress time 1.12727.
+Equation: The capacity is the bottleneck width over two tenths, rounded down, which is 220.
+Focus: The focus here is the capacity: 220.</pre></li><li><h2>The Required Width</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the required width of an egress capacity calculator: the inputs below give the required width step by step. an exit of 36 inches, a stair of 36 inches, 50 occupants, and a travel distance of 42 feet gives capacity 180, required width 10, flow 90, egress time 0.75556. The focus here is the required width: 10.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre># egress-capacity-calculator-signature record 3: The Required Width
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ew = inp.get(&quot;exit_width_in&quot;)
+    sw = inp.get(&quot;stair_width_in&quot;)
+    occ = inp.get(&quot;occupants&quot;)
+    dist = inp.get(&quot;travel_distance_ft&quot;)
+    if not _is_num(ew) or ew &lt;= 0 or ew &gt; 500:
+        return {&quot;error&quot;: &quot;The exit width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_num(sw) or sw &lt;= 0 or sw &gt; 500:
+        return {&quot;error&quot;: &quot;The stair width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_whole(occ) or occ &lt; 1 or occ &gt; 100000:
+        return {&quot;error&quot;: &quot;The occupants must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(dist) or dist &lt;= 0 or dist &gt; 1000:
+        return {&quot;error&quot;: &quot;The travel distance must be a number greater than zero and no more than one thousand.&quot;}
+    neck = min(ew, sw)
+    cap = math.floor(neck / 0.2)
+    req = _r5(occ * 0.2)
+    flow = _r5(neck * 2.5)
+    egress = _r5(occ / flow + dist / 210)
+    travel = _r5(dist / 210)
+    return {&quot;exit_width_in&quot;: ew, &quot;stair_width_in&quot;: sw, &quot;occupants&quot;: int(occ),
+            &quot;travel_distance_ft&quot;: dist, &quot;bottleneck_in&quot;: neck, &quot;capacity_persons&quot;: cap,
+            &quot;required_width_in&quot;: req, &quot;flow_per_min&quot;: flow, &quot;egress_time_min&quot;: egress,
+            &quot;travel_time_min&quot;: travel}
+def _inputs_phrase(inp):
+    return f&quot;an exit of {_fmt(inp.get(&#x27;exit_width_in&#x27;))} inches, a stair of {_fmt(inp.get(&#x27;stair_width_in&#x27;))} inches, {_fmt(inp.get(&#x27;occupants&#x27;))} occupants, and a travel distance of {_fmt(inp.get(&#x27;travel_distance_ft&#x27;))} feet&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity is the bottleneck width over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The bottleneck is the smaller of the exit and the stair, which is {_fmt(res[&#x27;bottleneck_in&#x27;])}.&quot; , f&quot;The capacity is the bottleneck over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; , f&quot;The egress time is the occupants over the flow plus the travel over two hundred and ten, which is {_fmt(res[&#x27;egress_time_min&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the capacity the other way: the bottleneck times five is {_fmt(_r5(res[&#x27;bottleneck_in&#x27;] * 5))}, which is the capacity.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;capacity_persons&quot;] - res[&quot;bottleneck_in&quot;] * 5) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity {_fmt(res[&#x27;capacity_persons&#x27;])}&quot;, f&quot;required width {_fmt(res[&#x27;required_width_in&#x27;])}&quot;, f&quot;flow {_fmt(res[&#x27;flow_per_min&#x27;])}&quot;, f&quot;egress time {_fmt(res[&#x27;egress_time_min&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(100, 5001) / 10
+        if math.floor(w / 0.2) &gt; 200:
+            over += 1
+    return f&#x27;100 seeded exits: {over} with a capacity over two hundred persons and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;exit_width_in&#x27;: 36, &#x27;stair_width_in&#x27;: 36, &#x27;occupants&#x27;: 50, &#x27;travel_distance_ft&#x27;: 42}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;required width&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;required_width_in&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: an exit of 36 inches, a stair of 36 inches, 50 occupants, and a travel distance of 42 feet gives capacity 180, required width 10, flow 90, egress time 0.75556.
+Equation: The capacity is the bottleneck width over two tenths, rounded down, which is 180.
+Focus: The focus here is the required width: 10.</pre></li><li><h2>The Flow</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the flow of an egress capacity calculator: the inputs below give the flow step by step. an exit of 120 inches, a stair of 100 inches, 500 occupants, and a travel distance of 210 feet gives capacity 500, required width 100, flow 250, egress time 3. The focus here is the flow: 250.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre># egress-capacity-calculator-signature record 4: The Flow
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ew = inp.get(&quot;exit_width_in&quot;)
+    sw = inp.get(&quot;stair_width_in&quot;)
+    occ = inp.get(&quot;occupants&quot;)
+    dist = inp.get(&quot;travel_distance_ft&quot;)
+    if not _is_num(ew) or ew &lt;= 0 or ew &gt; 500:
+        return {&quot;error&quot;: &quot;The exit width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_num(sw) or sw &lt;= 0 or sw &gt; 500:
+        return {&quot;error&quot;: &quot;The stair width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_whole(occ) or occ &lt; 1 or occ &gt; 100000:
+        return {&quot;error&quot;: &quot;The occupants must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(dist) or dist &lt;= 0 or dist &gt; 1000:
+        return {&quot;error&quot;: &quot;The travel distance must be a number greater than zero and no more than one thousand.&quot;}
+    neck = min(ew, sw)
+    cap = math.floor(neck / 0.2)
+    req = _r5(occ * 0.2)
+    flow = _r5(neck * 2.5)
+    egress = _r5(occ / flow + dist / 210)
+    travel = _r5(dist / 210)
+    return {&quot;exit_width_in&quot;: ew, &quot;stair_width_in&quot;: sw, &quot;occupants&quot;: int(occ),
+            &quot;travel_distance_ft&quot;: dist, &quot;bottleneck_in&quot;: neck, &quot;capacity_persons&quot;: cap,
+            &quot;required_width_in&quot;: req, &quot;flow_per_min&quot;: flow, &quot;egress_time_min&quot;: egress,
+            &quot;travel_time_min&quot;: travel}
+def _inputs_phrase(inp):
+    return f&quot;an exit of {_fmt(inp.get(&#x27;exit_width_in&#x27;))} inches, a stair of {_fmt(inp.get(&#x27;stair_width_in&#x27;))} inches, {_fmt(inp.get(&#x27;occupants&#x27;))} occupants, and a travel distance of {_fmt(inp.get(&#x27;travel_distance_ft&#x27;))} feet&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity is the bottleneck width over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The bottleneck is the smaller of the exit and the stair, which is {_fmt(res[&#x27;bottleneck_in&#x27;])}.&quot; , f&quot;The capacity is the bottleneck over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; , f&quot;The egress time is the occupants over the flow plus the travel over two hundred and ten, which is {_fmt(res[&#x27;egress_time_min&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the capacity the other way: the bottleneck times five is {_fmt(_r5(res[&#x27;bottleneck_in&#x27;] * 5))}, which is the capacity.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;capacity_persons&quot;] - res[&quot;bottleneck_in&quot;] * 5) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity {_fmt(res[&#x27;capacity_persons&#x27;])}&quot;, f&quot;required width {_fmt(res[&#x27;required_width_in&#x27;])}&quot;, f&quot;flow {_fmt(res[&#x27;flow_per_min&#x27;])}&quot;, f&quot;egress time {_fmt(res[&#x27;egress_time_min&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(100, 5001) / 10
+        if math.floor(w / 0.2) &gt; 200:
+            over += 1
+    return f&#x27;100 seeded exits: {over} with a capacity over two hundred persons and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;exit_width_in&#x27;: 120, &#x27;stair_width_in&#x27;: 100, &#x27;occupants&#x27;: 500, &#x27;travel_distance_ft&#x27;: 210}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;flow&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;flow_per_min&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: an exit of 120 inches, a stair of 100 inches, 500 occupants, and a travel distance of 210 feet gives capacity 500, required width 100, flow 250, egress time 3.
+Equation: The capacity is the bottleneck width over two tenths, rounded down, which is 500.
+Focus: The focus here is the flow: 250.</pre></li><li><h2>A Smallest Exit</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. an exit of 10 inches, a stair of 10 inches, 1 occupants, and a travel distance of 1 feet gives capacity 50, required width 0.20000, flow 25, egress time 0.04476.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre># egress-capacity-calculator-signature record 5: A Smallest Exit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ew = inp.get(&quot;exit_width_in&quot;)
+    sw = inp.get(&quot;stair_width_in&quot;)
+    occ = inp.get(&quot;occupants&quot;)
+    dist = inp.get(&quot;travel_distance_ft&quot;)
+    if not _is_num(ew) or ew &lt;= 0 or ew &gt; 500:
+        return {&quot;error&quot;: &quot;The exit width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_num(sw) or sw &lt;= 0 or sw &gt; 500:
+        return {&quot;error&quot;: &quot;The stair width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_whole(occ) or occ &lt; 1 or occ &gt; 100000:
+        return {&quot;error&quot;: &quot;The occupants must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(dist) or dist &lt;= 0 or dist &gt; 1000:
+        return {&quot;error&quot;: &quot;The travel distance must be a number greater than zero and no more than one thousand.&quot;}
+    neck = min(ew, sw)
+    cap = math.floor(neck / 0.2)
+    req = _r5(occ * 0.2)
+    flow = _r5(neck * 2.5)
+    egress = _r5(occ / flow + dist / 210)
+    travel = _r5(dist / 210)
+    return {&quot;exit_width_in&quot;: ew, &quot;stair_width_in&quot;: sw, &quot;occupants&quot;: int(occ),
+            &quot;travel_distance_ft&quot;: dist, &quot;bottleneck_in&quot;: neck, &quot;capacity_persons&quot;: cap,
+            &quot;required_width_in&quot;: req, &quot;flow_per_min&quot;: flow, &quot;egress_time_min&quot;: egress,
+            &quot;travel_time_min&quot;: travel}
+def _inputs_phrase(inp):
+    return f&quot;an exit of {_fmt(inp.get(&#x27;exit_width_in&#x27;))} inches, a stair of {_fmt(inp.get(&#x27;stair_width_in&#x27;))} inches, {_fmt(inp.get(&#x27;occupants&#x27;))} occupants, and a travel distance of {_fmt(inp.get(&#x27;travel_distance_ft&#x27;))} feet&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity is the bottleneck width over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The bottleneck is the smaller of the exit and the stair, which is {_fmt(res[&#x27;bottleneck_in&#x27;])}.&quot; , f&quot;The capacity is the bottleneck over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; , f&quot;The egress time is the occupants over the flow plus the travel over two hundred and ten, which is {_fmt(res[&#x27;egress_time_min&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the capacity the other way: the bottleneck times five is {_fmt(_r5(res[&#x27;bottleneck_in&#x27;] * 5))}, which is the capacity.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;capacity_persons&quot;] - res[&quot;bottleneck_in&quot;] * 5) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity {_fmt(res[&#x27;capacity_persons&#x27;])}&quot;, f&quot;required width {_fmt(res[&#x27;required_width_in&#x27;])}&quot;, f&quot;flow {_fmt(res[&#x27;flow_per_min&#x27;])}&quot;, f&quot;egress time {_fmt(res[&#x27;egress_time_min&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(100, 5001) / 10
+        if math.floor(w / 0.2) &gt; 200:
+            over += 1
+    return f&#x27;100 seeded exits: {over} with a capacity over two hundred persons and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;exit_width_in&#x27;: 10, &#x27;stair_width_in&#x27;: 10, &#x27;occupants&#x27;: 1, &#x27;travel_distance_ft&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: an exit of 10 inches, a stair of 10 inches, 1 occupants, and a travel distance of 1 feet gives capacity 50, required width 0.20000, flow 25, egress time 0.04476.
+Equation: The capacity is the bottleneck width over two tenths, rounded down, which is 50.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. an exit of 0 inches, a stair of 60 inches, 100 occupants, and a travel distance of 105 feet is rejected: The exit width must be a number greater than zero and no more than five hundred.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre># egress-capacity-calculator-signature record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ew = inp.get(&quot;exit_width_in&quot;)
+    sw = inp.get(&quot;stair_width_in&quot;)
+    occ = inp.get(&quot;occupants&quot;)
+    dist = inp.get(&quot;travel_distance_ft&quot;)
+    if not _is_num(ew) or ew &lt;= 0 or ew &gt; 500:
+        return {&quot;error&quot;: &quot;The exit width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_num(sw) or sw &lt;= 0 or sw &gt; 500:
+        return {&quot;error&quot;: &quot;The stair width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_whole(occ) or occ &lt; 1 or occ &gt; 100000:
+        return {&quot;error&quot;: &quot;The occupants must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(dist) or dist &lt;= 0 or dist &gt; 1000:
+        return {&quot;error&quot;: &quot;The travel distance must be a number greater than zero and no more than one thousand.&quot;}
+    neck = min(ew, sw)
+    cap = math.floor(neck / 0.2)
+    req = _r5(occ * 0.2)
+    flow = _r5(neck * 2.5)
+    egress = _r5(occ / flow + dist / 210)
+    travel = _r5(dist / 210)
+    return {&quot;exit_width_in&quot;: ew, &quot;stair_width_in&quot;: sw, &quot;occupants&quot;: int(occ),
+            &quot;travel_distance_ft&quot;: dist, &quot;bottleneck_in&quot;: neck, &quot;capacity_persons&quot;: cap,
+            &quot;required_width_in&quot;: req, &quot;flow_per_min&quot;: flow, &quot;egress_time_min&quot;: egress,
+            &quot;travel_time_min&quot;: travel}
+def _inputs_phrase(inp):
+    return f&quot;an exit of {_fmt(inp.get(&#x27;exit_width_in&#x27;))} inches, a stair of {_fmt(inp.get(&#x27;stair_width_in&#x27;))} inches, {_fmt(inp.get(&#x27;occupants&#x27;))} occupants, and a travel distance of {_fmt(inp.get(&#x27;travel_distance_ft&#x27;))} feet&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity is the bottleneck width over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The bottleneck is the smaller of the exit and the stair, which is {_fmt(res[&#x27;bottleneck_in&#x27;])}.&quot; , f&quot;The capacity is the bottleneck over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; , f&quot;The egress time is the occupants over the flow plus the travel over two hundred and ten, which is {_fmt(res[&#x27;egress_time_min&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the capacity the other way: the bottleneck times five is {_fmt(_r5(res[&#x27;bottleneck_in&#x27;] * 5))}, which is the capacity.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;capacity_persons&quot;] - res[&quot;bottleneck_in&quot;] * 5) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity {_fmt(res[&#x27;capacity_persons&#x27;])}&quot;, f&quot;required width {_fmt(res[&#x27;required_width_in&#x27;])}&quot;, f&quot;flow {_fmt(res[&#x27;flow_per_min&#x27;])}&quot;, f&quot;egress time {_fmt(res[&#x27;egress_time_min&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(100, 5001) / 10
+        if math.floor(w / 0.2) &gt; 200:
+            over += 1
+    return f&#x27;100 seeded exits: {over} with a capacity over two hundred persons and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;exit_width_in&#x27;: 0, &#x27;stair_width_in&#x27;: 60, &#x27;occupants&#x27;: 100, &#x27;travel_distance_ft&#x27;: 105}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: an exit of 0 inches, a stair of 60 inches, 100 occupants, and a travel distance of 105 feet is rejected: The exit width must be a number greater than zero and no more than five hundred.</pre></li><li><h2>The Largest Exit</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. an exit of 500 inches, a stair of 500 inches, 100000 occupants, and a travel distance of 1000 feet gives capacity 2500, required width 20000, flow 1250, egress time 84.76190.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre># egress-capacity-calculator-signature record 7: The Largest Exit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ew = inp.get(&quot;exit_width_in&quot;)
+    sw = inp.get(&quot;stair_width_in&quot;)
+    occ = inp.get(&quot;occupants&quot;)
+    dist = inp.get(&quot;travel_distance_ft&quot;)
+    if not _is_num(ew) or ew &lt;= 0 or ew &gt; 500:
+        return {&quot;error&quot;: &quot;The exit width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_num(sw) or sw &lt;= 0 or sw &gt; 500:
+        return {&quot;error&quot;: &quot;The stair width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_whole(occ) or occ &lt; 1 or occ &gt; 100000:
+        return {&quot;error&quot;: &quot;The occupants must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(dist) or dist &lt;= 0 or dist &gt; 1000:
+        return {&quot;error&quot;: &quot;The travel distance must be a number greater than zero and no more than one thousand.&quot;}
+    neck = min(ew, sw)
+    cap = math.floor(neck / 0.2)
+    req = _r5(occ * 0.2)
+    flow = _r5(neck * 2.5)
+    egress = _r5(occ / flow + dist / 210)
+    travel = _r5(dist / 210)
+    return {&quot;exit_width_in&quot;: ew, &quot;stair_width_in&quot;: sw, &quot;occupants&quot;: int(occ),
+            &quot;travel_distance_ft&quot;: dist, &quot;bottleneck_in&quot;: neck, &quot;capacity_persons&quot;: cap,
+            &quot;required_width_in&quot;: req, &quot;flow_per_min&quot;: flow, &quot;egress_time_min&quot;: egress,
+            &quot;travel_time_min&quot;: travel}
+def _inputs_phrase(inp):
+    return f&quot;an exit of {_fmt(inp.get(&#x27;exit_width_in&#x27;))} inches, a stair of {_fmt(inp.get(&#x27;stair_width_in&#x27;))} inches, {_fmt(inp.get(&#x27;occupants&#x27;))} occupants, and a travel distance of {_fmt(inp.get(&#x27;travel_distance_ft&#x27;))} feet&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity is the bottleneck width over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The bottleneck is the smaller of the exit and the stair, which is {_fmt(res[&#x27;bottleneck_in&#x27;])}.&quot; , f&quot;The capacity is the bottleneck over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; , f&quot;The egress time is the occupants over the flow plus the travel over two hundred and ten, which is {_fmt(res[&#x27;egress_time_min&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the capacity the other way: the bottleneck times five is {_fmt(_r5(res[&#x27;bottleneck_in&#x27;] * 5))}, which is the capacity.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;capacity_persons&quot;] - res[&quot;bottleneck_in&quot;] * 5) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity {_fmt(res[&#x27;capacity_persons&#x27;])}&quot;, f&quot;required width {_fmt(res[&#x27;required_width_in&#x27;])}&quot;, f&quot;flow {_fmt(res[&#x27;flow_per_min&#x27;])}&quot;, f&quot;egress time {_fmt(res[&#x27;egress_time_min&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(100, 5001) / 10
+        if math.floor(w / 0.2) &gt; 200:
+            over += 1
+    return f&#x27;100 seeded exits: {over} with a capacity over two hundred persons and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;exit_width_in&#x27;: 500, &#x27;stair_width_in&#x27;: 500, &#x27;occupants&#x27;: 100000, &#x27;travel_distance_ft&#x27;: 1000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: an exit of 500 inches, a stair of 500 inches, 100000 occupants, and a travel distance of 1000 feet gives capacity 2500, required width 20000, flow 1250, egress time 84.76190.
+Equation: The capacity is the bottleneck width over two tenths, rounded down, which is 2500.</pre></li><li><h2>A Large Egress Capacity Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large egress capacity calculator follows the same rules as a small one: only the size changes. an exit of 200 inches, a stair of 180 inches, 1000 occupants, and a travel distance of 420 feet gives capacity 900, required width 200, flow 450, egress time 4.22222.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre># egress-capacity-calculator-signature record 8: A Large Egress Capacity Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ew = inp.get(&quot;exit_width_in&quot;)
+    sw = inp.get(&quot;stair_width_in&quot;)
+    occ = inp.get(&quot;occupants&quot;)
+    dist = inp.get(&quot;travel_distance_ft&quot;)
+    if not _is_num(ew) or ew &lt;= 0 or ew &gt; 500:
+        return {&quot;error&quot;: &quot;The exit width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_num(sw) or sw &lt;= 0 or sw &gt; 500:
+        return {&quot;error&quot;: &quot;The stair width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_whole(occ) or occ &lt; 1 or occ &gt; 100000:
+        return {&quot;error&quot;: &quot;The occupants must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(dist) or dist &lt;= 0 or dist &gt; 1000:
+        return {&quot;error&quot;: &quot;The travel distance must be a number greater than zero and no more than one thousand.&quot;}
+    neck = min(ew, sw)
+    cap = math.floor(neck / 0.2)
+    req = _r5(occ * 0.2)
+    flow = _r5(neck * 2.5)
+    egress = _r5(occ / flow + dist / 210)
+    travel = _r5(dist / 210)
+    return {&quot;exit_width_in&quot;: ew, &quot;stair_width_in&quot;: sw, &quot;occupants&quot;: int(occ),
+            &quot;travel_distance_ft&quot;: dist, &quot;bottleneck_in&quot;: neck, &quot;capacity_persons&quot;: cap,
+            &quot;required_width_in&quot;: req, &quot;flow_per_min&quot;: flow, &quot;egress_time_min&quot;: egress,
+            &quot;travel_time_min&quot;: travel}
+def _inputs_phrase(inp):
+    return f&quot;an exit of {_fmt(inp.get(&#x27;exit_width_in&#x27;))} inches, a stair of {_fmt(inp.get(&#x27;stair_width_in&#x27;))} inches, {_fmt(inp.get(&#x27;occupants&#x27;))} occupants, and a travel distance of {_fmt(inp.get(&#x27;travel_distance_ft&#x27;))} feet&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity is the bottleneck width over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The bottleneck is the smaller of the exit and the stair, which is {_fmt(res[&#x27;bottleneck_in&#x27;])}.&quot; , f&quot;The capacity is the bottleneck over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; , f&quot;The egress time is the occupants over the flow plus the travel over two hundred and ten, which is {_fmt(res[&#x27;egress_time_min&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the capacity the other way: the bottleneck times five is {_fmt(_r5(res[&#x27;bottleneck_in&#x27;] * 5))}, which is the capacity.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;capacity_persons&quot;] - res[&quot;bottleneck_in&quot;] * 5) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity {_fmt(res[&#x27;capacity_persons&#x27;])}&quot;, f&quot;required width {_fmt(res[&#x27;required_width_in&#x27;])}&quot;, f&quot;flow {_fmt(res[&#x27;flow_per_min&#x27;])}&quot;, f&quot;egress time {_fmt(res[&#x27;egress_time_min&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(100, 5001) / 10
+        if math.floor(w / 0.2) &gt; 200:
+            over += 1
+    return f&#x27;100 seeded exits: {over} with a capacity over two hundred persons and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;exit_width_in&#x27;: 200, &#x27;stair_width_in&#x27;: 180, &#x27;occupants&#x27;: 1000, &#x27;travel_distance_ft&#x27;: 420}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: an exit of 200 inches, a stair of 180 inches, 1000 occupants, and a travel distance of 420 feet gives capacity 900, required width 200, flow 450, egress time 4.22222.
+Equation: The capacity is the bottleneck width over two tenths, rounded down, which is 900.</pre></li><li><h2>A Small Egress Capacity Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small egress capacity calculator follows the same rules as a large one: only the size changes. an exit of 20 inches, a stair of 16 inches, 10 occupants, and a travel distance of 21 feet gives capacity 80, required width 2, flow 40, egress time 0.35000.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre># egress-capacity-calculator-signature record 9: A Small Egress Capacity Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ew = inp.get(&quot;exit_width_in&quot;)
+    sw = inp.get(&quot;stair_width_in&quot;)
+    occ = inp.get(&quot;occupants&quot;)
+    dist = inp.get(&quot;travel_distance_ft&quot;)
+    if not _is_num(ew) or ew &lt;= 0 or ew &gt; 500:
+        return {&quot;error&quot;: &quot;The exit width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_num(sw) or sw &lt;= 0 or sw &gt; 500:
+        return {&quot;error&quot;: &quot;The stair width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_whole(occ) or occ &lt; 1 or occ &gt; 100000:
+        return {&quot;error&quot;: &quot;The occupants must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(dist) or dist &lt;= 0 or dist &gt; 1000:
+        return {&quot;error&quot;: &quot;The travel distance must be a number greater than zero and no more than one thousand.&quot;}
+    neck = min(ew, sw)
+    cap = math.floor(neck / 0.2)
+    req = _r5(occ * 0.2)
+    flow = _r5(neck * 2.5)
+    egress = _r5(occ / flow + dist / 210)
+    travel = _r5(dist / 210)
+    return {&quot;exit_width_in&quot;: ew, &quot;stair_width_in&quot;: sw, &quot;occupants&quot;: int(occ),
+            &quot;travel_distance_ft&quot;: dist, &quot;bottleneck_in&quot;: neck, &quot;capacity_persons&quot;: cap,
+            &quot;required_width_in&quot;: req, &quot;flow_per_min&quot;: flow, &quot;egress_time_min&quot;: egress,
+            &quot;travel_time_min&quot;: travel}
+def _inputs_phrase(inp):
+    return f&quot;an exit of {_fmt(inp.get(&#x27;exit_width_in&#x27;))} inches, a stair of {_fmt(inp.get(&#x27;stair_width_in&#x27;))} inches, {_fmt(inp.get(&#x27;occupants&#x27;))} occupants, and a travel distance of {_fmt(inp.get(&#x27;travel_distance_ft&#x27;))} feet&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity is the bottleneck width over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The bottleneck is the smaller of the exit and the stair, which is {_fmt(res[&#x27;bottleneck_in&#x27;])}.&quot; , f&quot;The capacity is the bottleneck over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; , f&quot;The egress time is the occupants over the flow plus the travel over two hundred and ten, which is {_fmt(res[&#x27;egress_time_min&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the capacity the other way: the bottleneck times five is {_fmt(_r5(res[&#x27;bottleneck_in&#x27;] * 5))}, which is the capacity.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;capacity_persons&quot;] - res[&quot;bottleneck_in&quot;] * 5) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity {_fmt(res[&#x27;capacity_persons&#x27;])}&quot;, f&quot;required width {_fmt(res[&#x27;required_width_in&#x27;])}&quot;, f&quot;flow {_fmt(res[&#x27;flow_per_min&#x27;])}&quot;, f&quot;egress time {_fmt(res[&#x27;egress_time_min&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(100, 5001) / 10
+        if math.floor(w / 0.2) &gt; 200:
+            over += 1
+    return f&#x27;100 seeded exits: {over} with a capacity over two hundred persons and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;exit_width_in&#x27;: 20, &#x27;stair_width_in&#x27;: 16, &#x27;occupants&#x27;: 10, &#x27;travel_distance_ft&#x27;: 21}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: an exit of 20 inches, a stair of 16 inches, 10 occupants, and a travel distance of 21 feet gives capacity 80, required width 2, flow 40, egress time 0.35000.
+Equation: The capacity is the bottleneck width over two tenths, rounded down, which is 80.</pre></li><li><h2>A Whole-Number Egress Capacity Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. an exit of 60 inches, a stair of 48 inches, 120 occupants, and a travel distance of 105 feet gives capacity 240, required width 24, flow 120, egress time 1.50000.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre># egress-capacity-calculator-signature record 10: A Whole-Number Egress Capacity Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ew = inp.get(&quot;exit_width_in&quot;)
+    sw = inp.get(&quot;stair_width_in&quot;)
+    occ = inp.get(&quot;occupants&quot;)
+    dist = inp.get(&quot;travel_distance_ft&quot;)
+    if not _is_num(ew) or ew &lt;= 0 or ew &gt; 500:
+        return {&quot;error&quot;: &quot;The exit width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_num(sw) or sw &lt;= 0 or sw &gt; 500:
+        return {&quot;error&quot;: &quot;The stair width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_whole(occ) or occ &lt; 1 or occ &gt; 100000:
+        return {&quot;error&quot;: &quot;The occupants must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(dist) or dist &lt;= 0 or dist &gt; 1000:
+        return {&quot;error&quot;: &quot;The travel distance must be a number greater than zero and no more than one thousand.&quot;}
+    neck = min(ew, sw)
+    cap = math.floor(neck / 0.2)
+    req = _r5(occ * 0.2)
+    flow = _r5(neck * 2.5)
+    egress = _r5(occ / flow + dist / 210)
+    travel = _r5(dist / 210)
+    return {&quot;exit_width_in&quot;: ew, &quot;stair_width_in&quot;: sw, &quot;occupants&quot;: int(occ),
+            &quot;travel_distance_ft&quot;: dist, &quot;bottleneck_in&quot;: neck, &quot;capacity_persons&quot;: cap,
+            &quot;required_width_in&quot;: req, &quot;flow_per_min&quot;: flow, &quot;egress_time_min&quot;: egress,
+            &quot;travel_time_min&quot;: travel}
+def _inputs_phrase(inp):
+    return f&quot;an exit of {_fmt(inp.get(&#x27;exit_width_in&#x27;))} inches, a stair of {_fmt(inp.get(&#x27;stair_width_in&#x27;))} inches, {_fmt(inp.get(&#x27;occupants&#x27;))} occupants, and a travel distance of {_fmt(inp.get(&#x27;travel_distance_ft&#x27;))} feet&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity is the bottleneck width over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The bottleneck is the smaller of the exit and the stair, which is {_fmt(res[&#x27;bottleneck_in&#x27;])}.&quot; , f&quot;The capacity is the bottleneck over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; , f&quot;The egress time is the occupants over the flow plus the travel over two hundred and ten, which is {_fmt(res[&#x27;egress_time_min&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the capacity the other way: the bottleneck times five is {_fmt(_r5(res[&#x27;bottleneck_in&#x27;] * 5))}, which is the capacity.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;capacity_persons&quot;] - res[&quot;bottleneck_in&quot;] * 5) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity {_fmt(res[&#x27;capacity_persons&#x27;])}&quot;, f&quot;required width {_fmt(res[&#x27;required_width_in&#x27;])}&quot;, f&quot;flow {_fmt(res[&#x27;flow_per_min&#x27;])}&quot;, f&quot;egress time {_fmt(res[&#x27;egress_time_min&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(100, 5001) / 10
+        if math.floor(w / 0.2) &gt; 200:
+            over += 1
+    return f&#x27;100 seeded exits: {over} with a capacity over two hundred persons and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;exit_width_in&#x27;: 60, &#x27;stair_width_in&#x27;: 48, &#x27;occupants&#x27;: 120, &#x27;travel_distance_ft&#x27;: 105}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: an exit of 60 inches, a stair of 48 inches, 120 occupants, and a travel distance of 105 feet gives capacity 240, required width 24, flow 120, egress time 1.50000.
+Equation: The capacity is the bottleneck width over two tenths, rounded down, which is 240.</pre></li><li><h2>A Decimal Exit</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. an exit of 72.50000 inches, a stair of 60.50000 inches, 100 occupants, and a travel distance of 105.50000 feet gives capacity 302, required width 20, flow 151.25000, egress time 1.16354.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre># egress-capacity-calculator-signature record 11: A Decimal Exit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ew = inp.get(&quot;exit_width_in&quot;)
+    sw = inp.get(&quot;stair_width_in&quot;)
+    occ = inp.get(&quot;occupants&quot;)
+    dist = inp.get(&quot;travel_distance_ft&quot;)
+    if not _is_num(ew) or ew &lt;= 0 or ew &gt; 500:
+        return {&quot;error&quot;: &quot;The exit width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_num(sw) or sw &lt;= 0 or sw &gt; 500:
+        return {&quot;error&quot;: &quot;The stair width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_whole(occ) or occ &lt; 1 or occ &gt; 100000:
+        return {&quot;error&quot;: &quot;The occupants must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(dist) or dist &lt;= 0 or dist &gt; 1000:
+        return {&quot;error&quot;: &quot;The travel distance must be a number greater than zero and no more than one thousand.&quot;}
+    neck = min(ew, sw)
+    cap = math.floor(neck / 0.2)
+    req = _r5(occ * 0.2)
+    flow = _r5(neck * 2.5)
+    egress = _r5(occ / flow + dist / 210)
+    travel = _r5(dist / 210)
+    return {&quot;exit_width_in&quot;: ew, &quot;stair_width_in&quot;: sw, &quot;occupants&quot;: int(occ),
+            &quot;travel_distance_ft&quot;: dist, &quot;bottleneck_in&quot;: neck, &quot;capacity_persons&quot;: cap,
+            &quot;required_width_in&quot;: req, &quot;flow_per_min&quot;: flow, &quot;egress_time_min&quot;: egress,
+            &quot;travel_time_min&quot;: travel}
+def _inputs_phrase(inp):
+    return f&quot;an exit of {_fmt(inp.get(&#x27;exit_width_in&#x27;))} inches, a stair of {_fmt(inp.get(&#x27;stair_width_in&#x27;))} inches, {_fmt(inp.get(&#x27;occupants&#x27;))} occupants, and a travel distance of {_fmt(inp.get(&#x27;travel_distance_ft&#x27;))} feet&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity is the bottleneck width over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The bottleneck is the smaller of the exit and the stair, which is {_fmt(res[&#x27;bottleneck_in&#x27;])}.&quot; , f&quot;The capacity is the bottleneck over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; , f&quot;The egress time is the occupants over the flow plus the travel over two hundred and ten, which is {_fmt(res[&#x27;egress_time_min&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the capacity the other way: the bottleneck times five is {_fmt(_r5(res[&#x27;bottleneck_in&#x27;] * 5))}, which is the capacity.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;capacity_persons&quot;] - res[&quot;bottleneck_in&quot;] * 5) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity {_fmt(res[&#x27;capacity_persons&#x27;])}&quot;, f&quot;required width {_fmt(res[&#x27;required_width_in&#x27;])}&quot;, f&quot;flow {_fmt(res[&#x27;flow_per_min&#x27;])}&quot;, f&quot;egress time {_fmt(res[&#x27;egress_time_min&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(100, 5001) / 10
+        if math.floor(w / 0.2) &gt; 200:
+            over += 1
+    return f&#x27;100 seeded exits: {over} with a capacity over two hundred persons and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;exit_width_in&#x27;: 72.5, &#x27;stair_width_in&#x27;: 60.5, &#x27;occupants&#x27;: 100, &#x27;travel_distance_ft&#x27;: 105.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: an exit of 72.50000 inches, a stair of 60.50000 inches, 100 occupants, and a travel distance of 105.50000 feet gives capacity 302, required width 20, flow 151.25000, egress time 1.16354.
+Equation: The capacity is the bottleneck width over two tenths, rounded down, which is 302.</pre></li><li><h2>The Egress Time</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the egress time of an egress capacity calculator: the inputs below give the egress time step by step. an exit of 48 inches, a stair of 44 inches, 80 occupants, and a travel distance of 84 feet gives capacity 220, required width 16, flow 110, egress time 1.12727. The focus here is the egress time: 1.12727.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre># egress-capacity-calculator-signature record 12: The Egress Time
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ew = inp.get(&quot;exit_width_in&quot;)
+    sw = inp.get(&quot;stair_width_in&quot;)
+    occ = inp.get(&quot;occupants&quot;)
+    dist = inp.get(&quot;travel_distance_ft&quot;)
+    if not _is_num(ew) or ew &lt;= 0 or ew &gt; 500:
+        return {&quot;error&quot;: &quot;The exit width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_num(sw) or sw &lt;= 0 or sw &gt; 500:
+        return {&quot;error&quot;: &quot;The stair width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_whole(occ) or occ &lt; 1 or occ &gt; 100000:
+        return {&quot;error&quot;: &quot;The occupants must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(dist) or dist &lt;= 0 or dist &gt; 1000:
+        return {&quot;error&quot;: &quot;The travel distance must be a number greater than zero and no more than one thousand.&quot;}
+    neck = min(ew, sw)
+    cap = math.floor(neck / 0.2)
+    req = _r5(occ * 0.2)
+    flow = _r5(neck * 2.5)
+    egress = _r5(occ / flow + dist / 210)
+    travel = _r5(dist / 210)
+    return {&quot;exit_width_in&quot;: ew, &quot;stair_width_in&quot;: sw, &quot;occupants&quot;: int(occ),
+            &quot;travel_distance_ft&quot;: dist, &quot;bottleneck_in&quot;: neck, &quot;capacity_persons&quot;: cap,
+            &quot;required_width_in&quot;: req, &quot;flow_per_min&quot;: flow, &quot;egress_time_min&quot;: egress,
+            &quot;travel_time_min&quot;: travel}
+def _inputs_phrase(inp):
+    return f&quot;an exit of {_fmt(inp.get(&#x27;exit_width_in&#x27;))} inches, a stair of {_fmt(inp.get(&#x27;stair_width_in&#x27;))} inches, {_fmt(inp.get(&#x27;occupants&#x27;))} occupants, and a travel distance of {_fmt(inp.get(&#x27;travel_distance_ft&#x27;))} feet&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity is the bottleneck width over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The bottleneck is the smaller of the exit and the stair, which is {_fmt(res[&#x27;bottleneck_in&#x27;])}.&quot; , f&quot;The capacity is the bottleneck over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; , f&quot;The egress time is the occupants over the flow plus the travel over two hundred and ten, which is {_fmt(res[&#x27;egress_time_min&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the capacity the other way: the bottleneck times five is {_fmt(_r5(res[&#x27;bottleneck_in&#x27;] * 5))}, which is the capacity.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;capacity_persons&quot;] - res[&quot;bottleneck_in&quot;] * 5) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity {_fmt(res[&#x27;capacity_persons&#x27;])}&quot;, f&quot;required width {_fmt(res[&#x27;required_width_in&#x27;])}&quot;, f&quot;flow {_fmt(res[&#x27;flow_per_min&#x27;])}&quot;, f&quot;egress time {_fmt(res[&#x27;egress_time_min&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(100, 5001) / 10
+        if math.floor(w / 0.2) &gt; 200:
+            over += 1
+    return f&#x27;100 seeded exits: {over} with a capacity over two hundred persons and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;exit_width_in&#x27;: 48, &#x27;stair_width_in&#x27;: 44, &#x27;occupants&#x27;: 80, &#x27;travel_distance_ft&#x27;: 84}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;egress time&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;egress_time_min&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: an exit of 48 inches, a stair of 44 inches, 80 occupants, and a travel distance of 84 feet gives capacity 220, required width 16, flow 110, egress time 1.12727.
+Equation: The capacity is the bottleneck width over two tenths, rounded down, which is 220.
+Focus: The focus here is the egress time: 1.12727.</pre></li><li><h2>The Capacity, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the capacity, again of an egress capacity calculator: the inputs below give the capacity, again step by step. an exit of 36 inches, a stair of 36 inches, 50 occupants, and a travel distance of 42 feet gives capacity 180, required width 10, flow 90, egress time 0.75556. The focus here is the capacity, again: 180.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre># egress-capacity-calculator-signature record 13: The Capacity, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ew = inp.get(&quot;exit_width_in&quot;)
+    sw = inp.get(&quot;stair_width_in&quot;)
+    occ = inp.get(&quot;occupants&quot;)
+    dist = inp.get(&quot;travel_distance_ft&quot;)
+    if not _is_num(ew) or ew &lt;= 0 or ew &gt; 500:
+        return {&quot;error&quot;: &quot;The exit width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_num(sw) or sw &lt;= 0 or sw &gt; 500:
+        return {&quot;error&quot;: &quot;The stair width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_whole(occ) or occ &lt; 1 or occ &gt; 100000:
+        return {&quot;error&quot;: &quot;The occupants must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(dist) or dist &lt;= 0 or dist &gt; 1000:
+        return {&quot;error&quot;: &quot;The travel distance must be a number greater than zero and no more than one thousand.&quot;}
+    neck = min(ew, sw)
+    cap = math.floor(neck / 0.2)
+    req = _r5(occ * 0.2)
+    flow = _r5(neck * 2.5)
+    egress = _r5(occ / flow + dist / 210)
+    travel = _r5(dist / 210)
+    return {&quot;exit_width_in&quot;: ew, &quot;stair_width_in&quot;: sw, &quot;occupants&quot;: int(occ),
+            &quot;travel_distance_ft&quot;: dist, &quot;bottleneck_in&quot;: neck, &quot;capacity_persons&quot;: cap,
+            &quot;required_width_in&quot;: req, &quot;flow_per_min&quot;: flow, &quot;egress_time_min&quot;: egress,
+            &quot;travel_time_min&quot;: travel}
+def _inputs_phrase(inp):
+    return f&quot;an exit of {_fmt(inp.get(&#x27;exit_width_in&#x27;))} inches, a stair of {_fmt(inp.get(&#x27;stair_width_in&#x27;))} inches, {_fmt(inp.get(&#x27;occupants&#x27;))} occupants, and a travel distance of {_fmt(inp.get(&#x27;travel_distance_ft&#x27;))} feet&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity is the bottleneck width over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The bottleneck is the smaller of the exit and the stair, which is {_fmt(res[&#x27;bottleneck_in&#x27;])}.&quot; , f&quot;The capacity is the bottleneck over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; , f&quot;The egress time is the occupants over the flow plus the travel over two hundred and ten, which is {_fmt(res[&#x27;egress_time_min&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the capacity the other way: the bottleneck times five is {_fmt(_r5(res[&#x27;bottleneck_in&#x27;] * 5))}, which is the capacity.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;capacity_persons&quot;] - res[&quot;bottleneck_in&quot;] * 5) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity {_fmt(res[&#x27;capacity_persons&#x27;])}&quot;, f&quot;required width {_fmt(res[&#x27;required_width_in&#x27;])}&quot;, f&quot;flow {_fmt(res[&#x27;flow_per_min&#x27;])}&quot;, f&quot;egress time {_fmt(res[&#x27;egress_time_min&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(100, 5001) / 10
+        if math.floor(w / 0.2) &gt; 200:
+            over += 1
+    return f&#x27;100 seeded exits: {over} with a capacity over two hundred persons and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;exit_width_in&#x27;: 36, &#x27;stair_width_in&#x27;: 36, &#x27;occupants&#x27;: 50, &#x27;travel_distance_ft&#x27;: 42}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;capacity, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;capacity_persons&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: an exit of 36 inches, a stair of 36 inches, 50 occupants, and a travel distance of 42 feet gives capacity 180, required width 10, flow 90, egress time 0.75556.
+Equation: The capacity is the bottleneck width over two tenths, rounded down, which is 180.
+Focus: The focus here is the capacity, again: 180.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. an exit of 72 inches, a stair of 60 inches, 100 occupants, and a travel distance of 105 feet gives capacity 300, required width 20, flow 150, egress time 1.16667.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre># egress-capacity-calculator-signature record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ew = inp.get(&quot;exit_width_in&quot;)
+    sw = inp.get(&quot;stair_width_in&quot;)
+    occ = inp.get(&quot;occupants&quot;)
+    dist = inp.get(&quot;travel_distance_ft&quot;)
+    if not _is_num(ew) or ew &lt;= 0 or ew &gt; 500:
+        return {&quot;error&quot;: &quot;The exit width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_num(sw) or sw &lt;= 0 or sw &gt; 500:
+        return {&quot;error&quot;: &quot;The stair width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_whole(occ) or occ &lt; 1 or occ &gt; 100000:
+        return {&quot;error&quot;: &quot;The occupants must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(dist) or dist &lt;= 0 or dist &gt; 1000:
+        return {&quot;error&quot;: &quot;The travel distance must be a number greater than zero and no more than one thousand.&quot;}
+    neck = min(ew, sw)
+    cap = math.floor(neck / 0.2)
+    req = _r5(occ * 0.2)
+    flow = _r5(neck * 2.5)
+    egress = _r5(occ / flow + dist / 210)
+    travel = _r5(dist / 210)
+    return {&quot;exit_width_in&quot;: ew, &quot;stair_width_in&quot;: sw, &quot;occupants&quot;: int(occ),
+            &quot;travel_distance_ft&quot;: dist, &quot;bottleneck_in&quot;: neck, &quot;capacity_persons&quot;: cap,
+            &quot;required_width_in&quot;: req, &quot;flow_per_min&quot;: flow, &quot;egress_time_min&quot;: egress,
+            &quot;travel_time_min&quot;: travel}
+def _inputs_phrase(inp):
+    return f&quot;an exit of {_fmt(inp.get(&#x27;exit_width_in&#x27;))} inches, a stair of {_fmt(inp.get(&#x27;stair_width_in&#x27;))} inches, {_fmt(inp.get(&#x27;occupants&#x27;))} occupants, and a travel distance of {_fmt(inp.get(&#x27;travel_distance_ft&#x27;))} feet&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity is the bottleneck width over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The bottleneck is the smaller of the exit and the stair, which is {_fmt(res[&#x27;bottleneck_in&#x27;])}.&quot; , f&quot;The capacity is the bottleneck over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; , f&quot;The egress time is the occupants over the flow plus the travel over two hundred and ten, which is {_fmt(res[&#x27;egress_time_min&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the capacity the other way: the bottleneck times five is {_fmt(_r5(res[&#x27;bottleneck_in&#x27;] * 5))}, which is the capacity.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;capacity_persons&quot;] - res[&quot;bottleneck_in&quot;] * 5) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity {_fmt(res[&#x27;capacity_persons&#x27;])}&quot;, f&quot;required width {_fmt(res[&#x27;required_width_in&#x27;])}&quot;, f&quot;flow {_fmt(res[&#x27;flow_per_min&#x27;])}&quot;, f&quot;egress time {_fmt(res[&#x27;egress_time_min&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(100, 5001) / 10
+        if math.floor(w / 0.2) &gt; 200:
+            over += 1
+    return f&#x27;100 seeded exits: {over} with a capacity over two hundred persons and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;exit_width_in&#x27;: 72, &#x27;stair_width_in&#x27;: 60, &#x27;occupants&#x27;: 100, &#x27;travel_distance_ft&#x27;: 105}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: an exit of 72 inches, a stair of 60 inches, 100 occupants, and a travel distance of 105 feet gives capacity 300, required width 20, flow 150, egress time 1.16667.
+Equation: The capacity is the bottleneck width over two tenths, rounded down, which is 300.
+Step: The bottleneck is the smaller of the exit and the stair, which is 60.
+Step: The capacity is the bottleneck over two tenths, rounded down, which is 300.
+Step: The egress time is the occupants over the flow plus the travel over two hundred and ten, which is 1.16667.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. an exit of 72 inches, a stair of 60 inches, 100 occupants, and a travel distance of 105 feet gives capacity 300, required width 20, flow 150, egress time 1.16667.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre># egress-capacity-calculator-signature record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ew = inp.get(&quot;exit_width_in&quot;)
+    sw = inp.get(&quot;stair_width_in&quot;)
+    occ = inp.get(&quot;occupants&quot;)
+    dist = inp.get(&quot;travel_distance_ft&quot;)
+    if not _is_num(ew) or ew &lt;= 0 or ew &gt; 500:
+        return {&quot;error&quot;: &quot;The exit width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_num(sw) or sw &lt;= 0 or sw &gt; 500:
+        return {&quot;error&quot;: &quot;The stair width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_whole(occ) or occ &lt; 1 or occ &gt; 100000:
+        return {&quot;error&quot;: &quot;The occupants must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(dist) or dist &lt;= 0 or dist &gt; 1000:
+        return {&quot;error&quot;: &quot;The travel distance must be a number greater than zero and no more than one thousand.&quot;}
+    neck = min(ew, sw)
+    cap = math.floor(neck / 0.2)
+    req = _r5(occ * 0.2)
+    flow = _r5(neck * 2.5)
+    egress = _r5(occ / flow + dist / 210)
+    travel = _r5(dist / 210)
+    return {&quot;exit_width_in&quot;: ew, &quot;stair_width_in&quot;: sw, &quot;occupants&quot;: int(occ),
+            &quot;travel_distance_ft&quot;: dist, &quot;bottleneck_in&quot;: neck, &quot;capacity_persons&quot;: cap,
+            &quot;required_width_in&quot;: req, &quot;flow_per_min&quot;: flow, &quot;egress_time_min&quot;: egress,
+            &quot;travel_time_min&quot;: travel}
+def _inputs_phrase(inp):
+    return f&quot;an exit of {_fmt(inp.get(&#x27;exit_width_in&#x27;))} inches, a stair of {_fmt(inp.get(&#x27;stair_width_in&#x27;))} inches, {_fmt(inp.get(&#x27;occupants&#x27;))} occupants, and a travel distance of {_fmt(inp.get(&#x27;travel_distance_ft&#x27;))} feet&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity is the bottleneck width over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The bottleneck is the smaller of the exit and the stair, which is {_fmt(res[&#x27;bottleneck_in&#x27;])}.&quot; , f&quot;The capacity is the bottleneck over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; , f&quot;The egress time is the occupants over the flow plus the travel over two hundred and ten, which is {_fmt(res[&#x27;egress_time_min&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the capacity the other way: the bottleneck times five is {_fmt(_r5(res[&#x27;bottleneck_in&#x27;] * 5))}, which is the capacity.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;capacity_persons&quot;] - res[&quot;bottleneck_in&quot;] * 5) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity {_fmt(res[&#x27;capacity_persons&#x27;])}&quot;, f&quot;required width {_fmt(res[&#x27;required_width_in&#x27;])}&quot;, f&quot;flow {_fmt(res[&#x27;flow_per_min&#x27;])}&quot;, f&quot;egress time {_fmt(res[&#x27;egress_time_min&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(100, 5001) / 10
+        if math.floor(w / 0.2) &gt; 200:
+            over += 1
+    return f&#x27;100 seeded exits: {over} with a capacity over two hundred persons and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;exit_width_in&#x27;: 72, &#x27;stair_width_in&#x27;: 60, &#x27;occupants&#x27;: 100, &#x27;travel_distance_ft&#x27;: 105}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: an exit of 72 inches, a stair of 60 inches, 100 occupants, and a travel distance of 105 feet gives capacity 300, required width 20, flow 150, egress time 1.16667.
+Equation: The capacity is the bottleneck width over two tenths, rounded down, which is 300.
+Second way: Check the capacity the other way: the bottleneck times five is 300, which is the capacity.
+The two ways agree: True.</pre></li><li><h2>An Egress Capacity Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A egress capacity calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. an exit of 96 inches, a stair of 84 inches, 240 occupants, and a travel distance of 168 feet gives capacity 420, required width 48, flow 210, egress time 1.94286.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre># egress-capacity-calculator-signature record 16: An Egress Capacity Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ew = inp.get(&quot;exit_width_in&quot;)
+    sw = inp.get(&quot;stair_width_in&quot;)
+    occ = inp.get(&quot;occupants&quot;)
+    dist = inp.get(&quot;travel_distance_ft&quot;)
+    if not _is_num(ew) or ew &lt;= 0 or ew &gt; 500:
+        return {&quot;error&quot;: &quot;The exit width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_num(sw) or sw &lt;= 0 or sw &gt; 500:
+        return {&quot;error&quot;: &quot;The stair width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_whole(occ) or occ &lt; 1 or occ &gt; 100000:
+        return {&quot;error&quot;: &quot;The occupants must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(dist) or dist &lt;= 0 or dist &gt; 1000:
+        return {&quot;error&quot;: &quot;The travel distance must be a number greater than zero and no more than one thousand.&quot;}
+    neck = min(ew, sw)
+    cap = math.floor(neck / 0.2)
+    req = _r5(occ * 0.2)
+    flow = _r5(neck * 2.5)
+    egress = _r5(occ / flow + dist / 210)
+    travel = _r5(dist / 210)
+    return {&quot;exit_width_in&quot;: ew, &quot;stair_width_in&quot;: sw, &quot;occupants&quot;: int(occ),
+            &quot;travel_distance_ft&quot;: dist, &quot;bottleneck_in&quot;: neck, &quot;capacity_persons&quot;: cap,
+            &quot;required_width_in&quot;: req, &quot;flow_per_min&quot;: flow, &quot;egress_time_min&quot;: egress,
+            &quot;travel_time_min&quot;: travel}
+def _inputs_phrase(inp):
+    return f&quot;an exit of {_fmt(inp.get(&#x27;exit_width_in&#x27;))} inches, a stair of {_fmt(inp.get(&#x27;stair_width_in&#x27;))} inches, {_fmt(inp.get(&#x27;occupants&#x27;))} occupants, and a travel distance of {_fmt(inp.get(&#x27;travel_distance_ft&#x27;))} feet&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity is the bottleneck width over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The bottleneck is the smaller of the exit and the stair, which is {_fmt(res[&#x27;bottleneck_in&#x27;])}.&quot; , f&quot;The capacity is the bottleneck over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; , f&quot;The egress time is the occupants over the flow plus the travel over two hundred and ten, which is {_fmt(res[&#x27;egress_time_min&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the capacity the other way: the bottleneck times five is {_fmt(_r5(res[&#x27;bottleneck_in&#x27;] * 5))}, which is the capacity.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;capacity_persons&quot;] - res[&quot;bottleneck_in&quot;] * 5) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity {_fmt(res[&#x27;capacity_persons&#x27;])}&quot;, f&quot;required width {_fmt(res[&#x27;required_width_in&#x27;])}&quot;, f&quot;flow {_fmt(res[&#x27;flow_per_min&#x27;])}&quot;, f&quot;egress time {_fmt(res[&#x27;egress_time_min&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(100, 5001) / 10
+        if math.floor(w / 0.2) &gt; 200:
+            over += 1
+    return f&#x27;100 seeded exits: {over} with a capacity over two hundred persons and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;exit_width_in&#x27;: 96, &#x27;stair_width_in&#x27;: 84, &#x27;occupants&#x27;: 240, &#x27;travel_distance_ft&#x27;: 168}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: an exit of 96 inches, a stair of 84 inches, 240 occupants, and a travel distance of 168 feet gives capacity 420, required width 48, flow 210, egress time 1.94286.
+Equation: The capacity is the bottleneck width over two tenths, rounded down, which is 420.</pre></li><li><h2>The Travel Time</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the travel time of an egress capacity calculator: the inputs below give the travel time step by step. an exit of 120 inches, a stair of 100 inches, 500 occupants, and a travel distance of 210 feet gives capacity 500, required width 100, flow 250, egress time 3. The focus here is the travel time: 1.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre># egress-capacity-calculator-signature record 17: The Travel Time
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ew = inp.get(&quot;exit_width_in&quot;)
+    sw = inp.get(&quot;stair_width_in&quot;)
+    occ = inp.get(&quot;occupants&quot;)
+    dist = inp.get(&quot;travel_distance_ft&quot;)
+    if not _is_num(ew) or ew &lt;= 0 or ew &gt; 500:
+        return {&quot;error&quot;: &quot;The exit width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_num(sw) or sw &lt;= 0 or sw &gt; 500:
+        return {&quot;error&quot;: &quot;The stair width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_whole(occ) or occ &lt; 1 or occ &gt; 100000:
+        return {&quot;error&quot;: &quot;The occupants must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(dist) or dist &lt;= 0 or dist &gt; 1000:
+        return {&quot;error&quot;: &quot;The travel distance must be a number greater than zero and no more than one thousand.&quot;}
+    neck = min(ew, sw)
+    cap = math.floor(neck / 0.2)
+    req = _r5(occ * 0.2)
+    flow = _r5(neck * 2.5)
+    egress = _r5(occ / flow + dist / 210)
+    travel = _r5(dist / 210)
+    return {&quot;exit_width_in&quot;: ew, &quot;stair_width_in&quot;: sw, &quot;occupants&quot;: int(occ),
+            &quot;travel_distance_ft&quot;: dist, &quot;bottleneck_in&quot;: neck, &quot;capacity_persons&quot;: cap,
+            &quot;required_width_in&quot;: req, &quot;flow_per_min&quot;: flow, &quot;egress_time_min&quot;: egress,
+            &quot;travel_time_min&quot;: travel}
+def _inputs_phrase(inp):
+    return f&quot;an exit of {_fmt(inp.get(&#x27;exit_width_in&#x27;))} inches, a stair of {_fmt(inp.get(&#x27;stair_width_in&#x27;))} inches, {_fmt(inp.get(&#x27;occupants&#x27;))} occupants, and a travel distance of {_fmt(inp.get(&#x27;travel_distance_ft&#x27;))} feet&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity is the bottleneck width over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The bottleneck is the smaller of the exit and the stair, which is {_fmt(res[&#x27;bottleneck_in&#x27;])}.&quot; , f&quot;The capacity is the bottleneck over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; , f&quot;The egress time is the occupants over the flow plus the travel over two hundred and ten, which is {_fmt(res[&#x27;egress_time_min&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the capacity the other way: the bottleneck times five is {_fmt(_r5(res[&#x27;bottleneck_in&#x27;] * 5))}, which is the capacity.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;capacity_persons&quot;] - res[&quot;bottleneck_in&quot;] * 5) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity {_fmt(res[&#x27;capacity_persons&#x27;])}&quot;, f&quot;required width {_fmt(res[&#x27;required_width_in&#x27;])}&quot;, f&quot;flow {_fmt(res[&#x27;flow_per_min&#x27;])}&quot;, f&quot;egress time {_fmt(res[&#x27;egress_time_min&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(100, 5001) / 10
+        if math.floor(w / 0.2) &gt; 200:
+            over += 1
+    return f&#x27;100 seeded exits: {over} with a capacity over two hundred persons and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;exit_width_in&#x27;: 120, &#x27;stair_width_in&#x27;: 100, &#x27;occupants&#x27;: 500, &#x27;travel_distance_ft&#x27;: 210}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;travel time&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;travel_time_min&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: an exit of 120 inches, a stair of 100 inches, 500 occupants, and a travel distance of 210 feet gives capacity 500, required width 100, flow 250, egress time 3.
+Equation: The capacity is the bottleneck width over two tenths, rounded down, which is 500.
+Focus: The focus here is the travel time: 1.</pre></li><li><h2>A Longer Exit</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. an exit of 300 inches, a stair of 240 inches, 2000 occupants, and a travel distance of 630 feet gives capacity 1200, required width 400, flow 600, egress time 6.33333.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre># egress-capacity-calculator-signature record 18: A Longer Exit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ew = inp.get(&quot;exit_width_in&quot;)
+    sw = inp.get(&quot;stair_width_in&quot;)
+    occ = inp.get(&quot;occupants&quot;)
+    dist = inp.get(&quot;travel_distance_ft&quot;)
+    if not _is_num(ew) or ew &lt;= 0 or ew &gt; 500:
+        return {&quot;error&quot;: &quot;The exit width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_num(sw) or sw &lt;= 0 or sw &gt; 500:
+        return {&quot;error&quot;: &quot;The stair width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_whole(occ) or occ &lt; 1 or occ &gt; 100000:
+        return {&quot;error&quot;: &quot;The occupants must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(dist) or dist &lt;= 0 or dist &gt; 1000:
+        return {&quot;error&quot;: &quot;The travel distance must be a number greater than zero and no more than one thousand.&quot;}
+    neck = min(ew, sw)
+    cap = math.floor(neck / 0.2)
+    req = _r5(occ * 0.2)
+    flow = _r5(neck * 2.5)
+    egress = _r5(occ / flow + dist / 210)
+    travel = _r5(dist / 210)
+    return {&quot;exit_width_in&quot;: ew, &quot;stair_width_in&quot;: sw, &quot;occupants&quot;: int(occ),
+            &quot;travel_distance_ft&quot;: dist, &quot;bottleneck_in&quot;: neck, &quot;capacity_persons&quot;: cap,
+            &quot;required_width_in&quot;: req, &quot;flow_per_min&quot;: flow, &quot;egress_time_min&quot;: egress,
+            &quot;travel_time_min&quot;: travel}
+def _inputs_phrase(inp):
+    return f&quot;an exit of {_fmt(inp.get(&#x27;exit_width_in&#x27;))} inches, a stair of {_fmt(inp.get(&#x27;stair_width_in&#x27;))} inches, {_fmt(inp.get(&#x27;occupants&#x27;))} occupants, and a travel distance of {_fmt(inp.get(&#x27;travel_distance_ft&#x27;))} feet&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity is the bottleneck width over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The bottleneck is the smaller of the exit and the stair, which is {_fmt(res[&#x27;bottleneck_in&#x27;])}.&quot; , f&quot;The capacity is the bottleneck over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; , f&quot;The egress time is the occupants over the flow plus the travel over two hundred and ten, which is {_fmt(res[&#x27;egress_time_min&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the capacity the other way: the bottleneck times five is {_fmt(_r5(res[&#x27;bottleneck_in&#x27;] * 5))}, which is the capacity.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;capacity_persons&quot;] - res[&quot;bottleneck_in&quot;] * 5) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity {_fmt(res[&#x27;capacity_persons&#x27;])}&quot;, f&quot;required width {_fmt(res[&#x27;required_width_in&#x27;])}&quot;, f&quot;flow {_fmt(res[&#x27;flow_per_min&#x27;])}&quot;, f&quot;egress time {_fmt(res[&#x27;egress_time_min&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(100, 5001) / 10
+        if math.floor(w / 0.2) &gt; 200:
+            over += 1
+    return f&#x27;100 seeded exits: {over} with a capacity over two hundred persons and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;exit_width_in&#x27;: 300, &#x27;stair_width_in&#x27;: 240, &#x27;occupants&#x27;: 2000, &#x27;travel_distance_ft&#x27;: 630}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: an exit of 300 inches, a stair of 240 inches, 2000 occupants, and a travel distance of 630 feet gives capacity 1200, required width 400, flow 600, egress time 6.33333.
+Equation: The capacity is the bottleneck width over two tenths, rounded down, which is 1200.</pre></li><li><h2>The Exit Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. an exit of 144 inches, a stair of 120 inches, 200 occupants, and a travel distance of 210 feet gives capacity 600, required width 40, flow 300, egress time 1.66667. Each input is twice the textbook input.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre># egress-capacity-calculator-signature record 19: The Exit Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ew = inp.get(&quot;exit_width_in&quot;)
+    sw = inp.get(&quot;stair_width_in&quot;)
+    occ = inp.get(&quot;occupants&quot;)
+    dist = inp.get(&quot;travel_distance_ft&quot;)
+    if not _is_num(ew) or ew &lt;= 0 or ew &gt; 500:
+        return {&quot;error&quot;: &quot;The exit width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_num(sw) or sw &lt;= 0 or sw &gt; 500:
+        return {&quot;error&quot;: &quot;The stair width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_whole(occ) or occ &lt; 1 or occ &gt; 100000:
+        return {&quot;error&quot;: &quot;The occupants must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(dist) or dist &lt;= 0 or dist &gt; 1000:
+        return {&quot;error&quot;: &quot;The travel distance must be a number greater than zero and no more than one thousand.&quot;}
+    neck = min(ew, sw)
+    cap = math.floor(neck / 0.2)
+    req = _r5(occ * 0.2)
+    flow = _r5(neck * 2.5)
+    egress = _r5(occ / flow + dist / 210)
+    travel = _r5(dist / 210)
+    return {&quot;exit_width_in&quot;: ew, &quot;stair_width_in&quot;: sw, &quot;occupants&quot;: int(occ),
+            &quot;travel_distance_ft&quot;: dist, &quot;bottleneck_in&quot;: neck, &quot;capacity_persons&quot;: cap,
+            &quot;required_width_in&quot;: req, &quot;flow_per_min&quot;: flow, &quot;egress_time_min&quot;: egress,
+            &quot;travel_time_min&quot;: travel}
+def _inputs_phrase(inp):
+    return f&quot;an exit of {_fmt(inp.get(&#x27;exit_width_in&#x27;))} inches, a stair of {_fmt(inp.get(&#x27;stair_width_in&#x27;))} inches, {_fmt(inp.get(&#x27;occupants&#x27;))} occupants, and a travel distance of {_fmt(inp.get(&#x27;travel_distance_ft&#x27;))} feet&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity is the bottleneck width over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The bottleneck is the smaller of the exit and the stair, which is {_fmt(res[&#x27;bottleneck_in&#x27;])}.&quot; , f&quot;The capacity is the bottleneck over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; , f&quot;The egress time is the occupants over the flow plus the travel over two hundred and ten, which is {_fmt(res[&#x27;egress_time_min&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the capacity the other way: the bottleneck times five is {_fmt(_r5(res[&#x27;bottleneck_in&#x27;] * 5))}, which is the capacity.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;capacity_persons&quot;] - res[&quot;bottleneck_in&quot;] * 5) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity {_fmt(res[&#x27;capacity_persons&#x27;])}&quot;, f&quot;required width {_fmt(res[&#x27;required_width_in&#x27;])}&quot;, f&quot;flow {_fmt(res[&#x27;flow_per_min&#x27;])}&quot;, f&quot;egress time {_fmt(res[&#x27;egress_time_min&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(100, 5001) / 10
+        if math.floor(w / 0.2) &gt; 200:
+            over += 1
+    return f&#x27;100 seeded exits: {over} with a capacity over two hundred persons and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;exit_width_in&#x27;: 144, &#x27;stair_width_in&#x27;: 120, &#x27;occupants&#x27;: 200, &#x27;travel_distance_ft&#x27;: 210}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: an exit of 144 inches, a stair of 120 inches, 200 occupants, and a travel distance of 210 feet gives capacity 600, required width 40, flow 300, egress time 1.66667.
+Equation: The capacity is the bottleneck width over two tenths, rounded down, which is 600.
+Each input is twice the textbook input.</pre></li><li><h2>The Exit Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. an exit of 36 inches, a stair of 30 inches, 50 occupants, and a travel distance of 52.50000 feet gives capacity 150, required width 10, flow 75, egress time 0.91667. Each input is half the textbook input.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre># egress-capacity-calculator-signature record 20: The Exit Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ew = inp.get(&quot;exit_width_in&quot;)
+    sw = inp.get(&quot;stair_width_in&quot;)
+    occ = inp.get(&quot;occupants&quot;)
+    dist = inp.get(&quot;travel_distance_ft&quot;)
+    if not _is_num(ew) or ew &lt;= 0 or ew &gt; 500:
+        return {&quot;error&quot;: &quot;The exit width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_num(sw) or sw &lt;= 0 or sw &gt; 500:
+        return {&quot;error&quot;: &quot;The stair width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_whole(occ) or occ &lt; 1 or occ &gt; 100000:
+        return {&quot;error&quot;: &quot;The occupants must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(dist) or dist &lt;= 0 or dist &gt; 1000:
+        return {&quot;error&quot;: &quot;The travel distance must be a number greater than zero and no more than one thousand.&quot;}
+    neck = min(ew, sw)
+    cap = math.floor(neck / 0.2)
+    req = _r5(occ * 0.2)
+    flow = _r5(neck * 2.5)
+    egress = _r5(occ / flow + dist / 210)
+    travel = _r5(dist / 210)
+    return {&quot;exit_width_in&quot;: ew, &quot;stair_width_in&quot;: sw, &quot;occupants&quot;: int(occ),
+            &quot;travel_distance_ft&quot;: dist, &quot;bottleneck_in&quot;: neck, &quot;capacity_persons&quot;: cap,
+            &quot;required_width_in&quot;: req, &quot;flow_per_min&quot;: flow, &quot;egress_time_min&quot;: egress,
+            &quot;travel_time_min&quot;: travel}
+def _inputs_phrase(inp):
+    return f&quot;an exit of {_fmt(inp.get(&#x27;exit_width_in&#x27;))} inches, a stair of {_fmt(inp.get(&#x27;stair_width_in&#x27;))} inches, {_fmt(inp.get(&#x27;occupants&#x27;))} occupants, and a travel distance of {_fmt(inp.get(&#x27;travel_distance_ft&#x27;))} feet&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity is the bottleneck width over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The bottleneck is the smaller of the exit and the stair, which is {_fmt(res[&#x27;bottleneck_in&#x27;])}.&quot; , f&quot;The capacity is the bottleneck over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; , f&quot;The egress time is the occupants over the flow plus the travel over two hundred and ten, which is {_fmt(res[&#x27;egress_time_min&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the capacity the other way: the bottleneck times five is {_fmt(_r5(res[&#x27;bottleneck_in&#x27;] * 5))}, which is the capacity.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;capacity_persons&quot;] - res[&quot;bottleneck_in&quot;] * 5) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity {_fmt(res[&#x27;capacity_persons&#x27;])}&quot;, f&quot;required width {_fmt(res[&#x27;required_width_in&#x27;])}&quot;, f&quot;flow {_fmt(res[&#x27;flow_per_min&#x27;])}&quot;, f&quot;egress time {_fmt(res[&#x27;egress_time_min&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(100, 5001) / 10
+        if math.floor(w / 0.2) &gt; 200:
+            over += 1
+    return f&#x27;100 seeded exits: {over} with a capacity over two hundred persons and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;exit_width_in&#x27;: 36, &#x27;stair_width_in&#x27;: 30, &#x27;occupants&#x27;: 50, &#x27;travel_distance_ft&#x27;: 52.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: an exit of 36 inches, a stair of 30 inches, 50 occupants, and a travel distance of 52.50000 feet gives capacity 150, required width 10, flow 75, egress time 0.91667.
+Equation: The capacity is the bottleneck width over two tenths, rounded down, which is 150.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Egress Capacity Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded egress capacity calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded exits: 100 with a capacity over two hundred persons and 0 at or under it.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre># egress-capacity-calculator-signature record 21: A Hundred Egress Capacity Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ew = inp.get(&quot;exit_width_in&quot;)
+    sw = inp.get(&quot;stair_width_in&quot;)
+    occ = inp.get(&quot;occupants&quot;)
+    dist = inp.get(&quot;travel_distance_ft&quot;)
+    if not _is_num(ew) or ew &lt;= 0 or ew &gt; 500:
+        return {&quot;error&quot;: &quot;The exit width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_num(sw) or sw &lt;= 0 or sw &gt; 500:
+        return {&quot;error&quot;: &quot;The stair width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_whole(occ) or occ &lt; 1 or occ &gt; 100000:
+        return {&quot;error&quot;: &quot;The occupants must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(dist) or dist &lt;= 0 or dist &gt; 1000:
+        return {&quot;error&quot;: &quot;The travel distance must be a number greater than zero and no more than one thousand.&quot;}
+    neck = min(ew, sw)
+    cap = math.floor(neck / 0.2)
+    req = _r5(occ * 0.2)
+    flow = _r5(neck * 2.5)
+    egress = _r5(occ / flow + dist / 210)
+    travel = _r5(dist / 210)
+    return {&quot;exit_width_in&quot;: ew, &quot;stair_width_in&quot;: sw, &quot;occupants&quot;: int(occ),
+            &quot;travel_distance_ft&quot;: dist, &quot;bottleneck_in&quot;: neck, &quot;capacity_persons&quot;: cap,
+            &quot;required_width_in&quot;: req, &quot;flow_per_min&quot;: flow, &quot;egress_time_min&quot;: egress,
+            &quot;travel_time_min&quot;: travel}
+def _inputs_phrase(inp):
+    return f&quot;an exit of {_fmt(inp.get(&#x27;exit_width_in&#x27;))} inches, a stair of {_fmt(inp.get(&#x27;stair_width_in&#x27;))} inches, {_fmt(inp.get(&#x27;occupants&#x27;))} occupants, and a travel distance of {_fmt(inp.get(&#x27;travel_distance_ft&#x27;))} feet&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity is the bottleneck width over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The bottleneck is the smaller of the exit and the stair, which is {_fmt(res[&#x27;bottleneck_in&#x27;])}.&quot; , f&quot;The capacity is the bottleneck over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; , f&quot;The egress time is the occupants over the flow plus the travel over two hundred and ten, which is {_fmt(res[&#x27;egress_time_min&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the capacity the other way: the bottleneck times five is {_fmt(_r5(res[&#x27;bottleneck_in&#x27;] * 5))}, which is the capacity.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;capacity_persons&quot;] - res[&quot;bottleneck_in&quot;] * 5) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity {_fmt(res[&#x27;capacity_persons&#x27;])}&quot;, f&quot;required width {_fmt(res[&#x27;required_width_in&#x27;])}&quot;, f&quot;flow {_fmt(res[&#x27;flow_per_min&#x27;])}&quot;, f&quot;egress time {_fmt(res[&#x27;egress_time_min&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(100, 5001) / 10
+        if math.floor(w / 0.2) &gt; 200:
+            over += 1
+    return f&#x27;100 seeded exits: {over} with a capacity over two hundred persons and {100 - over} at or under it.&#x27;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded exits: 100 with a capacity over two hundred persons and 0 at or under it.</pre></li><li><h2>A Final Egress Capacity Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final egress capacity calculator gathers every measure at once, so the whole calculator can be seen in one worked example. an exit of 72 inches, a stair of 60 inches, 100 occupants, and a travel distance of 105 feet gives capacity 300, required width 20, flow 150, egress time 1.16667. All measures above come from the same inputs.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre># egress-capacity-calculator-signature record 22: A Final Egress Capacity Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ew = inp.get(&quot;exit_width_in&quot;)
+    sw = inp.get(&quot;stair_width_in&quot;)
+    occ = inp.get(&quot;occupants&quot;)
+    dist = inp.get(&quot;travel_distance_ft&quot;)
+    if not _is_num(ew) or ew &lt;= 0 or ew &gt; 500:
+        return {&quot;error&quot;: &quot;The exit width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_num(sw) or sw &lt;= 0 or sw &gt; 500:
+        return {&quot;error&quot;: &quot;The stair width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_whole(occ) or occ &lt; 1 or occ &gt; 100000:
+        return {&quot;error&quot;: &quot;The occupants must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(dist) or dist &lt;= 0 or dist &gt; 1000:
+        return {&quot;error&quot;: &quot;The travel distance must be a number greater than zero and no more than one thousand.&quot;}
+    neck = min(ew, sw)
+    cap = math.floor(neck / 0.2)
+    req = _r5(occ * 0.2)
+    flow = _r5(neck * 2.5)
+    egress = _r5(occ / flow + dist / 210)
+    travel = _r5(dist / 210)
+    return {&quot;exit_width_in&quot;: ew, &quot;stair_width_in&quot;: sw, &quot;occupants&quot;: int(occ),
+            &quot;travel_distance_ft&quot;: dist, &quot;bottleneck_in&quot;: neck, &quot;capacity_persons&quot;: cap,
+            &quot;required_width_in&quot;: req, &quot;flow_per_min&quot;: flow, &quot;egress_time_min&quot;: egress,
+            &quot;travel_time_min&quot;: travel}
+def _inputs_phrase(inp):
+    return f&quot;an exit of {_fmt(inp.get(&#x27;exit_width_in&#x27;))} inches, a stair of {_fmt(inp.get(&#x27;stair_width_in&#x27;))} inches, {_fmt(inp.get(&#x27;occupants&#x27;))} occupants, and a travel distance of {_fmt(inp.get(&#x27;travel_distance_ft&#x27;))} feet&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity is the bottleneck width over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The bottleneck is the smaller of the exit and the stair, which is {_fmt(res[&#x27;bottleneck_in&#x27;])}.&quot; , f&quot;The capacity is the bottleneck over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; , f&quot;The egress time is the occupants over the flow plus the travel over two hundred and ten, which is {_fmt(res[&#x27;egress_time_min&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the capacity the other way: the bottleneck times five is {_fmt(_r5(res[&#x27;bottleneck_in&#x27;] * 5))}, which is the capacity.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;capacity_persons&quot;] - res[&quot;bottleneck_in&quot;] * 5) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity {_fmt(res[&#x27;capacity_persons&#x27;])}&quot;, f&quot;required width {_fmt(res[&#x27;required_width_in&#x27;])}&quot;, f&quot;flow {_fmt(res[&#x27;flow_per_min&#x27;])}&quot;, f&quot;egress time {_fmt(res[&#x27;egress_time_min&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(100, 5001) / 10
+        if math.floor(w / 0.2) &gt; 200:
+            over += 1
+    return f&#x27;100 seeded exits: {over} with a capacity over two hundred persons and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;exit_width_in&#x27;: 72, &#x27;stair_width_in&#x27;: 60, &#x27;occupants&#x27;: 100, &#x27;travel_distance_ft&#x27;: 105}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: an exit of 72 inches, a stair of 60 inches, 100 occupants, and a travel distance of 105 feet gives capacity 300, required width 20, flow 150, egress time 1.16667.
+Equation: The capacity is the bottleneck width over two tenths, rounded down, which is 300.
+All measures above come from the same inputs.</pre></li><li><h2>The Egress Capacity Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. an exit of 72 inches, a stair of 60 inches, 100 occupants, and a travel distance of 105 feet gives capacity 300, required width 20, flow 150, egress time 1.16667. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre># egress-capacity-calculator-signature record 23: The Egress Capacity Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    ew = inp.get(&quot;exit_width_in&quot;)
+    sw = inp.get(&quot;stair_width_in&quot;)
+    occ = inp.get(&quot;occupants&quot;)
+    dist = inp.get(&quot;travel_distance_ft&quot;)
+    if not _is_num(ew) or ew &lt;= 0 or ew &gt; 500:
+        return {&quot;error&quot;: &quot;The exit width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_num(sw) or sw &lt;= 0 or sw &gt; 500:
+        return {&quot;error&quot;: &quot;The stair width must be a number greater than zero and no more than five hundred.&quot;}
+    if not _is_whole(occ) or occ &lt; 1 or occ &gt; 100000:
+        return {&quot;error&quot;: &quot;The occupants must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(dist) or dist &lt;= 0 or dist &gt; 1000:
+        return {&quot;error&quot;: &quot;The travel distance must be a number greater than zero and no more than one thousand.&quot;}
+    neck = min(ew, sw)
+    cap = math.floor(neck / 0.2)
+    req = _r5(occ * 0.2)
+    flow = _r5(neck * 2.5)
+    egress = _r5(occ / flow + dist / 210)
+    travel = _r5(dist / 210)
+    return {&quot;exit_width_in&quot;: ew, &quot;stair_width_in&quot;: sw, &quot;occupants&quot;: int(occ),
+            &quot;travel_distance_ft&quot;: dist, &quot;bottleneck_in&quot;: neck, &quot;capacity_persons&quot;: cap,
+            &quot;required_width_in&quot;: req, &quot;flow_per_min&quot;: flow, &quot;egress_time_min&quot;: egress,
+            &quot;travel_time_min&quot;: travel}
+def _inputs_phrase(inp):
+    return f&quot;an exit of {_fmt(inp.get(&#x27;exit_width_in&#x27;))} inches, a stair of {_fmt(inp.get(&#x27;stair_width_in&#x27;))} inches, {_fmt(inp.get(&#x27;occupants&#x27;))} occupants, and a travel distance of {_fmt(inp.get(&#x27;travel_distance_ft&#x27;))} feet&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity is the bottleneck width over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The bottleneck is the smaller of the exit and the stair, which is {_fmt(res[&#x27;bottleneck_in&#x27;])}.&quot; , f&quot;The capacity is the bottleneck over two tenths, rounded down, which is {_fmt(res[&#x27;capacity_persons&#x27;])}.&quot; , f&quot;The egress time is the occupants over the flow plus the travel over two hundred and ten, which is {_fmt(res[&#x27;egress_time_min&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the capacity the other way: the bottleneck times five is {_fmt(_r5(res[&#x27;bottleneck_in&#x27;] * 5))}, which is the capacity.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;capacity_persons&quot;] - res[&quot;bottleneck_in&quot;] * 5) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity {_fmt(res[&#x27;capacity_persons&#x27;])}&quot;, f&quot;required width {_fmt(res[&#x27;required_width_in&#x27;])}&quot;, f&quot;flow {_fmt(res[&#x27;flow_per_min&#x27;])}&quot;, f&quot;egress time {_fmt(res[&#x27;egress_time_min&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        w = rng.randrange(100, 5001) / 10
+        if math.floor(w / 0.2) &gt; 200:
+            over += 1
+    return f&#x27;100 seeded exits: {over} with a capacity over two hundred persons and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;exit_width_in&#x27;: 72, &#x27;stair_width_in&#x27;: 60, &#x27;occupants&#x27;: 100, &#x27;travel_distance_ft&#x27;: 105}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: an exit of 72 inches, a stair of 60 inches, 100 occupants, and a travel distance of 105 feet gives capacity 300, required width 20, flow 150, egress time 1.16667.
+Equation: The capacity is the bottleneck width over two tenths, rounded down, which is 300.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Egress Capacity Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole egress capacity calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What An Egress Capacity Calculator Is; The Capacity; The Required Width; The Flow; A Smallest Exit; A Rejected Input; The Largest Exit; A Large Egress Capacity Calculator; A Small Egress Capacity Calculator; A Whole-Number Egress Capacity Calculator; A Decimal Exit; The Egress Time; The Capacity, Again; Checking by Hand; Two Ways to the Same Answer; An Egress Capacity Calculator in the Workshop; The Travel Time; A Longer Exit; The Exit Doubled; The Exit Halved; A Hundred Egress Capacity Calculators; A Final Egress Capacity Calculator; The Egress Capacity Calculator&#x27;s Limit.</p><p><b>Math proof:</b> The bottleneck is the smaller of the exit width and the stair width. The capacity is the bottleneck over two tenths of an inch per person, rounded down. The required width is the occupants times two tenths. The flow is the bottleneck times two and a half persons per minute. The travel time is the distance over two hundred and ten feet per minute. The egress time is the occupants over the flow plus the travel time. The bottleneck times five returns the capacity, which is how the answers are checked.</p><p><b>Science proof:</b> Leaving a building in a hurry is a matter of widths and distances: the narrowest doorway sets how many can pass at once, and the longest walk sets how long the last person takes. The calculator counts the people the narrowest point can carry and adds the walking time to the queueing time.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What An Egress Capacity Calculator Is; last: The Egress Capacity Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What An Egress Capacity Calculator Is; last: The Egress Capacity Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

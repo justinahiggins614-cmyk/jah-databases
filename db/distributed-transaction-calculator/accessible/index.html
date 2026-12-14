@@ -1,0 +1,2865 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Distributed Transaction Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The Distributed Transaction Calculator Database (Public)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. A distributed transaction calculator takes the participants, the transactions per participant, and the average latency of a transaction, and returns the total transactions, the coordination messages, the total time, and the throughput. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/distributed-transaction-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What A Distributed Transaction Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One distributed transaction calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. a transaction across 10 participants with 100 transactions each at 5 milliseconds gives total transactions 1000, coordination messages 20, total time 500, throughput 2000.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre># distributed-transaction-calculator record 1: What A Distributed Transaction Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    participants = inp.get(&quot;participants&quot;)
+    tx_per_participant = inp.get(&quot;tx_per_participant&quot;)
+    avg_latency_ms = inp.get(&quot;avg_latency_ms&quot;)
+    if not _is_whole(participants) or participants &lt; 1 or participants &gt; 1000:
+        return {&quot;error&quot;: &quot;The participants must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(tx_per_participant) or tx_per_participant &lt; 1 or tx_per_participant &gt; 100000:
+        return {&quot;error&quot;: &quot;The transactions per participant must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(avg_latency_ms) or avg_latency_ms &lt; 0.01 or avg_latency_ms &gt; 10000:
+        return {&quot;error&quot;: &quot;The average latency must be a number greater than zero and no more than ten thousand.&quot;}
+    total_transactions = participants * tx_per_participant
+    coordination_messages = 2 * participants
+    total_time_ms = _r5(tx_per_participant * avg_latency_ms)
+    throughput_per_sec = _r5(total_transactions / total_time_ms * 1000)
+    return {&quot;participants&quot;: int(participants), &quot;tx_per_participant&quot;: int(tx_per_participant), &quot;avg_latency_ms&quot;: avg_latency_ms, &quot;total_transactions&quot;: total_transactions, &quot;coordination_messages&quot;: coordination_messages, &quot;total_time_ms&quot;: total_time_ms, &quot;throughput_per_sec&quot;: throughput_per_sec}
+def _inputs_phrase(inp):
+    return f&quot;a transaction across {_fmt(inp.get(&#x27;participants&#x27;))} participants with {_fmt(inp.get(&#x27;tx_per_participant&#x27;))} transactions each at {_fmt(inp.get(&#x27;avg_latency_ms&#x27;))} milliseconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total transactions are {_fmt(inp.get(&#x27;participants&#x27;))} times {_fmt(inp.get(&#x27;tx_per_participant&#x27;))}, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total transactions is the participants times the transactions per participant, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; , f&quot;The coordination messages is twice the participants, which is {_fmt(res[&#x27;coordination_messages&#x27;])}.&quot; , f&quot;The total time is the transactions per participant times the latency, which is {_fmt(res[&#x27;total_time_ms&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the time the other way: the transactions per participant times the latency is {_fmt(_r5(res[&#x27;tx_per_participant&#x27;] * res[&#x27;avg_latency_ms&#x27;]))}, which is the total time.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;tx_per_participant&quot;] * res[&quot;avg_latency_ms&quot;]) - res[&quot;total_time_ms&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total transactions {_fmt(res[&#x27;total_transactions&#x27;])}&quot;, f&quot;coordination messages {_fmt(res[&#x27;coordination_messages&#x27;])}&quot;, f&quot;total time {_fmt(res[&#x27;total_time_ms&#x27;])}&quot;, f&quot;throughput {_fmt(res[&#x27;throughput_per_sec&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {
+        &quot;participants&quot;: rng.randrange(1, 1001),
+        &quot;tx_per_participant&quot;: rng.randrange(1, 100001),
+        &quot;avg_latency_ms&quot;: rng.randrange(1, 1000001) / 100.0,
+        }
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and res[&quot;total_transactions&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded distributed transaction calculators: {over} with a total over one thousand transactions and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;participants&#x27;: 10, &#x27;tx_per_participant&#x27;: 100, &#x27;avg_latency_ms&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a transaction across 10 participants with 100 transactions each at 5 milliseconds gives total transactions 1000, coordination messages 20, total time 500, throughput 2000.
+Equation: The total transactions are 10 times 100, which is 1000.</pre></li><li><h2>The Total Transactions</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the total transactions of a distributed transaction calculator: the inputs below give the total transactions step by step. a transaction across 20 participants with 50 transactions each at 10 milliseconds gives total transactions 1000, coordination messages 40, total time 500, throughput 2000. The focus here is the total transactions: 1000.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre># distributed-transaction-calculator record 2: The Total Transactions
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    participants = inp.get(&quot;participants&quot;)
+    tx_per_participant = inp.get(&quot;tx_per_participant&quot;)
+    avg_latency_ms = inp.get(&quot;avg_latency_ms&quot;)
+    if not _is_whole(participants) or participants &lt; 1 or participants &gt; 1000:
+        return {&quot;error&quot;: &quot;The participants must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(tx_per_participant) or tx_per_participant &lt; 1 or tx_per_participant &gt; 100000:
+        return {&quot;error&quot;: &quot;The transactions per participant must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(avg_latency_ms) or avg_latency_ms &lt; 0.01 or avg_latency_ms &gt; 10000:
+        return {&quot;error&quot;: &quot;The average latency must be a number greater than zero and no more than ten thousand.&quot;}
+    total_transactions = participants * tx_per_participant
+    coordination_messages = 2 * participants
+    total_time_ms = _r5(tx_per_participant * avg_latency_ms)
+    throughput_per_sec = _r5(total_transactions / total_time_ms * 1000)
+    return {&quot;participants&quot;: int(participants), &quot;tx_per_participant&quot;: int(tx_per_participant), &quot;avg_latency_ms&quot;: avg_latency_ms, &quot;total_transactions&quot;: total_transactions, &quot;coordination_messages&quot;: coordination_messages, &quot;total_time_ms&quot;: total_time_ms, &quot;throughput_per_sec&quot;: throughput_per_sec}
+def _inputs_phrase(inp):
+    return f&quot;a transaction across {_fmt(inp.get(&#x27;participants&#x27;))} participants with {_fmt(inp.get(&#x27;tx_per_participant&#x27;))} transactions each at {_fmt(inp.get(&#x27;avg_latency_ms&#x27;))} milliseconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total transactions are {_fmt(inp.get(&#x27;participants&#x27;))} times {_fmt(inp.get(&#x27;tx_per_participant&#x27;))}, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total transactions is the participants times the transactions per participant, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; , f&quot;The coordination messages is twice the participants, which is {_fmt(res[&#x27;coordination_messages&#x27;])}.&quot; , f&quot;The total time is the transactions per participant times the latency, which is {_fmt(res[&#x27;total_time_ms&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the time the other way: the transactions per participant times the latency is {_fmt(_r5(res[&#x27;tx_per_participant&#x27;] * res[&#x27;avg_latency_ms&#x27;]))}, which is the total time.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;tx_per_participant&quot;] * res[&quot;avg_latency_ms&quot;]) - res[&quot;total_time_ms&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total transactions {_fmt(res[&#x27;total_transactions&#x27;])}&quot;, f&quot;coordination messages {_fmt(res[&#x27;coordination_messages&#x27;])}&quot;, f&quot;total time {_fmt(res[&#x27;total_time_ms&#x27;])}&quot;, f&quot;throughput {_fmt(res[&#x27;throughput_per_sec&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {
+        &quot;participants&quot;: rng.randrange(1, 1001),
+        &quot;tx_per_participant&quot;: rng.randrange(1, 100001),
+        &quot;avg_latency_ms&quot;: rng.randrange(1, 1000001) / 100.0,
+        }
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and res[&quot;total_transactions&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded distributed transaction calculators: {over} with a total over one thousand transactions and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;participants&#x27;: 20, &#x27;tx_per_participant&#x27;: 50, &#x27;avg_latency_ms&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;total transactions&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;total_transactions&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a transaction across 20 participants with 50 transactions each at 10 milliseconds gives total transactions 1000, coordination messages 40, total time 500, throughput 2000.
+Equation: The total transactions are 20 times 50, which is 1000.
+Focus: The focus here is the total transactions: 1000.</pre></li><li><h2>The Coordination Messages</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the coordination messages of a distributed transaction calculator: the inputs below give the coordination messages step by step. a transaction across 4 participants with 25 transactions each at 2 milliseconds gives total transactions 100, coordination messages 8, total time 50, throughput 2000. The focus here is the coordination messages: 8.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre># distributed-transaction-calculator record 3: The Coordination Messages
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    participants = inp.get(&quot;participants&quot;)
+    tx_per_participant = inp.get(&quot;tx_per_participant&quot;)
+    avg_latency_ms = inp.get(&quot;avg_latency_ms&quot;)
+    if not _is_whole(participants) or participants &lt; 1 or participants &gt; 1000:
+        return {&quot;error&quot;: &quot;The participants must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(tx_per_participant) or tx_per_participant &lt; 1 or tx_per_participant &gt; 100000:
+        return {&quot;error&quot;: &quot;The transactions per participant must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(avg_latency_ms) or avg_latency_ms &lt; 0.01 or avg_latency_ms &gt; 10000:
+        return {&quot;error&quot;: &quot;The average latency must be a number greater than zero and no more than ten thousand.&quot;}
+    total_transactions = participants * tx_per_participant
+    coordination_messages = 2 * participants
+    total_time_ms = _r5(tx_per_participant * avg_latency_ms)
+    throughput_per_sec = _r5(total_transactions / total_time_ms * 1000)
+    return {&quot;participants&quot;: int(participants), &quot;tx_per_participant&quot;: int(tx_per_participant), &quot;avg_latency_ms&quot;: avg_latency_ms, &quot;total_transactions&quot;: total_transactions, &quot;coordination_messages&quot;: coordination_messages, &quot;total_time_ms&quot;: total_time_ms, &quot;throughput_per_sec&quot;: throughput_per_sec}
+def _inputs_phrase(inp):
+    return f&quot;a transaction across {_fmt(inp.get(&#x27;participants&#x27;))} participants with {_fmt(inp.get(&#x27;tx_per_participant&#x27;))} transactions each at {_fmt(inp.get(&#x27;avg_latency_ms&#x27;))} milliseconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total transactions are {_fmt(inp.get(&#x27;participants&#x27;))} times {_fmt(inp.get(&#x27;tx_per_participant&#x27;))}, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total transactions is the participants times the transactions per participant, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; , f&quot;The coordination messages is twice the participants, which is {_fmt(res[&#x27;coordination_messages&#x27;])}.&quot; , f&quot;The total time is the transactions per participant times the latency, which is {_fmt(res[&#x27;total_time_ms&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the time the other way: the transactions per participant times the latency is {_fmt(_r5(res[&#x27;tx_per_participant&#x27;] * res[&#x27;avg_latency_ms&#x27;]))}, which is the total time.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;tx_per_participant&quot;] * res[&quot;avg_latency_ms&quot;]) - res[&quot;total_time_ms&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total transactions {_fmt(res[&#x27;total_transactions&#x27;])}&quot;, f&quot;coordination messages {_fmt(res[&#x27;coordination_messages&#x27;])}&quot;, f&quot;total time {_fmt(res[&#x27;total_time_ms&#x27;])}&quot;, f&quot;throughput {_fmt(res[&#x27;throughput_per_sec&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {
+        &quot;participants&quot;: rng.randrange(1, 1001),
+        &quot;tx_per_participant&quot;: rng.randrange(1, 100001),
+        &quot;avg_latency_ms&quot;: rng.randrange(1, 1000001) / 100.0,
+        }
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and res[&quot;total_transactions&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded distributed transaction calculators: {over} with a total over one thousand transactions and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;participants&#x27;: 4, &#x27;tx_per_participant&#x27;: 25, &#x27;avg_latency_ms&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;coordination messages&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;coordination_messages&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a transaction across 4 participants with 25 transactions each at 2 milliseconds gives total transactions 100, coordination messages 8, total time 50, throughput 2000.
+Equation: The total transactions are 4 times 25, which is 100.
+Focus: The focus here is the coordination messages: 8.</pre></li><li><h2>The Total Time</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the total time of a distributed transaction calculator: the inputs below give the total time step by step. a transaction across 100 participants with 1000 transactions each at 20 milliseconds gives total transactions 100000, coordination messages 200, total time 20000, throughput 5000. The focus here is the total time: 20000.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre># distributed-transaction-calculator record 4: The Total Time
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    participants = inp.get(&quot;participants&quot;)
+    tx_per_participant = inp.get(&quot;tx_per_participant&quot;)
+    avg_latency_ms = inp.get(&quot;avg_latency_ms&quot;)
+    if not _is_whole(participants) or participants &lt; 1 or participants &gt; 1000:
+        return {&quot;error&quot;: &quot;The participants must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(tx_per_participant) or tx_per_participant &lt; 1 or tx_per_participant &gt; 100000:
+        return {&quot;error&quot;: &quot;The transactions per participant must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(avg_latency_ms) or avg_latency_ms &lt; 0.01 or avg_latency_ms &gt; 10000:
+        return {&quot;error&quot;: &quot;The average latency must be a number greater than zero and no more than ten thousand.&quot;}
+    total_transactions = participants * tx_per_participant
+    coordination_messages = 2 * participants
+    total_time_ms = _r5(tx_per_participant * avg_latency_ms)
+    throughput_per_sec = _r5(total_transactions / total_time_ms * 1000)
+    return {&quot;participants&quot;: int(participants), &quot;tx_per_participant&quot;: int(tx_per_participant), &quot;avg_latency_ms&quot;: avg_latency_ms, &quot;total_transactions&quot;: total_transactions, &quot;coordination_messages&quot;: coordination_messages, &quot;total_time_ms&quot;: total_time_ms, &quot;throughput_per_sec&quot;: throughput_per_sec}
+def _inputs_phrase(inp):
+    return f&quot;a transaction across {_fmt(inp.get(&#x27;participants&#x27;))} participants with {_fmt(inp.get(&#x27;tx_per_participant&#x27;))} transactions each at {_fmt(inp.get(&#x27;avg_latency_ms&#x27;))} milliseconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total transactions are {_fmt(inp.get(&#x27;participants&#x27;))} times {_fmt(inp.get(&#x27;tx_per_participant&#x27;))}, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total transactions is the participants times the transactions per participant, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; , f&quot;The coordination messages is twice the participants, which is {_fmt(res[&#x27;coordination_messages&#x27;])}.&quot; , f&quot;The total time is the transactions per participant times the latency, which is {_fmt(res[&#x27;total_time_ms&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the time the other way: the transactions per participant times the latency is {_fmt(_r5(res[&#x27;tx_per_participant&#x27;] * res[&#x27;avg_latency_ms&#x27;]))}, which is the total time.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;tx_per_participant&quot;] * res[&quot;avg_latency_ms&quot;]) - res[&quot;total_time_ms&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total transactions {_fmt(res[&#x27;total_transactions&#x27;])}&quot;, f&quot;coordination messages {_fmt(res[&#x27;coordination_messages&#x27;])}&quot;, f&quot;total time {_fmt(res[&#x27;total_time_ms&#x27;])}&quot;, f&quot;throughput {_fmt(res[&#x27;throughput_per_sec&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {
+        &quot;participants&quot;: rng.randrange(1, 1001),
+        &quot;tx_per_participant&quot;: rng.randrange(1, 100001),
+        &quot;avg_latency_ms&quot;: rng.randrange(1, 1000001) / 100.0,
+        }
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and res[&quot;total_transactions&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded distributed transaction calculators: {over} with a total over one thousand transactions and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;participants&#x27;: 100, &#x27;tx_per_participant&#x27;: 1000, &#x27;avg_latency_ms&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;total time&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;total_time_ms&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a transaction across 100 participants with 1000 transactions each at 20 milliseconds gives total transactions 100000, coordination messages 200, total time 20000, throughput 5000.
+Equation: The total transactions are 100 times 1000, which is 100000.
+Focus: The focus here is the total time: 20000.</pre></li><li><h2>A Single Participant</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. a transaction across 1 participants with 1 transactions each at 0.01000 milliseconds gives total transactions 1, coordination messages 2, total time 0.01000, throughput 100000.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre># distributed-transaction-calculator record 5: A Single Participant
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    participants = inp.get(&quot;participants&quot;)
+    tx_per_participant = inp.get(&quot;tx_per_participant&quot;)
+    avg_latency_ms = inp.get(&quot;avg_latency_ms&quot;)
+    if not _is_whole(participants) or participants &lt; 1 or participants &gt; 1000:
+        return {&quot;error&quot;: &quot;The participants must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(tx_per_participant) or tx_per_participant &lt; 1 or tx_per_participant &gt; 100000:
+        return {&quot;error&quot;: &quot;The transactions per participant must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(avg_latency_ms) or avg_latency_ms &lt; 0.01 or avg_latency_ms &gt; 10000:
+        return {&quot;error&quot;: &quot;The average latency must be a number greater than zero and no more than ten thousand.&quot;}
+    total_transactions = participants * tx_per_participant
+    coordination_messages = 2 * participants
+    total_time_ms = _r5(tx_per_participant * avg_latency_ms)
+    throughput_per_sec = _r5(total_transactions / total_time_ms * 1000)
+    return {&quot;participants&quot;: int(participants), &quot;tx_per_participant&quot;: int(tx_per_participant), &quot;avg_latency_ms&quot;: avg_latency_ms, &quot;total_transactions&quot;: total_transactions, &quot;coordination_messages&quot;: coordination_messages, &quot;total_time_ms&quot;: total_time_ms, &quot;throughput_per_sec&quot;: throughput_per_sec}
+def _inputs_phrase(inp):
+    return f&quot;a transaction across {_fmt(inp.get(&#x27;participants&#x27;))} participants with {_fmt(inp.get(&#x27;tx_per_participant&#x27;))} transactions each at {_fmt(inp.get(&#x27;avg_latency_ms&#x27;))} milliseconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total transactions are {_fmt(inp.get(&#x27;participants&#x27;))} times {_fmt(inp.get(&#x27;tx_per_participant&#x27;))}, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total transactions is the participants times the transactions per participant, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; , f&quot;The coordination messages is twice the participants, which is {_fmt(res[&#x27;coordination_messages&#x27;])}.&quot; , f&quot;The total time is the transactions per participant times the latency, which is {_fmt(res[&#x27;total_time_ms&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the time the other way: the transactions per participant times the latency is {_fmt(_r5(res[&#x27;tx_per_participant&#x27;] * res[&#x27;avg_latency_ms&#x27;]))}, which is the total time.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;tx_per_participant&quot;] * res[&quot;avg_latency_ms&quot;]) - res[&quot;total_time_ms&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total transactions {_fmt(res[&#x27;total_transactions&#x27;])}&quot;, f&quot;coordination messages {_fmt(res[&#x27;coordination_messages&#x27;])}&quot;, f&quot;total time {_fmt(res[&#x27;total_time_ms&#x27;])}&quot;, f&quot;throughput {_fmt(res[&#x27;throughput_per_sec&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {
+        &quot;participants&quot;: rng.randrange(1, 1001),
+        &quot;tx_per_participant&quot;: rng.randrange(1, 100001),
+        &quot;avg_latency_ms&quot;: rng.randrange(1, 1000001) / 100.0,
+        }
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and res[&quot;total_transactions&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded distributed transaction calculators: {over} with a total over one thousand transactions and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;participants&#x27;: 1, &#x27;tx_per_participant&#x27;: 1, &#x27;avg_latency_ms&#x27;: 0.01}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a transaction across 1 participants with 1 transactions each at 0.01000 milliseconds gives total transactions 1, coordination messages 2, total time 0.01000, throughput 100000.
+Equation: The total transactions are 1 times 1, which is 1.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. a transaction across 0 participants with 100 transactions each at 5 milliseconds is rejected: The participants must be a whole number from one to one thousand.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre># distributed-transaction-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    participants = inp.get(&quot;participants&quot;)
+    tx_per_participant = inp.get(&quot;tx_per_participant&quot;)
+    avg_latency_ms = inp.get(&quot;avg_latency_ms&quot;)
+    if not _is_whole(participants) or participants &lt; 1 or participants &gt; 1000:
+        return {&quot;error&quot;: &quot;The participants must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(tx_per_participant) or tx_per_participant &lt; 1 or tx_per_participant &gt; 100000:
+        return {&quot;error&quot;: &quot;The transactions per participant must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(avg_latency_ms) or avg_latency_ms &lt; 0.01 or avg_latency_ms &gt; 10000:
+        return {&quot;error&quot;: &quot;The average latency must be a number greater than zero and no more than ten thousand.&quot;}
+    total_transactions = participants * tx_per_participant
+    coordination_messages = 2 * participants
+    total_time_ms = _r5(tx_per_participant * avg_latency_ms)
+    throughput_per_sec = _r5(total_transactions / total_time_ms * 1000)
+    return {&quot;participants&quot;: int(participants), &quot;tx_per_participant&quot;: int(tx_per_participant), &quot;avg_latency_ms&quot;: avg_latency_ms, &quot;total_transactions&quot;: total_transactions, &quot;coordination_messages&quot;: coordination_messages, &quot;total_time_ms&quot;: total_time_ms, &quot;throughput_per_sec&quot;: throughput_per_sec}
+def _inputs_phrase(inp):
+    return f&quot;a transaction across {_fmt(inp.get(&#x27;participants&#x27;))} participants with {_fmt(inp.get(&#x27;tx_per_participant&#x27;))} transactions each at {_fmt(inp.get(&#x27;avg_latency_ms&#x27;))} milliseconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total transactions are {_fmt(inp.get(&#x27;participants&#x27;))} times {_fmt(inp.get(&#x27;tx_per_participant&#x27;))}, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total transactions is the participants times the transactions per participant, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; , f&quot;The coordination messages is twice the participants, which is {_fmt(res[&#x27;coordination_messages&#x27;])}.&quot; , f&quot;The total time is the transactions per participant times the latency, which is {_fmt(res[&#x27;total_time_ms&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the time the other way: the transactions per participant times the latency is {_fmt(_r5(res[&#x27;tx_per_participant&#x27;] * res[&#x27;avg_latency_ms&#x27;]))}, which is the total time.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;tx_per_participant&quot;] * res[&quot;avg_latency_ms&quot;]) - res[&quot;total_time_ms&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total transactions {_fmt(res[&#x27;total_transactions&#x27;])}&quot;, f&quot;coordination messages {_fmt(res[&#x27;coordination_messages&#x27;])}&quot;, f&quot;total time {_fmt(res[&#x27;total_time_ms&#x27;])}&quot;, f&quot;throughput {_fmt(res[&#x27;throughput_per_sec&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {
+        &quot;participants&quot;: rng.randrange(1, 1001),
+        &quot;tx_per_participant&quot;: rng.randrange(1, 100001),
+        &quot;avg_latency_ms&quot;: rng.randrange(1, 1000001) / 100.0,
+        }
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and res[&quot;total_transactions&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded distributed transaction calculators: {over} with a total over one thousand transactions and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;participants&#x27;: 0, &#x27;tx_per_participant&#x27;: 100, &#x27;avg_latency_ms&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a transaction across 0 participants with 100 transactions each at 5 milliseconds is rejected: The participants must be a whole number from one to one thousand.</pre></li><li><h2>The Largest Transaction</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. a transaction across 1000 participants with 100000 transactions each at 10000 milliseconds gives total transactions 100000000, coordination messages 2000, total time 1000000000, throughput 100.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre># distributed-transaction-calculator record 7: The Largest Transaction
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    participants = inp.get(&quot;participants&quot;)
+    tx_per_participant = inp.get(&quot;tx_per_participant&quot;)
+    avg_latency_ms = inp.get(&quot;avg_latency_ms&quot;)
+    if not _is_whole(participants) or participants &lt; 1 or participants &gt; 1000:
+        return {&quot;error&quot;: &quot;The participants must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(tx_per_participant) or tx_per_participant &lt; 1 or tx_per_participant &gt; 100000:
+        return {&quot;error&quot;: &quot;The transactions per participant must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(avg_latency_ms) or avg_latency_ms &lt; 0.01 or avg_latency_ms &gt; 10000:
+        return {&quot;error&quot;: &quot;The average latency must be a number greater than zero and no more than ten thousand.&quot;}
+    total_transactions = participants * tx_per_participant
+    coordination_messages = 2 * participants
+    total_time_ms = _r5(tx_per_participant * avg_latency_ms)
+    throughput_per_sec = _r5(total_transactions / total_time_ms * 1000)
+    return {&quot;participants&quot;: int(participants), &quot;tx_per_participant&quot;: int(tx_per_participant), &quot;avg_latency_ms&quot;: avg_latency_ms, &quot;total_transactions&quot;: total_transactions, &quot;coordination_messages&quot;: coordination_messages, &quot;total_time_ms&quot;: total_time_ms, &quot;throughput_per_sec&quot;: throughput_per_sec}
+def _inputs_phrase(inp):
+    return f&quot;a transaction across {_fmt(inp.get(&#x27;participants&#x27;))} participants with {_fmt(inp.get(&#x27;tx_per_participant&#x27;))} transactions each at {_fmt(inp.get(&#x27;avg_latency_ms&#x27;))} milliseconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total transactions are {_fmt(inp.get(&#x27;participants&#x27;))} times {_fmt(inp.get(&#x27;tx_per_participant&#x27;))}, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total transactions is the participants times the transactions per participant, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; , f&quot;The coordination messages is twice the participants, which is {_fmt(res[&#x27;coordination_messages&#x27;])}.&quot; , f&quot;The total time is the transactions per participant times the latency, which is {_fmt(res[&#x27;total_time_ms&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the time the other way: the transactions per participant times the latency is {_fmt(_r5(res[&#x27;tx_per_participant&#x27;] * res[&#x27;avg_latency_ms&#x27;]))}, which is the total time.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;tx_per_participant&quot;] * res[&quot;avg_latency_ms&quot;]) - res[&quot;total_time_ms&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total transactions {_fmt(res[&#x27;total_transactions&#x27;])}&quot;, f&quot;coordination messages {_fmt(res[&#x27;coordination_messages&#x27;])}&quot;, f&quot;total time {_fmt(res[&#x27;total_time_ms&#x27;])}&quot;, f&quot;throughput {_fmt(res[&#x27;throughput_per_sec&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {
+        &quot;participants&quot;: rng.randrange(1, 1001),
+        &quot;tx_per_participant&quot;: rng.randrange(1, 100001),
+        &quot;avg_latency_ms&quot;: rng.randrange(1, 1000001) / 100.0,
+        }
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and res[&quot;total_transactions&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded distributed transaction calculators: {over} with a total over one thousand transactions and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;participants&#x27;: 1000, &#x27;tx_per_participant&#x27;: 100000, &#x27;avg_latency_ms&#x27;: 10000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a transaction across 1000 participants with 100000 transactions each at 10000 milliseconds gives total transactions 100000000, coordination messages 2000, total time 1000000000, throughput 100.
+Equation: The total transactions are 1000 times 100000, which is 100000000.</pre></li><li><h2>A Large Distributed Transaction Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large distributed transaction calculator follows the same rules as a small one: only the size changes. a transaction across 500 participants with 50000 transactions each at 1000 milliseconds gives total transactions 25000000, coordination messages 1000, total time 50000000, throughput 500.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre># distributed-transaction-calculator record 8: A Large Distributed Transaction Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    participants = inp.get(&quot;participants&quot;)
+    tx_per_participant = inp.get(&quot;tx_per_participant&quot;)
+    avg_latency_ms = inp.get(&quot;avg_latency_ms&quot;)
+    if not _is_whole(participants) or participants &lt; 1 or participants &gt; 1000:
+        return {&quot;error&quot;: &quot;The participants must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(tx_per_participant) or tx_per_participant &lt; 1 or tx_per_participant &gt; 100000:
+        return {&quot;error&quot;: &quot;The transactions per participant must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(avg_latency_ms) or avg_latency_ms &lt; 0.01 or avg_latency_ms &gt; 10000:
+        return {&quot;error&quot;: &quot;The average latency must be a number greater than zero and no more than ten thousand.&quot;}
+    total_transactions = participants * tx_per_participant
+    coordination_messages = 2 * participants
+    total_time_ms = _r5(tx_per_participant * avg_latency_ms)
+    throughput_per_sec = _r5(total_transactions / total_time_ms * 1000)
+    return {&quot;participants&quot;: int(participants), &quot;tx_per_participant&quot;: int(tx_per_participant), &quot;avg_latency_ms&quot;: avg_latency_ms, &quot;total_transactions&quot;: total_transactions, &quot;coordination_messages&quot;: coordination_messages, &quot;total_time_ms&quot;: total_time_ms, &quot;throughput_per_sec&quot;: throughput_per_sec}
+def _inputs_phrase(inp):
+    return f&quot;a transaction across {_fmt(inp.get(&#x27;participants&#x27;))} participants with {_fmt(inp.get(&#x27;tx_per_participant&#x27;))} transactions each at {_fmt(inp.get(&#x27;avg_latency_ms&#x27;))} milliseconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total transactions are {_fmt(inp.get(&#x27;participants&#x27;))} times {_fmt(inp.get(&#x27;tx_per_participant&#x27;))}, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total transactions is the participants times the transactions per participant, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; , f&quot;The coordination messages is twice the participants, which is {_fmt(res[&#x27;coordination_messages&#x27;])}.&quot; , f&quot;The total time is the transactions per participant times the latency, which is {_fmt(res[&#x27;total_time_ms&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the time the other way: the transactions per participant times the latency is {_fmt(_r5(res[&#x27;tx_per_participant&#x27;] * res[&#x27;avg_latency_ms&#x27;]))}, which is the total time.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;tx_per_participant&quot;] * res[&quot;avg_latency_ms&quot;]) - res[&quot;total_time_ms&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total transactions {_fmt(res[&#x27;total_transactions&#x27;])}&quot;, f&quot;coordination messages {_fmt(res[&#x27;coordination_messages&#x27;])}&quot;, f&quot;total time {_fmt(res[&#x27;total_time_ms&#x27;])}&quot;, f&quot;throughput {_fmt(res[&#x27;throughput_per_sec&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {
+        &quot;participants&quot;: rng.randrange(1, 1001),
+        &quot;tx_per_participant&quot;: rng.randrange(1, 100001),
+        &quot;avg_latency_ms&quot;: rng.randrange(1, 1000001) / 100.0,
+        }
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and res[&quot;total_transactions&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded distributed transaction calculators: {over} with a total over one thousand transactions and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;participants&#x27;: 500, &#x27;tx_per_participant&#x27;: 50000, &#x27;avg_latency_ms&#x27;: 1000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a transaction across 500 participants with 50000 transactions each at 1000 milliseconds gives total transactions 25000000, coordination messages 1000, total time 50000000, throughput 500.
+Equation: The total transactions are 500 times 50000, which is 25000000.</pre></li><li><h2>A Small Distributed Transaction Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small distributed transaction calculator follows the same rules as a large one: only the size changes. a transaction across 2 participants with 10 transactions each at 1 milliseconds gives total transactions 20, coordination messages 4, total time 10, throughput 2000.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre># distributed-transaction-calculator record 9: A Small Distributed Transaction Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    participants = inp.get(&quot;participants&quot;)
+    tx_per_participant = inp.get(&quot;tx_per_participant&quot;)
+    avg_latency_ms = inp.get(&quot;avg_latency_ms&quot;)
+    if not _is_whole(participants) or participants &lt; 1 or participants &gt; 1000:
+        return {&quot;error&quot;: &quot;The participants must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(tx_per_participant) or tx_per_participant &lt; 1 or tx_per_participant &gt; 100000:
+        return {&quot;error&quot;: &quot;The transactions per participant must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(avg_latency_ms) or avg_latency_ms &lt; 0.01 or avg_latency_ms &gt; 10000:
+        return {&quot;error&quot;: &quot;The average latency must be a number greater than zero and no more than ten thousand.&quot;}
+    total_transactions = participants * tx_per_participant
+    coordination_messages = 2 * participants
+    total_time_ms = _r5(tx_per_participant * avg_latency_ms)
+    throughput_per_sec = _r5(total_transactions / total_time_ms * 1000)
+    return {&quot;participants&quot;: int(participants), &quot;tx_per_participant&quot;: int(tx_per_participant), &quot;avg_latency_ms&quot;: avg_latency_ms, &quot;total_transactions&quot;: total_transactions, &quot;coordination_messages&quot;: coordination_messages, &quot;total_time_ms&quot;: total_time_ms, &quot;throughput_per_sec&quot;: throughput_per_sec}
+def _inputs_phrase(inp):
+    return f&quot;a transaction across {_fmt(inp.get(&#x27;participants&#x27;))} participants with {_fmt(inp.get(&#x27;tx_per_participant&#x27;))} transactions each at {_fmt(inp.get(&#x27;avg_latency_ms&#x27;))} milliseconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total transactions are {_fmt(inp.get(&#x27;participants&#x27;))} times {_fmt(inp.get(&#x27;tx_per_participant&#x27;))}, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total transactions is the participants times the transactions per participant, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; , f&quot;The coordination messages is twice the participants, which is {_fmt(res[&#x27;coordination_messages&#x27;])}.&quot; , f&quot;The total time is the transactions per participant times the latency, which is {_fmt(res[&#x27;total_time_ms&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the time the other way: the transactions per participant times the latency is {_fmt(_r5(res[&#x27;tx_per_participant&#x27;] * res[&#x27;avg_latency_ms&#x27;]))}, which is the total time.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;tx_per_participant&quot;] * res[&quot;avg_latency_ms&quot;]) - res[&quot;total_time_ms&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total transactions {_fmt(res[&#x27;total_transactions&#x27;])}&quot;, f&quot;coordination messages {_fmt(res[&#x27;coordination_messages&#x27;])}&quot;, f&quot;total time {_fmt(res[&#x27;total_time_ms&#x27;])}&quot;, f&quot;throughput {_fmt(res[&#x27;throughput_per_sec&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {
+        &quot;participants&quot;: rng.randrange(1, 1001),
+        &quot;tx_per_participant&quot;: rng.randrange(1, 100001),
+        &quot;avg_latency_ms&quot;: rng.randrange(1, 1000001) / 100.0,
+        }
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and res[&quot;total_transactions&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded distributed transaction calculators: {over} with a total over one thousand transactions and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;participants&#x27;: 2, &#x27;tx_per_participant&#x27;: 10, &#x27;avg_latency_ms&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a transaction across 2 participants with 10 transactions each at 1 milliseconds gives total transactions 20, coordination messages 4, total time 10, throughput 2000.
+Equation: The total transactions are 2 times 10, which is 20.</pre></li><li><h2>A Whole-Number Distributed Transaction Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. a transaction across 8 participants with 40 transactions each at 4 milliseconds gives total transactions 320, coordination messages 16, total time 160, throughput 2000.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre># distributed-transaction-calculator record 10: A Whole-Number Distributed Transaction Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    participants = inp.get(&quot;participants&quot;)
+    tx_per_participant = inp.get(&quot;tx_per_participant&quot;)
+    avg_latency_ms = inp.get(&quot;avg_latency_ms&quot;)
+    if not _is_whole(participants) or participants &lt; 1 or participants &gt; 1000:
+        return {&quot;error&quot;: &quot;The participants must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(tx_per_participant) or tx_per_participant &lt; 1 or tx_per_participant &gt; 100000:
+        return {&quot;error&quot;: &quot;The transactions per participant must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(avg_latency_ms) or avg_latency_ms &lt; 0.01 or avg_latency_ms &gt; 10000:
+        return {&quot;error&quot;: &quot;The average latency must be a number greater than zero and no more than ten thousand.&quot;}
+    total_transactions = participants * tx_per_participant
+    coordination_messages = 2 * participants
+    total_time_ms = _r5(tx_per_participant * avg_latency_ms)
+    throughput_per_sec = _r5(total_transactions / total_time_ms * 1000)
+    return {&quot;participants&quot;: int(participants), &quot;tx_per_participant&quot;: int(tx_per_participant), &quot;avg_latency_ms&quot;: avg_latency_ms, &quot;total_transactions&quot;: total_transactions, &quot;coordination_messages&quot;: coordination_messages, &quot;total_time_ms&quot;: total_time_ms, &quot;throughput_per_sec&quot;: throughput_per_sec}
+def _inputs_phrase(inp):
+    return f&quot;a transaction across {_fmt(inp.get(&#x27;participants&#x27;))} participants with {_fmt(inp.get(&#x27;tx_per_participant&#x27;))} transactions each at {_fmt(inp.get(&#x27;avg_latency_ms&#x27;))} milliseconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total transactions are {_fmt(inp.get(&#x27;participants&#x27;))} times {_fmt(inp.get(&#x27;tx_per_participant&#x27;))}, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total transactions is the participants times the transactions per participant, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; , f&quot;The coordination messages is twice the participants, which is {_fmt(res[&#x27;coordination_messages&#x27;])}.&quot; , f&quot;The total time is the transactions per participant times the latency, which is {_fmt(res[&#x27;total_time_ms&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the time the other way: the transactions per participant times the latency is {_fmt(_r5(res[&#x27;tx_per_participant&#x27;] * res[&#x27;avg_latency_ms&#x27;]))}, which is the total time.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;tx_per_participant&quot;] * res[&quot;avg_latency_ms&quot;]) - res[&quot;total_time_ms&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total transactions {_fmt(res[&#x27;total_transactions&#x27;])}&quot;, f&quot;coordination messages {_fmt(res[&#x27;coordination_messages&#x27;])}&quot;, f&quot;total time {_fmt(res[&#x27;total_time_ms&#x27;])}&quot;, f&quot;throughput {_fmt(res[&#x27;throughput_per_sec&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {
+        &quot;participants&quot;: rng.randrange(1, 1001),
+        &quot;tx_per_participant&quot;: rng.randrange(1, 100001),
+        &quot;avg_latency_ms&quot;: rng.randrange(1, 1000001) / 100.0,
+        }
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and res[&quot;total_transactions&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded distributed transaction calculators: {over} with a total over one thousand transactions and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;participants&#x27;: 8, &#x27;tx_per_participant&#x27;: 40, &#x27;avg_latency_ms&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a transaction across 8 participants with 40 transactions each at 4 milliseconds gives total transactions 320, coordination messages 16, total time 160, throughput 2000.
+Equation: The total transactions are 8 times 40, which is 320.</pre></li><li><h2>A Decimal Transaction</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. a transaction across 6 participants with 30 transactions each at 2.50000 milliseconds gives total transactions 180, coordination messages 12, total time 75, throughput 2400.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre># distributed-transaction-calculator record 11: A Decimal Transaction
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    participants = inp.get(&quot;participants&quot;)
+    tx_per_participant = inp.get(&quot;tx_per_participant&quot;)
+    avg_latency_ms = inp.get(&quot;avg_latency_ms&quot;)
+    if not _is_whole(participants) or participants &lt; 1 or participants &gt; 1000:
+        return {&quot;error&quot;: &quot;The participants must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(tx_per_participant) or tx_per_participant &lt; 1 or tx_per_participant &gt; 100000:
+        return {&quot;error&quot;: &quot;The transactions per participant must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(avg_latency_ms) or avg_latency_ms &lt; 0.01 or avg_latency_ms &gt; 10000:
+        return {&quot;error&quot;: &quot;The average latency must be a number greater than zero and no more than ten thousand.&quot;}
+    total_transactions = participants * tx_per_participant
+    coordination_messages = 2 * participants
+    total_time_ms = _r5(tx_per_participant * avg_latency_ms)
+    throughput_per_sec = _r5(total_transactions / total_time_ms * 1000)
+    return {&quot;participants&quot;: int(participants), &quot;tx_per_participant&quot;: int(tx_per_participant), &quot;avg_latency_ms&quot;: avg_latency_ms, &quot;total_transactions&quot;: total_transactions, &quot;coordination_messages&quot;: coordination_messages, &quot;total_time_ms&quot;: total_time_ms, &quot;throughput_per_sec&quot;: throughput_per_sec}
+def _inputs_phrase(inp):
+    return f&quot;a transaction across {_fmt(inp.get(&#x27;participants&#x27;))} participants with {_fmt(inp.get(&#x27;tx_per_participant&#x27;))} transactions each at {_fmt(inp.get(&#x27;avg_latency_ms&#x27;))} milliseconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total transactions are {_fmt(inp.get(&#x27;participants&#x27;))} times {_fmt(inp.get(&#x27;tx_per_participant&#x27;))}, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total transactions is the participants times the transactions per participant, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; , f&quot;The coordination messages is twice the participants, which is {_fmt(res[&#x27;coordination_messages&#x27;])}.&quot; , f&quot;The total time is the transactions per participant times the latency, which is {_fmt(res[&#x27;total_time_ms&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the time the other way: the transactions per participant times the latency is {_fmt(_r5(res[&#x27;tx_per_participant&#x27;] * res[&#x27;avg_latency_ms&#x27;]))}, which is the total time.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;tx_per_participant&quot;] * res[&quot;avg_latency_ms&quot;]) - res[&quot;total_time_ms&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total transactions {_fmt(res[&#x27;total_transactions&#x27;])}&quot;, f&quot;coordination messages {_fmt(res[&#x27;coordination_messages&#x27;])}&quot;, f&quot;total time {_fmt(res[&#x27;total_time_ms&#x27;])}&quot;, f&quot;throughput {_fmt(res[&#x27;throughput_per_sec&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {
+        &quot;participants&quot;: rng.randrange(1, 1001),
+        &quot;tx_per_participant&quot;: rng.randrange(1, 100001),
+        &quot;avg_latency_ms&quot;: rng.randrange(1, 1000001) / 100.0,
+        }
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and res[&quot;total_transactions&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded distributed transaction calculators: {over} with a total over one thousand transactions and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;participants&#x27;: 6, &#x27;tx_per_participant&#x27;: 30, &#x27;avg_latency_ms&#x27;: 2.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a transaction across 6 participants with 30 transactions each at 2.50000 milliseconds gives total transactions 180, coordination messages 12, total time 75, throughput 2400.
+Equation: The total transactions are 6 times 30, which is 180.</pre></li><li><h2>The Throughput</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the throughput of a distributed transaction calculator: the inputs below give the throughput step by step. a transaction across 20 participants with 50 transactions each at 10 milliseconds gives total transactions 1000, coordination messages 40, total time 500, throughput 2000. The focus here is the throughput: 2000.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre># distributed-transaction-calculator record 12: The Throughput
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    participants = inp.get(&quot;participants&quot;)
+    tx_per_participant = inp.get(&quot;tx_per_participant&quot;)
+    avg_latency_ms = inp.get(&quot;avg_latency_ms&quot;)
+    if not _is_whole(participants) or participants &lt; 1 or participants &gt; 1000:
+        return {&quot;error&quot;: &quot;The participants must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(tx_per_participant) or tx_per_participant &lt; 1 or tx_per_participant &gt; 100000:
+        return {&quot;error&quot;: &quot;The transactions per participant must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(avg_latency_ms) or avg_latency_ms &lt; 0.01 or avg_latency_ms &gt; 10000:
+        return {&quot;error&quot;: &quot;The average latency must be a number greater than zero and no more than ten thousand.&quot;}
+    total_transactions = participants * tx_per_participant
+    coordination_messages = 2 * participants
+    total_time_ms = _r5(tx_per_participant * avg_latency_ms)
+    throughput_per_sec = _r5(total_transactions / total_time_ms * 1000)
+    return {&quot;participants&quot;: int(participants), &quot;tx_per_participant&quot;: int(tx_per_participant), &quot;avg_latency_ms&quot;: avg_latency_ms, &quot;total_transactions&quot;: total_transactions, &quot;coordination_messages&quot;: coordination_messages, &quot;total_time_ms&quot;: total_time_ms, &quot;throughput_per_sec&quot;: throughput_per_sec}
+def _inputs_phrase(inp):
+    return f&quot;a transaction across {_fmt(inp.get(&#x27;participants&#x27;))} participants with {_fmt(inp.get(&#x27;tx_per_participant&#x27;))} transactions each at {_fmt(inp.get(&#x27;avg_latency_ms&#x27;))} milliseconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total transactions are {_fmt(inp.get(&#x27;participants&#x27;))} times {_fmt(inp.get(&#x27;tx_per_participant&#x27;))}, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total transactions is the participants times the transactions per participant, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; , f&quot;The coordination messages is twice the participants, which is {_fmt(res[&#x27;coordination_messages&#x27;])}.&quot; , f&quot;The total time is the transactions per participant times the latency, which is {_fmt(res[&#x27;total_time_ms&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the time the other way: the transactions per participant times the latency is {_fmt(_r5(res[&#x27;tx_per_participant&#x27;] * res[&#x27;avg_latency_ms&#x27;]))}, which is the total time.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;tx_per_participant&quot;] * res[&quot;avg_latency_ms&quot;]) - res[&quot;total_time_ms&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total transactions {_fmt(res[&#x27;total_transactions&#x27;])}&quot;, f&quot;coordination messages {_fmt(res[&#x27;coordination_messages&#x27;])}&quot;, f&quot;total time {_fmt(res[&#x27;total_time_ms&#x27;])}&quot;, f&quot;throughput {_fmt(res[&#x27;throughput_per_sec&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {
+        &quot;participants&quot;: rng.randrange(1, 1001),
+        &quot;tx_per_participant&quot;: rng.randrange(1, 100001),
+        &quot;avg_latency_ms&quot;: rng.randrange(1, 1000001) / 100.0,
+        }
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and res[&quot;total_transactions&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded distributed transaction calculators: {over} with a total over one thousand transactions and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;participants&#x27;: 20, &#x27;tx_per_participant&#x27;: 50, &#x27;avg_latency_ms&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;throughput&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;throughput_per_sec&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a transaction across 20 participants with 50 transactions each at 10 milliseconds gives total transactions 1000, coordination messages 40, total time 500, throughput 2000.
+Equation: The total transactions are 20 times 50, which is 1000.
+Focus: The focus here is the throughput: 2000.</pre></li><li><h2>The Total Transactions, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the total transactions, again of a distributed transaction calculator: the inputs below give the total transactions, again step by step. a transaction across 4 participants with 25 transactions each at 2 milliseconds gives total transactions 100, coordination messages 8, total time 50, throughput 2000. The focus here is the total transactions, again: 100.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre># distributed-transaction-calculator record 13: The Total Transactions, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    participants = inp.get(&quot;participants&quot;)
+    tx_per_participant = inp.get(&quot;tx_per_participant&quot;)
+    avg_latency_ms = inp.get(&quot;avg_latency_ms&quot;)
+    if not _is_whole(participants) or participants &lt; 1 or participants &gt; 1000:
+        return {&quot;error&quot;: &quot;The participants must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(tx_per_participant) or tx_per_participant &lt; 1 or tx_per_participant &gt; 100000:
+        return {&quot;error&quot;: &quot;The transactions per participant must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(avg_latency_ms) or avg_latency_ms &lt; 0.01 or avg_latency_ms &gt; 10000:
+        return {&quot;error&quot;: &quot;The average latency must be a number greater than zero and no more than ten thousand.&quot;}
+    total_transactions = participants * tx_per_participant
+    coordination_messages = 2 * participants
+    total_time_ms = _r5(tx_per_participant * avg_latency_ms)
+    throughput_per_sec = _r5(total_transactions / total_time_ms * 1000)
+    return {&quot;participants&quot;: int(participants), &quot;tx_per_participant&quot;: int(tx_per_participant), &quot;avg_latency_ms&quot;: avg_latency_ms, &quot;total_transactions&quot;: total_transactions, &quot;coordination_messages&quot;: coordination_messages, &quot;total_time_ms&quot;: total_time_ms, &quot;throughput_per_sec&quot;: throughput_per_sec}
+def _inputs_phrase(inp):
+    return f&quot;a transaction across {_fmt(inp.get(&#x27;participants&#x27;))} participants with {_fmt(inp.get(&#x27;tx_per_participant&#x27;))} transactions each at {_fmt(inp.get(&#x27;avg_latency_ms&#x27;))} milliseconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total transactions are {_fmt(inp.get(&#x27;participants&#x27;))} times {_fmt(inp.get(&#x27;tx_per_participant&#x27;))}, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total transactions is the participants times the transactions per participant, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; , f&quot;The coordination messages is twice the participants, which is {_fmt(res[&#x27;coordination_messages&#x27;])}.&quot; , f&quot;The total time is the transactions per participant times the latency, which is {_fmt(res[&#x27;total_time_ms&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the time the other way: the transactions per participant times the latency is {_fmt(_r5(res[&#x27;tx_per_participant&#x27;] * res[&#x27;avg_latency_ms&#x27;]))}, which is the total time.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;tx_per_participant&quot;] * res[&quot;avg_latency_ms&quot;]) - res[&quot;total_time_ms&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total transactions {_fmt(res[&#x27;total_transactions&#x27;])}&quot;, f&quot;coordination messages {_fmt(res[&#x27;coordination_messages&#x27;])}&quot;, f&quot;total time {_fmt(res[&#x27;total_time_ms&#x27;])}&quot;, f&quot;throughput {_fmt(res[&#x27;throughput_per_sec&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {
+        &quot;participants&quot;: rng.randrange(1, 1001),
+        &quot;tx_per_participant&quot;: rng.randrange(1, 100001),
+        &quot;avg_latency_ms&quot;: rng.randrange(1, 1000001) / 100.0,
+        }
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and res[&quot;total_transactions&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded distributed transaction calculators: {over} with a total over one thousand transactions and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;participants&#x27;: 4, &#x27;tx_per_participant&#x27;: 25, &#x27;avg_latency_ms&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;total transactions, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;total_transactions&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a transaction across 4 participants with 25 transactions each at 2 milliseconds gives total transactions 100, coordination messages 8, total time 50, throughput 2000.
+Equation: The total transactions are 4 times 25, which is 100.
+Focus: The focus here is the total transactions, again: 100.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. a transaction across 10 participants with 100 transactions each at 5 milliseconds gives total transactions 1000, coordination messages 20, total time 500, throughput 2000.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre># distributed-transaction-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    participants = inp.get(&quot;participants&quot;)
+    tx_per_participant = inp.get(&quot;tx_per_participant&quot;)
+    avg_latency_ms = inp.get(&quot;avg_latency_ms&quot;)
+    if not _is_whole(participants) or participants &lt; 1 or participants &gt; 1000:
+        return {&quot;error&quot;: &quot;The participants must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(tx_per_participant) or tx_per_participant &lt; 1 or tx_per_participant &gt; 100000:
+        return {&quot;error&quot;: &quot;The transactions per participant must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(avg_latency_ms) or avg_latency_ms &lt; 0.01 or avg_latency_ms &gt; 10000:
+        return {&quot;error&quot;: &quot;The average latency must be a number greater than zero and no more than ten thousand.&quot;}
+    total_transactions = participants * tx_per_participant
+    coordination_messages = 2 * participants
+    total_time_ms = _r5(tx_per_participant * avg_latency_ms)
+    throughput_per_sec = _r5(total_transactions / total_time_ms * 1000)
+    return {&quot;participants&quot;: int(participants), &quot;tx_per_participant&quot;: int(tx_per_participant), &quot;avg_latency_ms&quot;: avg_latency_ms, &quot;total_transactions&quot;: total_transactions, &quot;coordination_messages&quot;: coordination_messages, &quot;total_time_ms&quot;: total_time_ms, &quot;throughput_per_sec&quot;: throughput_per_sec}
+def _inputs_phrase(inp):
+    return f&quot;a transaction across {_fmt(inp.get(&#x27;participants&#x27;))} participants with {_fmt(inp.get(&#x27;tx_per_participant&#x27;))} transactions each at {_fmt(inp.get(&#x27;avg_latency_ms&#x27;))} milliseconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total transactions are {_fmt(inp.get(&#x27;participants&#x27;))} times {_fmt(inp.get(&#x27;tx_per_participant&#x27;))}, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total transactions is the participants times the transactions per participant, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; , f&quot;The coordination messages is twice the participants, which is {_fmt(res[&#x27;coordination_messages&#x27;])}.&quot; , f&quot;The total time is the transactions per participant times the latency, which is {_fmt(res[&#x27;total_time_ms&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the time the other way: the transactions per participant times the latency is {_fmt(_r5(res[&#x27;tx_per_participant&#x27;] * res[&#x27;avg_latency_ms&#x27;]))}, which is the total time.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;tx_per_participant&quot;] * res[&quot;avg_latency_ms&quot;]) - res[&quot;total_time_ms&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total transactions {_fmt(res[&#x27;total_transactions&#x27;])}&quot;, f&quot;coordination messages {_fmt(res[&#x27;coordination_messages&#x27;])}&quot;, f&quot;total time {_fmt(res[&#x27;total_time_ms&#x27;])}&quot;, f&quot;throughput {_fmt(res[&#x27;throughput_per_sec&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {
+        &quot;participants&quot;: rng.randrange(1, 1001),
+        &quot;tx_per_participant&quot;: rng.randrange(1, 100001),
+        &quot;avg_latency_ms&quot;: rng.randrange(1, 1000001) / 100.0,
+        }
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and res[&quot;total_transactions&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded distributed transaction calculators: {over} with a total over one thousand transactions and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;participants&#x27;: 10, &#x27;tx_per_participant&#x27;: 100, &#x27;avg_latency_ms&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: a transaction across 10 participants with 100 transactions each at 5 milliseconds gives total transactions 1000, coordination messages 20, total time 500, throughput 2000.
+Equation: The total transactions are 10 times 100, which is 1000.
+Step: The total transactions is the participants times the transactions per participant, which is 1000.
+Step: The coordination messages is twice the participants, which is 20.
+Step: The total time is the transactions per participant times the latency, which is 500.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. a transaction across 10 participants with 100 transactions each at 5 milliseconds gives total transactions 1000, coordination messages 20, total time 500, throughput 2000.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre># distributed-transaction-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    participants = inp.get(&quot;participants&quot;)
+    tx_per_participant = inp.get(&quot;tx_per_participant&quot;)
+    avg_latency_ms = inp.get(&quot;avg_latency_ms&quot;)
+    if not _is_whole(participants) or participants &lt; 1 or participants &gt; 1000:
+        return {&quot;error&quot;: &quot;The participants must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(tx_per_participant) or tx_per_participant &lt; 1 or tx_per_participant &gt; 100000:
+        return {&quot;error&quot;: &quot;The transactions per participant must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(avg_latency_ms) or avg_latency_ms &lt; 0.01 or avg_latency_ms &gt; 10000:
+        return {&quot;error&quot;: &quot;The average latency must be a number greater than zero and no more than ten thousand.&quot;}
+    total_transactions = participants * tx_per_participant
+    coordination_messages = 2 * participants
+    total_time_ms = _r5(tx_per_participant * avg_latency_ms)
+    throughput_per_sec = _r5(total_transactions / total_time_ms * 1000)
+    return {&quot;participants&quot;: int(participants), &quot;tx_per_participant&quot;: int(tx_per_participant), &quot;avg_latency_ms&quot;: avg_latency_ms, &quot;total_transactions&quot;: total_transactions, &quot;coordination_messages&quot;: coordination_messages, &quot;total_time_ms&quot;: total_time_ms, &quot;throughput_per_sec&quot;: throughput_per_sec}
+def _inputs_phrase(inp):
+    return f&quot;a transaction across {_fmt(inp.get(&#x27;participants&#x27;))} participants with {_fmt(inp.get(&#x27;tx_per_participant&#x27;))} transactions each at {_fmt(inp.get(&#x27;avg_latency_ms&#x27;))} milliseconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total transactions are {_fmt(inp.get(&#x27;participants&#x27;))} times {_fmt(inp.get(&#x27;tx_per_participant&#x27;))}, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total transactions is the participants times the transactions per participant, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; , f&quot;The coordination messages is twice the participants, which is {_fmt(res[&#x27;coordination_messages&#x27;])}.&quot; , f&quot;The total time is the transactions per participant times the latency, which is {_fmt(res[&#x27;total_time_ms&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the time the other way: the transactions per participant times the latency is {_fmt(_r5(res[&#x27;tx_per_participant&#x27;] * res[&#x27;avg_latency_ms&#x27;]))}, which is the total time.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;tx_per_participant&quot;] * res[&quot;avg_latency_ms&quot;]) - res[&quot;total_time_ms&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total transactions {_fmt(res[&#x27;total_transactions&#x27;])}&quot;, f&quot;coordination messages {_fmt(res[&#x27;coordination_messages&#x27;])}&quot;, f&quot;total time {_fmt(res[&#x27;total_time_ms&#x27;])}&quot;, f&quot;throughput {_fmt(res[&#x27;throughput_per_sec&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {
+        &quot;participants&quot;: rng.randrange(1, 1001),
+        &quot;tx_per_participant&quot;: rng.randrange(1, 100001),
+        &quot;avg_latency_ms&quot;: rng.randrange(1, 1000001) / 100.0,
+        }
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and res[&quot;total_transactions&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded distributed transaction calculators: {over} with a total over one thousand transactions and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;participants&#x27;: 10, &#x27;tx_per_participant&#x27;: 100, &#x27;avg_latency_ms&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a transaction across 10 participants with 100 transactions each at 5 milliseconds gives total transactions 1000, coordination messages 20, total time 500, throughput 2000.
+Equation: The total transactions are 10 times 100, which is 1000.
+Second way: Check the time the other way: the transactions per participant times the latency is 500, which is the total time.
+The two ways agree: True.</pre></li><li><h2>A Distributed Transaction Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A distributed transaction calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. a transaction across 50 participants with 200 transactions each at 8 milliseconds gives total transactions 10000, coordination messages 100, total time 1600, throughput 6250.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre># distributed-transaction-calculator record 16: A Distributed Transaction Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    participants = inp.get(&quot;participants&quot;)
+    tx_per_participant = inp.get(&quot;tx_per_participant&quot;)
+    avg_latency_ms = inp.get(&quot;avg_latency_ms&quot;)
+    if not _is_whole(participants) or participants &lt; 1 or participants &gt; 1000:
+        return {&quot;error&quot;: &quot;The participants must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(tx_per_participant) or tx_per_participant &lt; 1 or tx_per_participant &gt; 100000:
+        return {&quot;error&quot;: &quot;The transactions per participant must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(avg_latency_ms) or avg_latency_ms &lt; 0.01 or avg_latency_ms &gt; 10000:
+        return {&quot;error&quot;: &quot;The average latency must be a number greater than zero and no more than ten thousand.&quot;}
+    total_transactions = participants * tx_per_participant
+    coordination_messages = 2 * participants
+    total_time_ms = _r5(tx_per_participant * avg_latency_ms)
+    throughput_per_sec = _r5(total_transactions / total_time_ms * 1000)
+    return {&quot;participants&quot;: int(participants), &quot;tx_per_participant&quot;: int(tx_per_participant), &quot;avg_latency_ms&quot;: avg_latency_ms, &quot;total_transactions&quot;: total_transactions, &quot;coordination_messages&quot;: coordination_messages, &quot;total_time_ms&quot;: total_time_ms, &quot;throughput_per_sec&quot;: throughput_per_sec}
+def _inputs_phrase(inp):
+    return f&quot;a transaction across {_fmt(inp.get(&#x27;participants&#x27;))} participants with {_fmt(inp.get(&#x27;tx_per_participant&#x27;))} transactions each at {_fmt(inp.get(&#x27;avg_latency_ms&#x27;))} milliseconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total transactions are {_fmt(inp.get(&#x27;participants&#x27;))} times {_fmt(inp.get(&#x27;tx_per_participant&#x27;))}, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total transactions is the participants times the transactions per participant, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; , f&quot;The coordination messages is twice the participants, which is {_fmt(res[&#x27;coordination_messages&#x27;])}.&quot; , f&quot;The total time is the transactions per participant times the latency, which is {_fmt(res[&#x27;total_time_ms&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the time the other way: the transactions per participant times the latency is {_fmt(_r5(res[&#x27;tx_per_participant&#x27;] * res[&#x27;avg_latency_ms&#x27;]))}, which is the total time.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;tx_per_participant&quot;] * res[&quot;avg_latency_ms&quot;]) - res[&quot;total_time_ms&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total transactions {_fmt(res[&#x27;total_transactions&#x27;])}&quot;, f&quot;coordination messages {_fmt(res[&#x27;coordination_messages&#x27;])}&quot;, f&quot;total time {_fmt(res[&#x27;total_time_ms&#x27;])}&quot;, f&quot;throughput {_fmt(res[&#x27;throughput_per_sec&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {
+        &quot;participants&quot;: rng.randrange(1, 1001),
+        &quot;tx_per_participant&quot;: rng.randrange(1, 100001),
+        &quot;avg_latency_ms&quot;: rng.randrange(1, 1000001) / 100.0,
+        }
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and res[&quot;total_transactions&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded distributed transaction calculators: {over} with a total over one thousand transactions and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;participants&#x27;: 50, &#x27;tx_per_participant&#x27;: 200, &#x27;avg_latency_ms&#x27;: 8}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a transaction across 50 participants with 200 transactions each at 8 milliseconds gives total transactions 10000, coordination messages 100, total time 1600, throughput 6250.
+Equation: The total transactions are 50 times 200, which is 10000.</pre></li><li><h2>The Throughput, Once More</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the throughput, once more of a distributed transaction calculator: the inputs below give the throughput, once more step by step. a transaction across 100 participants with 1000 transactions each at 20 milliseconds gives total transactions 100000, coordination messages 200, total time 20000, throughput 5000. The focus here is the throughput, once more: 5000.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre># distributed-transaction-calculator record 17: The Throughput, Once More
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    participants = inp.get(&quot;participants&quot;)
+    tx_per_participant = inp.get(&quot;tx_per_participant&quot;)
+    avg_latency_ms = inp.get(&quot;avg_latency_ms&quot;)
+    if not _is_whole(participants) or participants &lt; 1 or participants &gt; 1000:
+        return {&quot;error&quot;: &quot;The participants must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(tx_per_participant) or tx_per_participant &lt; 1 or tx_per_participant &gt; 100000:
+        return {&quot;error&quot;: &quot;The transactions per participant must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(avg_latency_ms) or avg_latency_ms &lt; 0.01 or avg_latency_ms &gt; 10000:
+        return {&quot;error&quot;: &quot;The average latency must be a number greater than zero and no more than ten thousand.&quot;}
+    total_transactions = participants * tx_per_participant
+    coordination_messages = 2 * participants
+    total_time_ms = _r5(tx_per_participant * avg_latency_ms)
+    throughput_per_sec = _r5(total_transactions / total_time_ms * 1000)
+    return {&quot;participants&quot;: int(participants), &quot;tx_per_participant&quot;: int(tx_per_participant), &quot;avg_latency_ms&quot;: avg_latency_ms, &quot;total_transactions&quot;: total_transactions, &quot;coordination_messages&quot;: coordination_messages, &quot;total_time_ms&quot;: total_time_ms, &quot;throughput_per_sec&quot;: throughput_per_sec}
+def _inputs_phrase(inp):
+    return f&quot;a transaction across {_fmt(inp.get(&#x27;participants&#x27;))} participants with {_fmt(inp.get(&#x27;tx_per_participant&#x27;))} transactions each at {_fmt(inp.get(&#x27;avg_latency_ms&#x27;))} milliseconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total transactions are {_fmt(inp.get(&#x27;participants&#x27;))} times {_fmt(inp.get(&#x27;tx_per_participant&#x27;))}, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total transactions is the participants times the transactions per participant, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; , f&quot;The coordination messages is twice the participants, which is {_fmt(res[&#x27;coordination_messages&#x27;])}.&quot; , f&quot;The total time is the transactions per participant times the latency, which is {_fmt(res[&#x27;total_time_ms&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the time the other way: the transactions per participant times the latency is {_fmt(_r5(res[&#x27;tx_per_participant&#x27;] * res[&#x27;avg_latency_ms&#x27;]))}, which is the total time.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;tx_per_participant&quot;] * res[&quot;avg_latency_ms&quot;]) - res[&quot;total_time_ms&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total transactions {_fmt(res[&#x27;total_transactions&#x27;])}&quot;, f&quot;coordination messages {_fmt(res[&#x27;coordination_messages&#x27;])}&quot;, f&quot;total time {_fmt(res[&#x27;total_time_ms&#x27;])}&quot;, f&quot;throughput {_fmt(res[&#x27;throughput_per_sec&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {
+        &quot;participants&quot;: rng.randrange(1, 1001),
+        &quot;tx_per_participant&quot;: rng.randrange(1, 100001),
+        &quot;avg_latency_ms&quot;: rng.randrange(1, 1000001) / 100.0,
+        }
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and res[&quot;total_transactions&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded distributed transaction calculators: {over} with a total over one thousand transactions and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;participants&#x27;: 100, &#x27;tx_per_participant&#x27;: 1000, &#x27;avg_latency_ms&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;throughput, once more&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;throughput_per_sec&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a transaction across 100 participants with 1000 transactions each at 20 milliseconds gives total transactions 100000, coordination messages 200, total time 20000, throughput 5000.
+Equation: The total transactions are 100 times 1000, which is 100000.
+Focus: The focus here is the throughput, once more: 5000.</pre></li><li><h2>A Longer Transaction</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. a transaction across 200 participants with 5000 transactions each at 50 milliseconds gives total transactions 1000000, coordination messages 400, total time 250000, throughput 4000.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre># distributed-transaction-calculator record 18: A Longer Transaction
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    participants = inp.get(&quot;participants&quot;)
+    tx_per_participant = inp.get(&quot;tx_per_participant&quot;)
+    avg_latency_ms = inp.get(&quot;avg_latency_ms&quot;)
+    if not _is_whole(participants) or participants &lt; 1 or participants &gt; 1000:
+        return {&quot;error&quot;: &quot;The participants must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(tx_per_participant) or tx_per_participant &lt; 1 or tx_per_participant &gt; 100000:
+        return {&quot;error&quot;: &quot;The transactions per participant must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(avg_latency_ms) or avg_latency_ms &lt; 0.01 or avg_latency_ms &gt; 10000:
+        return {&quot;error&quot;: &quot;The average latency must be a number greater than zero and no more than ten thousand.&quot;}
+    total_transactions = participants * tx_per_participant
+    coordination_messages = 2 * participants
+    total_time_ms = _r5(tx_per_participant * avg_latency_ms)
+    throughput_per_sec = _r5(total_transactions / total_time_ms * 1000)
+    return {&quot;participants&quot;: int(participants), &quot;tx_per_participant&quot;: int(tx_per_participant), &quot;avg_latency_ms&quot;: avg_latency_ms, &quot;total_transactions&quot;: total_transactions, &quot;coordination_messages&quot;: coordination_messages, &quot;total_time_ms&quot;: total_time_ms, &quot;throughput_per_sec&quot;: throughput_per_sec}
+def _inputs_phrase(inp):
+    return f&quot;a transaction across {_fmt(inp.get(&#x27;participants&#x27;))} participants with {_fmt(inp.get(&#x27;tx_per_participant&#x27;))} transactions each at {_fmt(inp.get(&#x27;avg_latency_ms&#x27;))} milliseconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total transactions are {_fmt(inp.get(&#x27;participants&#x27;))} times {_fmt(inp.get(&#x27;tx_per_participant&#x27;))}, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total transactions is the participants times the transactions per participant, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; , f&quot;The coordination messages is twice the participants, which is {_fmt(res[&#x27;coordination_messages&#x27;])}.&quot; , f&quot;The total time is the transactions per participant times the latency, which is {_fmt(res[&#x27;total_time_ms&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the time the other way: the transactions per participant times the latency is {_fmt(_r5(res[&#x27;tx_per_participant&#x27;] * res[&#x27;avg_latency_ms&#x27;]))}, which is the total time.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;tx_per_participant&quot;] * res[&quot;avg_latency_ms&quot;]) - res[&quot;total_time_ms&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total transactions {_fmt(res[&#x27;total_transactions&#x27;])}&quot;, f&quot;coordination messages {_fmt(res[&#x27;coordination_messages&#x27;])}&quot;, f&quot;total time {_fmt(res[&#x27;total_time_ms&#x27;])}&quot;, f&quot;throughput {_fmt(res[&#x27;throughput_per_sec&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {
+        &quot;participants&quot;: rng.randrange(1, 1001),
+        &quot;tx_per_participant&quot;: rng.randrange(1, 100001),
+        &quot;avg_latency_ms&quot;: rng.randrange(1, 1000001) / 100.0,
+        }
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and res[&quot;total_transactions&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded distributed transaction calculators: {over} with a total over one thousand transactions and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;participants&#x27;: 200, &#x27;tx_per_participant&#x27;: 5000, &#x27;avg_latency_ms&#x27;: 50}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a transaction across 200 participants with 5000 transactions each at 50 milliseconds gives total transactions 1000000, coordination messages 400, total time 250000, throughput 4000.
+Equation: The total transactions are 200 times 5000, which is 1000000.</pre></li><li><h2>The Transaction Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. a transaction across 20 participants with 200 transactions each at 10 milliseconds gives total transactions 4000, coordination messages 40, total time 2000, throughput 2000. Each input is twice the textbook input.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre># distributed-transaction-calculator record 19: The Transaction Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    participants = inp.get(&quot;participants&quot;)
+    tx_per_participant = inp.get(&quot;tx_per_participant&quot;)
+    avg_latency_ms = inp.get(&quot;avg_latency_ms&quot;)
+    if not _is_whole(participants) or participants &lt; 1 or participants &gt; 1000:
+        return {&quot;error&quot;: &quot;The participants must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(tx_per_participant) or tx_per_participant &lt; 1 or tx_per_participant &gt; 100000:
+        return {&quot;error&quot;: &quot;The transactions per participant must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(avg_latency_ms) or avg_latency_ms &lt; 0.01 or avg_latency_ms &gt; 10000:
+        return {&quot;error&quot;: &quot;The average latency must be a number greater than zero and no more than ten thousand.&quot;}
+    total_transactions = participants * tx_per_participant
+    coordination_messages = 2 * participants
+    total_time_ms = _r5(tx_per_participant * avg_latency_ms)
+    throughput_per_sec = _r5(total_transactions / total_time_ms * 1000)
+    return {&quot;participants&quot;: int(participants), &quot;tx_per_participant&quot;: int(tx_per_participant), &quot;avg_latency_ms&quot;: avg_latency_ms, &quot;total_transactions&quot;: total_transactions, &quot;coordination_messages&quot;: coordination_messages, &quot;total_time_ms&quot;: total_time_ms, &quot;throughput_per_sec&quot;: throughput_per_sec}
+def _inputs_phrase(inp):
+    return f&quot;a transaction across {_fmt(inp.get(&#x27;participants&#x27;))} participants with {_fmt(inp.get(&#x27;tx_per_participant&#x27;))} transactions each at {_fmt(inp.get(&#x27;avg_latency_ms&#x27;))} milliseconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total transactions are {_fmt(inp.get(&#x27;participants&#x27;))} times {_fmt(inp.get(&#x27;tx_per_participant&#x27;))}, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total transactions is the participants times the transactions per participant, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; , f&quot;The coordination messages is twice the participants, which is {_fmt(res[&#x27;coordination_messages&#x27;])}.&quot; , f&quot;The total time is the transactions per participant times the latency, which is {_fmt(res[&#x27;total_time_ms&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the time the other way: the transactions per participant times the latency is {_fmt(_r5(res[&#x27;tx_per_participant&#x27;] * res[&#x27;avg_latency_ms&#x27;]))}, which is the total time.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;tx_per_participant&quot;] * res[&quot;avg_latency_ms&quot;]) - res[&quot;total_time_ms&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total transactions {_fmt(res[&#x27;total_transactions&#x27;])}&quot;, f&quot;coordination messages {_fmt(res[&#x27;coordination_messages&#x27;])}&quot;, f&quot;total time {_fmt(res[&#x27;total_time_ms&#x27;])}&quot;, f&quot;throughput {_fmt(res[&#x27;throughput_per_sec&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {
+        &quot;participants&quot;: rng.randrange(1, 1001),
+        &quot;tx_per_participant&quot;: rng.randrange(1, 100001),
+        &quot;avg_latency_ms&quot;: rng.randrange(1, 1000001) / 100.0,
+        }
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and res[&quot;total_transactions&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded distributed transaction calculators: {over} with a total over one thousand transactions and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;participants&#x27;: 20, &#x27;tx_per_participant&#x27;: 200, &#x27;avg_latency_ms&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a transaction across 20 participants with 200 transactions each at 10 milliseconds gives total transactions 4000, coordination messages 40, total time 2000, throughput 2000.
+Equation: The total transactions are 20 times 200, which is 4000.
+Each input is twice the textbook input.</pre></li><li><h2>The Transaction Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. a transaction across 5 participants with 50 transactions each at 2.50000 milliseconds gives total transactions 250, coordination messages 10, total time 125, throughput 2000. Each input is half the textbook input.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre># distributed-transaction-calculator record 20: The Transaction Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    participants = inp.get(&quot;participants&quot;)
+    tx_per_participant = inp.get(&quot;tx_per_participant&quot;)
+    avg_latency_ms = inp.get(&quot;avg_latency_ms&quot;)
+    if not _is_whole(participants) or participants &lt; 1 or participants &gt; 1000:
+        return {&quot;error&quot;: &quot;The participants must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(tx_per_participant) or tx_per_participant &lt; 1 or tx_per_participant &gt; 100000:
+        return {&quot;error&quot;: &quot;The transactions per participant must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(avg_latency_ms) or avg_latency_ms &lt; 0.01 or avg_latency_ms &gt; 10000:
+        return {&quot;error&quot;: &quot;The average latency must be a number greater than zero and no more than ten thousand.&quot;}
+    total_transactions = participants * tx_per_participant
+    coordination_messages = 2 * participants
+    total_time_ms = _r5(tx_per_participant * avg_latency_ms)
+    throughput_per_sec = _r5(total_transactions / total_time_ms * 1000)
+    return {&quot;participants&quot;: int(participants), &quot;tx_per_participant&quot;: int(tx_per_participant), &quot;avg_latency_ms&quot;: avg_latency_ms, &quot;total_transactions&quot;: total_transactions, &quot;coordination_messages&quot;: coordination_messages, &quot;total_time_ms&quot;: total_time_ms, &quot;throughput_per_sec&quot;: throughput_per_sec}
+def _inputs_phrase(inp):
+    return f&quot;a transaction across {_fmt(inp.get(&#x27;participants&#x27;))} participants with {_fmt(inp.get(&#x27;tx_per_participant&#x27;))} transactions each at {_fmt(inp.get(&#x27;avg_latency_ms&#x27;))} milliseconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total transactions are {_fmt(inp.get(&#x27;participants&#x27;))} times {_fmt(inp.get(&#x27;tx_per_participant&#x27;))}, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total transactions is the participants times the transactions per participant, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; , f&quot;The coordination messages is twice the participants, which is {_fmt(res[&#x27;coordination_messages&#x27;])}.&quot; , f&quot;The total time is the transactions per participant times the latency, which is {_fmt(res[&#x27;total_time_ms&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the time the other way: the transactions per participant times the latency is {_fmt(_r5(res[&#x27;tx_per_participant&#x27;] * res[&#x27;avg_latency_ms&#x27;]))}, which is the total time.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;tx_per_participant&quot;] * res[&quot;avg_latency_ms&quot;]) - res[&quot;total_time_ms&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total transactions {_fmt(res[&#x27;total_transactions&#x27;])}&quot;, f&quot;coordination messages {_fmt(res[&#x27;coordination_messages&#x27;])}&quot;, f&quot;total time {_fmt(res[&#x27;total_time_ms&#x27;])}&quot;, f&quot;throughput {_fmt(res[&#x27;throughput_per_sec&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {
+        &quot;participants&quot;: rng.randrange(1, 1001),
+        &quot;tx_per_participant&quot;: rng.randrange(1, 100001),
+        &quot;avg_latency_ms&quot;: rng.randrange(1, 1000001) / 100.0,
+        }
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and res[&quot;total_transactions&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded distributed transaction calculators: {over} with a total over one thousand transactions and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;participants&#x27;: 5.0, &#x27;tx_per_participant&#x27;: 50.0, &#x27;avg_latency_ms&#x27;: 2.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a transaction across 5 participants with 50 transactions each at 2.50000 milliseconds gives total transactions 250, coordination messages 10, total time 125, throughput 2000.
+Equation: The total transactions are 5 times 50, which is 250.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Distributed Transaction Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded distributed transaction calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded distributed transaction calculators: 100 with a total over one thousand transactions and 0 at or under it.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre># distributed-transaction-calculator record 21: A Hundred Distributed Transaction Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    participants = inp.get(&quot;participants&quot;)
+    tx_per_participant = inp.get(&quot;tx_per_participant&quot;)
+    avg_latency_ms = inp.get(&quot;avg_latency_ms&quot;)
+    if not _is_whole(participants) or participants &lt; 1 or participants &gt; 1000:
+        return {&quot;error&quot;: &quot;The participants must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(tx_per_participant) or tx_per_participant &lt; 1 or tx_per_participant &gt; 100000:
+        return {&quot;error&quot;: &quot;The transactions per participant must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(avg_latency_ms) or avg_latency_ms &lt; 0.01 or avg_latency_ms &gt; 10000:
+        return {&quot;error&quot;: &quot;The average latency must be a number greater than zero and no more than ten thousand.&quot;}
+    total_transactions = participants * tx_per_participant
+    coordination_messages = 2 * participants
+    total_time_ms = _r5(tx_per_participant * avg_latency_ms)
+    throughput_per_sec = _r5(total_transactions / total_time_ms * 1000)
+    return {&quot;participants&quot;: int(participants), &quot;tx_per_participant&quot;: int(tx_per_participant), &quot;avg_latency_ms&quot;: avg_latency_ms, &quot;total_transactions&quot;: total_transactions, &quot;coordination_messages&quot;: coordination_messages, &quot;total_time_ms&quot;: total_time_ms, &quot;throughput_per_sec&quot;: throughput_per_sec}
+def _inputs_phrase(inp):
+    return f&quot;a transaction across {_fmt(inp.get(&#x27;participants&#x27;))} participants with {_fmt(inp.get(&#x27;tx_per_participant&#x27;))} transactions each at {_fmt(inp.get(&#x27;avg_latency_ms&#x27;))} milliseconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total transactions are {_fmt(inp.get(&#x27;participants&#x27;))} times {_fmt(inp.get(&#x27;tx_per_participant&#x27;))}, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total transactions is the participants times the transactions per participant, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; , f&quot;The coordination messages is twice the participants, which is {_fmt(res[&#x27;coordination_messages&#x27;])}.&quot; , f&quot;The total time is the transactions per participant times the latency, which is {_fmt(res[&#x27;total_time_ms&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the time the other way: the transactions per participant times the latency is {_fmt(_r5(res[&#x27;tx_per_participant&#x27;] * res[&#x27;avg_latency_ms&#x27;]))}, which is the total time.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;tx_per_participant&quot;] * res[&quot;avg_latency_ms&quot;]) - res[&quot;total_time_ms&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total transactions {_fmt(res[&#x27;total_transactions&#x27;])}&quot;, f&quot;coordination messages {_fmt(res[&#x27;coordination_messages&#x27;])}&quot;, f&quot;total time {_fmt(res[&#x27;total_time_ms&#x27;])}&quot;, f&quot;throughput {_fmt(res[&#x27;throughput_per_sec&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {
+        &quot;participants&quot;: rng.randrange(1, 1001),
+        &quot;tx_per_participant&quot;: rng.randrange(1, 100001),
+        &quot;avg_latency_ms&quot;: rng.randrange(1, 1000001) / 100.0,
+        }
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and res[&quot;total_transactions&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded distributed transaction calculators: {over} with a total over one thousand transactions and {100 - over} at or under it.&#x27;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded distributed transaction calculators: 100 with a total over one thousand transactions and 0 at or under it.</pre></li><li><h2>A Final Distributed Transaction Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final distributed transaction calculator gathers every measure at once, so the whole calculator can be seen in one worked example. a transaction across 10 participants with 100 transactions each at 5 milliseconds gives total transactions 1000, coordination messages 20, total time 500, throughput 2000. All measures above come from the same inputs.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre># distributed-transaction-calculator record 22: A Final Distributed Transaction Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    participants = inp.get(&quot;participants&quot;)
+    tx_per_participant = inp.get(&quot;tx_per_participant&quot;)
+    avg_latency_ms = inp.get(&quot;avg_latency_ms&quot;)
+    if not _is_whole(participants) or participants &lt; 1 or participants &gt; 1000:
+        return {&quot;error&quot;: &quot;The participants must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(tx_per_participant) or tx_per_participant &lt; 1 or tx_per_participant &gt; 100000:
+        return {&quot;error&quot;: &quot;The transactions per participant must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(avg_latency_ms) or avg_latency_ms &lt; 0.01 or avg_latency_ms &gt; 10000:
+        return {&quot;error&quot;: &quot;The average latency must be a number greater than zero and no more than ten thousand.&quot;}
+    total_transactions = participants * tx_per_participant
+    coordination_messages = 2 * participants
+    total_time_ms = _r5(tx_per_participant * avg_latency_ms)
+    throughput_per_sec = _r5(total_transactions / total_time_ms * 1000)
+    return {&quot;participants&quot;: int(participants), &quot;tx_per_participant&quot;: int(tx_per_participant), &quot;avg_latency_ms&quot;: avg_latency_ms, &quot;total_transactions&quot;: total_transactions, &quot;coordination_messages&quot;: coordination_messages, &quot;total_time_ms&quot;: total_time_ms, &quot;throughput_per_sec&quot;: throughput_per_sec}
+def _inputs_phrase(inp):
+    return f&quot;a transaction across {_fmt(inp.get(&#x27;participants&#x27;))} participants with {_fmt(inp.get(&#x27;tx_per_participant&#x27;))} transactions each at {_fmt(inp.get(&#x27;avg_latency_ms&#x27;))} milliseconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total transactions are {_fmt(inp.get(&#x27;participants&#x27;))} times {_fmt(inp.get(&#x27;tx_per_participant&#x27;))}, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total transactions is the participants times the transactions per participant, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; , f&quot;The coordination messages is twice the participants, which is {_fmt(res[&#x27;coordination_messages&#x27;])}.&quot; , f&quot;The total time is the transactions per participant times the latency, which is {_fmt(res[&#x27;total_time_ms&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the time the other way: the transactions per participant times the latency is {_fmt(_r5(res[&#x27;tx_per_participant&#x27;] * res[&#x27;avg_latency_ms&#x27;]))}, which is the total time.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;tx_per_participant&quot;] * res[&quot;avg_latency_ms&quot;]) - res[&quot;total_time_ms&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total transactions {_fmt(res[&#x27;total_transactions&#x27;])}&quot;, f&quot;coordination messages {_fmt(res[&#x27;coordination_messages&#x27;])}&quot;, f&quot;total time {_fmt(res[&#x27;total_time_ms&#x27;])}&quot;, f&quot;throughput {_fmt(res[&#x27;throughput_per_sec&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {
+        &quot;participants&quot;: rng.randrange(1, 1001),
+        &quot;tx_per_participant&quot;: rng.randrange(1, 100001),
+        &quot;avg_latency_ms&quot;: rng.randrange(1, 1000001) / 100.0,
+        }
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and res[&quot;total_transactions&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded distributed transaction calculators: {over} with a total over one thousand transactions and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;participants&#x27;: 10, &#x27;tx_per_participant&#x27;: 100, &#x27;avg_latency_ms&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a transaction across 10 participants with 100 transactions each at 5 milliseconds gives total transactions 1000, coordination messages 20, total time 500, throughput 2000.
+Equation: The total transactions are 10 times 100, which is 1000.
+All measures above come from the same inputs.</pre></li><li><h2>The Distributed Transaction Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. a transaction across 10 participants with 100 transactions each at 5 milliseconds gives total transactions 1000, coordination messages 20, total time 500, throughput 2000. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre># distributed-transaction-calculator record 23: The Distributed Transaction Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    participants = inp.get(&quot;participants&quot;)
+    tx_per_participant = inp.get(&quot;tx_per_participant&quot;)
+    avg_latency_ms = inp.get(&quot;avg_latency_ms&quot;)
+    if not _is_whole(participants) or participants &lt; 1 or participants &gt; 1000:
+        return {&quot;error&quot;: &quot;The participants must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(tx_per_participant) or tx_per_participant &lt; 1 or tx_per_participant &gt; 100000:
+        return {&quot;error&quot;: &quot;The transactions per participant must be a whole number from one to one hundred thousand.&quot;}
+    if not _is_num(avg_latency_ms) or avg_latency_ms &lt; 0.01 or avg_latency_ms &gt; 10000:
+        return {&quot;error&quot;: &quot;The average latency must be a number greater than zero and no more than ten thousand.&quot;}
+    total_transactions = participants * tx_per_participant
+    coordination_messages = 2 * participants
+    total_time_ms = _r5(tx_per_participant * avg_latency_ms)
+    throughput_per_sec = _r5(total_transactions / total_time_ms * 1000)
+    return {&quot;participants&quot;: int(participants), &quot;tx_per_participant&quot;: int(tx_per_participant), &quot;avg_latency_ms&quot;: avg_latency_ms, &quot;total_transactions&quot;: total_transactions, &quot;coordination_messages&quot;: coordination_messages, &quot;total_time_ms&quot;: total_time_ms, &quot;throughput_per_sec&quot;: throughput_per_sec}
+def _inputs_phrase(inp):
+    return f&quot;a transaction across {_fmt(inp.get(&#x27;participants&#x27;))} participants with {_fmt(inp.get(&#x27;tx_per_participant&#x27;))} transactions each at {_fmt(inp.get(&#x27;avg_latency_ms&#x27;))} milliseconds&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The total transactions are {_fmt(inp.get(&#x27;participants&#x27;))} times {_fmt(inp.get(&#x27;tx_per_participant&#x27;))}, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The total transactions is the participants times the transactions per participant, which is {_fmt(res[&#x27;total_transactions&#x27;])}.&quot; , f&quot;The coordination messages is twice the participants, which is {_fmt(res[&#x27;coordination_messages&#x27;])}.&quot; , f&quot;The total time is the transactions per participant times the latency, which is {_fmt(res[&#x27;total_time_ms&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the time the other way: the transactions per participant times the latency is {_fmt(_r5(res[&#x27;tx_per_participant&#x27;] * res[&#x27;avg_latency_ms&#x27;]))}, which is the total time.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;tx_per_participant&quot;] * res[&quot;avg_latency_ms&quot;]) - res[&quot;total_time_ms&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;total transactions {_fmt(res[&#x27;total_transactions&#x27;])}&quot;, f&quot;coordination messages {_fmt(res[&#x27;coordination_messages&#x27;])}&quot;, f&quot;total time {_fmt(res[&#x27;total_time_ms&#x27;])}&quot;, f&quot;throughput {_fmt(res[&#x27;throughput_per_sec&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {
+        &quot;participants&quot;: rng.randrange(1, 1001),
+        &quot;tx_per_participant&quot;: rng.randrange(1, 100001),
+        &quot;avg_latency_ms&quot;: rng.randrange(1, 1000001) / 100.0,
+        }
+        res = calc_compute(inp)
+        if &quot;error&quot; not in res and res[&quot;total_transactions&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded distributed transaction calculators: {over} with a total over one thousand transactions and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;participants&#x27;: 10, &#x27;tx_per_participant&#x27;: 100, &#x27;avg_latency_ms&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a transaction across 10 participants with 100 transactions each at 5 milliseconds gives total transactions 1000, coordination messages 20, total time 500, throughput 2000.
+Equation: The total transactions are 10 times 100, which is 1000.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Distributed Transaction Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole distributed transaction calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A Distributed Transaction Calculator Is; The Total Transactions; The Coordination Messages; The Total Time; A Single Participant; A Rejected Input; The Largest Transaction; A Large Distributed Transaction Calculator; A Small Distributed Transaction Calculator; A Whole-Number Distributed Transaction Calculator; A Decimal Transaction; The Throughput; The Total Transactions, Again; Checking by Hand; Two Ways to the Same Answer; A Distributed Transaction Calculator in the Workshop; The Throughput, Once More; A Longer Transaction; The Transaction Doubled; The Transaction Halved; A Hundred Distributed Transaction Calculators; A Final Distributed Transaction Calculator; The Distributed Transaction Calculator&#x27;s Limit.</p><p><b>Math proof:</b> Total transactions are the participants times the transactions per participant. Coordination messages are twice the participants. Total time is the transactions per participant times the latency. Throughput is the total transactions over the total time, times one thousand. The transactions per participant times the latency returns the total time, which is how the answers are checked.</p><p><b>Science proof:</b> A distributed transaction is a promise kept across many machines at once: either every part lands, or none of it does. The coordinator asks each participant twice, once to prepare and once to commit, and the whole promise takes as long as its slowest part.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A Distributed Transaction Calculator Is; last: The Distributed Transaction Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A Distributed Transaction Calculator Is; last: The Distributed Transaction Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>
