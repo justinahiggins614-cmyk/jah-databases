@@ -1,0 +1,2773 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Metrology Uncertainty Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The Metrology Uncertainty Calculator Database (Public)</h1>
+<p><b>PROPOSED — RESEARCH design.</b> The defined operations are textbook formulas computed exactly; the wider claim is proposed, not established.</p><p>Accessible version: plain text, no scripts, no sign-in, free forever. A metrology uncertainty calculator takes the standard uncertainty, the coverage factor, the components, and the degrees of freedom of a measurement, and returns the expanded uncertainty, the combined uncertainty, the per component, and the ratio. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/metrology-uncertainty-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What A Metrology Uncertainty Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: proposed. Proposed: One metrology uncertainty calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. a metrology uncertainty of 2 standard with coverage factor 2 over 4 components and 10 degrees of freedom gives expanded uncertainty 4, combined uncertainty 4, per component 1, ratio 1.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre># metrology-uncertainty-calculator record 1: What A Metrology Uncertainty Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    unc = inp.get(&quot;std_uncertainty&quot;)
+    kfac = inp.get(&quot;coverage_factor&quot;)
+    comps = inp.get(&quot;components&quot;)
+    df = inp.get(&quot;degrees_freedom&quot;)
+    if not _is_num(unc) or unc &lt; 0 or unc &gt; 1000000:
+        return {&quot;error&quot;: &quot;The standard uncertainty must be a number from zero to one million.&quot;}
+    if not _is_num(kfac) or kfac &lt; 0 or kfac &gt; 10:
+        return {&quot;error&quot;: &quot;The coverage factor must be a number from zero to ten.&quot;}
+    if not _is_whole(comps) or comps &lt; 1 or comps &gt; 1000:
+        return {&quot;error&quot;: &quot;The components must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(df) or df &lt; 1 or df &gt; 100000:
+        return {&quot;error&quot;: &quot;The degrees of freedom must be a whole number from one to one hundred thousand.&quot;}
+    exp = _r5(kfac * unc)
+    comb = _r5(unc * math.sqrt(comps))
+    per = _r5(comb / comps)
+    ratio = _r5(kfac / math.sqrt(comps))
+    return {&quot;std_uncertainty&quot;: unc, &quot;coverage_factor&quot;: kfac,
+            &quot;components&quot;: int(comps), &quot;degrees_freedom&quot;: int(df),
+            &quot;expanded_uncertainty&quot;: exp, &quot;combined_uncertainty&quot;: comb,
+            &quot;per_component&quot;: per, &quot;ratio&quot;: ratio}
+def _inputs_phrase(inp):
+    return f&quot;a metrology uncertainty of {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} standard with coverage factor {_fmt(inp.get(&#x27;coverage_factor&#x27;))} over {_fmt(inp.get(&#x27;components&#x27;))} components and {_fmt(inp.get(&#x27;degrees_freedom&#x27;))} degrees of freedom&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; , f&quot;The combined uncertainty is {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} times the square root of {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;combined_uncertainty&#x27;])}.&quot; , f&quot;The per component is {_fmt(res[&#x27;combined_uncertainty&#x27;])} over {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;per_component&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the combined the other way: the per component times the components is {_fmt(_r5(res[&#x27;per_component&#x27;] * res[&#x27;components&#x27;]))}, which is the combined uncertainty.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;per_component&quot;] * res[&quot;components&quot;]) - res[&quot;combined_uncertainty&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;expanded uncertainty {_fmt(res[&#x27;expanded_uncertainty&#x27;])}&quot;, f&quot;combined uncertainty {_fmt(res[&#x27;combined_uncertainty&#x27;])}&quot;, f&quot;per component {_fmt(res[&#x27;per_component&#x27;])}&quot;, f&quot;ratio {_fmt(res[&#x27;ratio&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        c = rng.randrange(1, 1001)
+        if math.sqrt(c) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded uncertainties: {over} with a root over ten and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;std_uncertainty&#x27;: 2, &#x27;coverage_factor&#x27;: 2, &#x27;components&#x27;: 4, &#x27;degrees_freedom&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a metrology uncertainty of 2 standard with coverage factor 2 over 4 components and 10 degrees of freedom gives expanded uncertainty 4, combined uncertainty 4, per component 1, ratio 1.
+Equation: The expanded uncertainty is 2 times 2, which is 4.</pre></li><li><h2>The Expanded Uncertainty</h2><p>Record 2 of 24. simple. Feasibility: proposed. Proposed: This record works the expanded uncertainty of a metrology uncertainty calculator: the inputs below give the expanded uncertainty step by step. a metrology uncertainty of 4 standard with coverage factor 4 over 16 components and 20 degrees of freedom gives expanded uncertainty 16, combined uncertainty 16, per component 1, ratio 1. The focus here is the expanded uncertainty: 16.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre># metrology-uncertainty-calculator record 2: The Expanded Uncertainty
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    unc = inp.get(&quot;std_uncertainty&quot;)
+    kfac = inp.get(&quot;coverage_factor&quot;)
+    comps = inp.get(&quot;components&quot;)
+    df = inp.get(&quot;degrees_freedom&quot;)
+    if not _is_num(unc) or unc &lt; 0 or unc &gt; 1000000:
+        return {&quot;error&quot;: &quot;The standard uncertainty must be a number from zero to one million.&quot;}
+    if not _is_num(kfac) or kfac &lt; 0 or kfac &gt; 10:
+        return {&quot;error&quot;: &quot;The coverage factor must be a number from zero to ten.&quot;}
+    if not _is_whole(comps) or comps &lt; 1 or comps &gt; 1000:
+        return {&quot;error&quot;: &quot;The components must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(df) or df &lt; 1 or df &gt; 100000:
+        return {&quot;error&quot;: &quot;The degrees of freedom must be a whole number from one to one hundred thousand.&quot;}
+    exp = _r5(kfac * unc)
+    comb = _r5(unc * math.sqrt(comps))
+    per = _r5(comb / comps)
+    ratio = _r5(kfac / math.sqrt(comps))
+    return {&quot;std_uncertainty&quot;: unc, &quot;coverage_factor&quot;: kfac,
+            &quot;components&quot;: int(comps), &quot;degrees_freedom&quot;: int(df),
+            &quot;expanded_uncertainty&quot;: exp, &quot;combined_uncertainty&quot;: comb,
+            &quot;per_component&quot;: per, &quot;ratio&quot;: ratio}
+def _inputs_phrase(inp):
+    return f&quot;a metrology uncertainty of {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} standard with coverage factor {_fmt(inp.get(&#x27;coverage_factor&#x27;))} over {_fmt(inp.get(&#x27;components&#x27;))} components and {_fmt(inp.get(&#x27;degrees_freedom&#x27;))} degrees of freedom&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; , f&quot;The combined uncertainty is {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} times the square root of {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;combined_uncertainty&#x27;])}.&quot; , f&quot;The per component is {_fmt(res[&#x27;combined_uncertainty&#x27;])} over {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;per_component&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the combined the other way: the per component times the components is {_fmt(_r5(res[&#x27;per_component&#x27;] * res[&#x27;components&#x27;]))}, which is the combined uncertainty.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;per_component&quot;] * res[&quot;components&quot;]) - res[&quot;combined_uncertainty&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;expanded uncertainty {_fmt(res[&#x27;expanded_uncertainty&#x27;])}&quot;, f&quot;combined uncertainty {_fmt(res[&#x27;combined_uncertainty&#x27;])}&quot;, f&quot;per component {_fmt(res[&#x27;per_component&#x27;])}&quot;, f&quot;ratio {_fmt(res[&#x27;ratio&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        c = rng.randrange(1, 1001)
+        if math.sqrt(c) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded uncertainties: {over} with a root over ten and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;std_uncertainty&#x27;: 4, &#x27;coverage_factor&#x27;: 4, &#x27;components&#x27;: 16, &#x27;degrees_freedom&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;expanded uncertainty&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;expanded_uncertainty&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a metrology uncertainty of 4 standard with coverage factor 4 over 16 components and 20 degrees of freedom gives expanded uncertainty 16, combined uncertainty 16, per component 1, ratio 1.
+Equation: The expanded uncertainty is 4 times 4, which is 16.
+Focus: The focus here is the expanded uncertainty: 16.</pre></li><li><h2>The Combined Uncertainty</h2><p>Record 3 of 24. simple. Feasibility: proposed. Proposed: This record works the combined uncertainty of a metrology uncertainty calculator: the inputs below give the combined uncertainty step by step. a metrology uncertainty of 1 standard with coverage factor 1 over 1 components and 5 degrees of freedom gives expanded uncertainty 1, combined uncertainty 1, per component 1, ratio 1. The focus here is the combined uncertainty: 1.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre># metrology-uncertainty-calculator record 3: The Combined Uncertainty
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    unc = inp.get(&quot;std_uncertainty&quot;)
+    kfac = inp.get(&quot;coverage_factor&quot;)
+    comps = inp.get(&quot;components&quot;)
+    df = inp.get(&quot;degrees_freedom&quot;)
+    if not _is_num(unc) or unc &lt; 0 or unc &gt; 1000000:
+        return {&quot;error&quot;: &quot;The standard uncertainty must be a number from zero to one million.&quot;}
+    if not _is_num(kfac) or kfac &lt; 0 or kfac &gt; 10:
+        return {&quot;error&quot;: &quot;The coverage factor must be a number from zero to ten.&quot;}
+    if not _is_whole(comps) or comps &lt; 1 or comps &gt; 1000:
+        return {&quot;error&quot;: &quot;The components must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(df) or df &lt; 1 or df &gt; 100000:
+        return {&quot;error&quot;: &quot;The degrees of freedom must be a whole number from one to one hundred thousand.&quot;}
+    exp = _r5(kfac * unc)
+    comb = _r5(unc * math.sqrt(comps))
+    per = _r5(comb / comps)
+    ratio = _r5(kfac / math.sqrt(comps))
+    return {&quot;std_uncertainty&quot;: unc, &quot;coverage_factor&quot;: kfac,
+            &quot;components&quot;: int(comps), &quot;degrees_freedom&quot;: int(df),
+            &quot;expanded_uncertainty&quot;: exp, &quot;combined_uncertainty&quot;: comb,
+            &quot;per_component&quot;: per, &quot;ratio&quot;: ratio}
+def _inputs_phrase(inp):
+    return f&quot;a metrology uncertainty of {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} standard with coverage factor {_fmt(inp.get(&#x27;coverage_factor&#x27;))} over {_fmt(inp.get(&#x27;components&#x27;))} components and {_fmt(inp.get(&#x27;degrees_freedom&#x27;))} degrees of freedom&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; , f&quot;The combined uncertainty is {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} times the square root of {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;combined_uncertainty&#x27;])}.&quot; , f&quot;The per component is {_fmt(res[&#x27;combined_uncertainty&#x27;])} over {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;per_component&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the combined the other way: the per component times the components is {_fmt(_r5(res[&#x27;per_component&#x27;] * res[&#x27;components&#x27;]))}, which is the combined uncertainty.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;per_component&quot;] * res[&quot;components&quot;]) - res[&quot;combined_uncertainty&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;expanded uncertainty {_fmt(res[&#x27;expanded_uncertainty&#x27;])}&quot;, f&quot;combined uncertainty {_fmt(res[&#x27;combined_uncertainty&#x27;])}&quot;, f&quot;per component {_fmt(res[&#x27;per_component&#x27;])}&quot;, f&quot;ratio {_fmt(res[&#x27;ratio&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        c = rng.randrange(1, 1001)
+        if math.sqrt(c) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded uncertainties: {over} with a root over ten and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;std_uncertainty&#x27;: 1, &#x27;coverage_factor&#x27;: 1, &#x27;components&#x27;: 1, &#x27;degrees_freedom&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;combined uncertainty&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;combined_uncertainty&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a metrology uncertainty of 1 standard with coverage factor 1 over 1 components and 5 degrees of freedom gives expanded uncertainty 1, combined uncertainty 1, per component 1, ratio 1.
+Equation: The expanded uncertainty is 1 times 1, which is 1.
+Focus: The focus here is the combined uncertainty: 1.</pre></li><li><h2>The Per Component</h2><p>Record 4 of 24. simple. Feasibility: proposed. Proposed: This record works the per component of a metrology uncertainty calculator: the inputs below give the per component step by step. a metrology uncertainty of 8 standard with coverage factor 8 over 64 components and 40 degrees of freedom gives expanded uncertainty 64, combined uncertainty 64, per component 1, ratio 1. The focus here is the per component: 1.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre># metrology-uncertainty-calculator record 4: The Per Component
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    unc = inp.get(&quot;std_uncertainty&quot;)
+    kfac = inp.get(&quot;coverage_factor&quot;)
+    comps = inp.get(&quot;components&quot;)
+    df = inp.get(&quot;degrees_freedom&quot;)
+    if not _is_num(unc) or unc &lt; 0 or unc &gt; 1000000:
+        return {&quot;error&quot;: &quot;The standard uncertainty must be a number from zero to one million.&quot;}
+    if not _is_num(kfac) or kfac &lt; 0 or kfac &gt; 10:
+        return {&quot;error&quot;: &quot;The coverage factor must be a number from zero to ten.&quot;}
+    if not _is_whole(comps) or comps &lt; 1 or comps &gt; 1000:
+        return {&quot;error&quot;: &quot;The components must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(df) or df &lt; 1 or df &gt; 100000:
+        return {&quot;error&quot;: &quot;The degrees of freedom must be a whole number from one to one hundred thousand.&quot;}
+    exp = _r5(kfac * unc)
+    comb = _r5(unc * math.sqrt(comps))
+    per = _r5(comb / comps)
+    ratio = _r5(kfac / math.sqrt(comps))
+    return {&quot;std_uncertainty&quot;: unc, &quot;coverage_factor&quot;: kfac,
+            &quot;components&quot;: int(comps), &quot;degrees_freedom&quot;: int(df),
+            &quot;expanded_uncertainty&quot;: exp, &quot;combined_uncertainty&quot;: comb,
+            &quot;per_component&quot;: per, &quot;ratio&quot;: ratio}
+def _inputs_phrase(inp):
+    return f&quot;a metrology uncertainty of {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} standard with coverage factor {_fmt(inp.get(&#x27;coverage_factor&#x27;))} over {_fmt(inp.get(&#x27;components&#x27;))} components and {_fmt(inp.get(&#x27;degrees_freedom&#x27;))} degrees of freedom&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; , f&quot;The combined uncertainty is {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} times the square root of {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;combined_uncertainty&#x27;])}.&quot; , f&quot;The per component is {_fmt(res[&#x27;combined_uncertainty&#x27;])} over {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;per_component&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the combined the other way: the per component times the components is {_fmt(_r5(res[&#x27;per_component&#x27;] * res[&#x27;components&#x27;]))}, which is the combined uncertainty.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;per_component&quot;] * res[&quot;components&quot;]) - res[&quot;combined_uncertainty&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;expanded uncertainty {_fmt(res[&#x27;expanded_uncertainty&#x27;])}&quot;, f&quot;combined uncertainty {_fmt(res[&#x27;combined_uncertainty&#x27;])}&quot;, f&quot;per component {_fmt(res[&#x27;per_component&#x27;])}&quot;, f&quot;ratio {_fmt(res[&#x27;ratio&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        c = rng.randrange(1, 1001)
+        if math.sqrt(c) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded uncertainties: {over} with a root over ten and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;std_uncertainty&#x27;: 8, &#x27;coverage_factor&#x27;: 8, &#x27;components&#x27;: 64, &#x27;degrees_freedom&#x27;: 40}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;per component&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;per_component&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a metrology uncertainty of 8 standard with coverage factor 8 over 64 components and 40 degrees of freedom gives expanded uncertainty 64, combined uncertainty 64, per component 1, ratio 1.
+Equation: The expanded uncertainty is 8 times 8, which is 64.
+Focus: The focus here is the per component: 1.</pre></li><li><h2>A Certain Reading</h2><p>Record 5 of 24. simple. Feasibility: proposed. Proposed: A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. a metrology uncertainty of 0.10000 standard with coverage factor 0 over 1 components and 1 degrees of freedom gives expanded uncertainty 0, combined uncertainty 0.10000, per component 0.10000, ratio 0.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre># metrology-uncertainty-calculator record 5: A Certain Reading
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    unc = inp.get(&quot;std_uncertainty&quot;)
+    kfac = inp.get(&quot;coverage_factor&quot;)
+    comps = inp.get(&quot;components&quot;)
+    df = inp.get(&quot;degrees_freedom&quot;)
+    if not _is_num(unc) or unc &lt; 0 or unc &gt; 1000000:
+        return {&quot;error&quot;: &quot;The standard uncertainty must be a number from zero to one million.&quot;}
+    if not _is_num(kfac) or kfac &lt; 0 or kfac &gt; 10:
+        return {&quot;error&quot;: &quot;The coverage factor must be a number from zero to ten.&quot;}
+    if not _is_whole(comps) or comps &lt; 1 or comps &gt; 1000:
+        return {&quot;error&quot;: &quot;The components must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(df) or df &lt; 1 or df &gt; 100000:
+        return {&quot;error&quot;: &quot;The degrees of freedom must be a whole number from one to one hundred thousand.&quot;}
+    exp = _r5(kfac * unc)
+    comb = _r5(unc * math.sqrt(comps))
+    per = _r5(comb / comps)
+    ratio = _r5(kfac / math.sqrt(comps))
+    return {&quot;std_uncertainty&quot;: unc, &quot;coverage_factor&quot;: kfac,
+            &quot;components&quot;: int(comps), &quot;degrees_freedom&quot;: int(df),
+            &quot;expanded_uncertainty&quot;: exp, &quot;combined_uncertainty&quot;: comb,
+            &quot;per_component&quot;: per, &quot;ratio&quot;: ratio}
+def _inputs_phrase(inp):
+    return f&quot;a metrology uncertainty of {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} standard with coverage factor {_fmt(inp.get(&#x27;coverage_factor&#x27;))} over {_fmt(inp.get(&#x27;components&#x27;))} components and {_fmt(inp.get(&#x27;degrees_freedom&#x27;))} degrees of freedom&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; , f&quot;The combined uncertainty is {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} times the square root of {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;combined_uncertainty&#x27;])}.&quot; , f&quot;The per component is {_fmt(res[&#x27;combined_uncertainty&#x27;])} over {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;per_component&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the combined the other way: the per component times the components is {_fmt(_r5(res[&#x27;per_component&#x27;] * res[&#x27;components&#x27;]))}, which is the combined uncertainty.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;per_component&quot;] * res[&quot;components&quot;]) - res[&quot;combined_uncertainty&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;expanded uncertainty {_fmt(res[&#x27;expanded_uncertainty&#x27;])}&quot;, f&quot;combined uncertainty {_fmt(res[&#x27;combined_uncertainty&#x27;])}&quot;, f&quot;per component {_fmt(res[&#x27;per_component&#x27;])}&quot;, f&quot;ratio {_fmt(res[&#x27;ratio&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        c = rng.randrange(1, 1001)
+        if math.sqrt(c) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded uncertainties: {over} with a root over ten and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;std_uncertainty&#x27;: 0.1, &#x27;coverage_factor&#x27;: 0, &#x27;components&#x27;: 1, &#x27;degrees_freedom&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a metrology uncertainty of 0.10000 standard with coverage factor 0 over 1 components and 1 degrees of freedom gives expanded uncertainty 0, combined uncertainty 0.10000, per component 0.10000, ratio 0.
+Equation: The expanded uncertainty is 0 times 0.10000, which is 0.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: proposed. Proposed: An input the calculator cannot work is refused rather than returning a wrong number. a metrology uncertainty of -1 standard with coverage factor 2 over 4 components and 10 degrees of freedom is rejected: The standard uncertainty must be a number from zero to one million.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre># metrology-uncertainty-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    unc = inp.get(&quot;std_uncertainty&quot;)
+    kfac = inp.get(&quot;coverage_factor&quot;)
+    comps = inp.get(&quot;components&quot;)
+    df = inp.get(&quot;degrees_freedom&quot;)
+    if not _is_num(unc) or unc &lt; 0 or unc &gt; 1000000:
+        return {&quot;error&quot;: &quot;The standard uncertainty must be a number from zero to one million.&quot;}
+    if not _is_num(kfac) or kfac &lt; 0 or kfac &gt; 10:
+        return {&quot;error&quot;: &quot;The coverage factor must be a number from zero to ten.&quot;}
+    if not _is_whole(comps) or comps &lt; 1 or comps &gt; 1000:
+        return {&quot;error&quot;: &quot;The components must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(df) or df &lt; 1 or df &gt; 100000:
+        return {&quot;error&quot;: &quot;The degrees of freedom must be a whole number from one to one hundred thousand.&quot;}
+    exp = _r5(kfac * unc)
+    comb = _r5(unc * math.sqrt(comps))
+    per = _r5(comb / comps)
+    ratio = _r5(kfac / math.sqrt(comps))
+    return {&quot;std_uncertainty&quot;: unc, &quot;coverage_factor&quot;: kfac,
+            &quot;components&quot;: int(comps), &quot;degrees_freedom&quot;: int(df),
+            &quot;expanded_uncertainty&quot;: exp, &quot;combined_uncertainty&quot;: comb,
+            &quot;per_component&quot;: per, &quot;ratio&quot;: ratio}
+def _inputs_phrase(inp):
+    return f&quot;a metrology uncertainty of {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} standard with coverage factor {_fmt(inp.get(&#x27;coverage_factor&#x27;))} over {_fmt(inp.get(&#x27;components&#x27;))} components and {_fmt(inp.get(&#x27;degrees_freedom&#x27;))} degrees of freedom&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; , f&quot;The combined uncertainty is {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} times the square root of {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;combined_uncertainty&#x27;])}.&quot; , f&quot;The per component is {_fmt(res[&#x27;combined_uncertainty&#x27;])} over {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;per_component&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the combined the other way: the per component times the components is {_fmt(_r5(res[&#x27;per_component&#x27;] * res[&#x27;components&#x27;]))}, which is the combined uncertainty.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;per_component&quot;] * res[&quot;components&quot;]) - res[&quot;combined_uncertainty&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;expanded uncertainty {_fmt(res[&#x27;expanded_uncertainty&#x27;])}&quot;, f&quot;combined uncertainty {_fmt(res[&#x27;combined_uncertainty&#x27;])}&quot;, f&quot;per component {_fmt(res[&#x27;per_component&#x27;])}&quot;, f&quot;ratio {_fmt(res[&#x27;ratio&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        c = rng.randrange(1, 1001)
+        if math.sqrt(c) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded uncertainties: {over} with a root over ten and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;std_uncertainty&#x27;: -1, &#x27;coverage_factor&#x27;: 2, &#x27;components&#x27;: 4, &#x27;degrees_freedom&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a metrology uncertainty of -1 standard with coverage factor 2 over 4 components and 10 degrees of freedom is rejected: The standard uncertainty must be a number from zero to one million.</pre></li><li><h2>The Largest Uncertainty</h2><p>Record 7 of 24. simple. Feasibility: proposed. Proposed: When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. a metrology uncertainty of 1000000 standard with coverage factor 10 over 1000 components and 100000 degrees of freedom gives expanded uncertainty 10000000, combined uncertainty 31622776.60168, per component 31622.77660, ratio 0.31623.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre># metrology-uncertainty-calculator record 7: The Largest Uncertainty
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    unc = inp.get(&quot;std_uncertainty&quot;)
+    kfac = inp.get(&quot;coverage_factor&quot;)
+    comps = inp.get(&quot;components&quot;)
+    df = inp.get(&quot;degrees_freedom&quot;)
+    if not _is_num(unc) or unc &lt; 0 or unc &gt; 1000000:
+        return {&quot;error&quot;: &quot;The standard uncertainty must be a number from zero to one million.&quot;}
+    if not _is_num(kfac) or kfac &lt; 0 or kfac &gt; 10:
+        return {&quot;error&quot;: &quot;The coverage factor must be a number from zero to ten.&quot;}
+    if not _is_whole(comps) or comps &lt; 1 or comps &gt; 1000:
+        return {&quot;error&quot;: &quot;The components must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(df) or df &lt; 1 or df &gt; 100000:
+        return {&quot;error&quot;: &quot;The degrees of freedom must be a whole number from one to one hundred thousand.&quot;}
+    exp = _r5(kfac * unc)
+    comb = _r5(unc * math.sqrt(comps))
+    per = _r5(comb / comps)
+    ratio = _r5(kfac / math.sqrt(comps))
+    return {&quot;std_uncertainty&quot;: unc, &quot;coverage_factor&quot;: kfac,
+            &quot;components&quot;: int(comps), &quot;degrees_freedom&quot;: int(df),
+            &quot;expanded_uncertainty&quot;: exp, &quot;combined_uncertainty&quot;: comb,
+            &quot;per_component&quot;: per, &quot;ratio&quot;: ratio}
+def _inputs_phrase(inp):
+    return f&quot;a metrology uncertainty of {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} standard with coverage factor {_fmt(inp.get(&#x27;coverage_factor&#x27;))} over {_fmt(inp.get(&#x27;components&#x27;))} components and {_fmt(inp.get(&#x27;degrees_freedom&#x27;))} degrees of freedom&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; , f&quot;The combined uncertainty is {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} times the square root of {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;combined_uncertainty&#x27;])}.&quot; , f&quot;The per component is {_fmt(res[&#x27;combined_uncertainty&#x27;])} over {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;per_component&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the combined the other way: the per component times the components is {_fmt(_r5(res[&#x27;per_component&#x27;] * res[&#x27;components&#x27;]))}, which is the combined uncertainty.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;per_component&quot;] * res[&quot;components&quot;]) - res[&quot;combined_uncertainty&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;expanded uncertainty {_fmt(res[&#x27;expanded_uncertainty&#x27;])}&quot;, f&quot;combined uncertainty {_fmt(res[&#x27;combined_uncertainty&#x27;])}&quot;, f&quot;per component {_fmt(res[&#x27;per_component&#x27;])}&quot;, f&quot;ratio {_fmt(res[&#x27;ratio&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        c = rng.randrange(1, 1001)
+        if math.sqrt(c) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded uncertainties: {over} with a root over ten and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;std_uncertainty&#x27;: 1000000, &#x27;coverage_factor&#x27;: 10, &#x27;components&#x27;: 1000, &#x27;degrees_freedom&#x27;: 100000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a metrology uncertainty of 1000000 standard with coverage factor 10 over 1000 components and 100000 degrees of freedom gives expanded uncertainty 10000000, combined uncertainty 31622776.60168, per component 31622.77660, ratio 0.31623.
+Equation: The expanded uncertainty is 10 times 1000000, which is 10000000.</pre></li><li><h2>A Large Metrology Uncertainty Calculator</h2><p>Record 8 of 24. simple. Feasibility: proposed. Proposed: A large metrology uncertainty calculator follows the same rules as a small one: only the size changes. a metrology uncertainty of 500000 standard with coverage factor 5 over 500 components and 50000 degrees of freedom gives expanded uncertainty 2500000, combined uncertainty 11180339.88750, per component 22360.67977, ratio 0.22361.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre># metrology-uncertainty-calculator record 8: A Large Metrology Uncertainty Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    unc = inp.get(&quot;std_uncertainty&quot;)
+    kfac = inp.get(&quot;coverage_factor&quot;)
+    comps = inp.get(&quot;components&quot;)
+    df = inp.get(&quot;degrees_freedom&quot;)
+    if not _is_num(unc) or unc &lt; 0 or unc &gt; 1000000:
+        return {&quot;error&quot;: &quot;The standard uncertainty must be a number from zero to one million.&quot;}
+    if not _is_num(kfac) or kfac &lt; 0 or kfac &gt; 10:
+        return {&quot;error&quot;: &quot;The coverage factor must be a number from zero to ten.&quot;}
+    if not _is_whole(comps) or comps &lt; 1 or comps &gt; 1000:
+        return {&quot;error&quot;: &quot;The components must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(df) or df &lt; 1 or df &gt; 100000:
+        return {&quot;error&quot;: &quot;The degrees of freedom must be a whole number from one to one hundred thousand.&quot;}
+    exp = _r5(kfac * unc)
+    comb = _r5(unc * math.sqrt(comps))
+    per = _r5(comb / comps)
+    ratio = _r5(kfac / math.sqrt(comps))
+    return {&quot;std_uncertainty&quot;: unc, &quot;coverage_factor&quot;: kfac,
+            &quot;components&quot;: int(comps), &quot;degrees_freedom&quot;: int(df),
+            &quot;expanded_uncertainty&quot;: exp, &quot;combined_uncertainty&quot;: comb,
+            &quot;per_component&quot;: per, &quot;ratio&quot;: ratio}
+def _inputs_phrase(inp):
+    return f&quot;a metrology uncertainty of {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} standard with coverage factor {_fmt(inp.get(&#x27;coverage_factor&#x27;))} over {_fmt(inp.get(&#x27;components&#x27;))} components and {_fmt(inp.get(&#x27;degrees_freedom&#x27;))} degrees of freedom&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; , f&quot;The combined uncertainty is {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} times the square root of {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;combined_uncertainty&#x27;])}.&quot; , f&quot;The per component is {_fmt(res[&#x27;combined_uncertainty&#x27;])} over {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;per_component&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the combined the other way: the per component times the components is {_fmt(_r5(res[&#x27;per_component&#x27;] * res[&#x27;components&#x27;]))}, which is the combined uncertainty.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;per_component&quot;] * res[&quot;components&quot;]) - res[&quot;combined_uncertainty&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;expanded uncertainty {_fmt(res[&#x27;expanded_uncertainty&#x27;])}&quot;, f&quot;combined uncertainty {_fmt(res[&#x27;combined_uncertainty&#x27;])}&quot;, f&quot;per component {_fmt(res[&#x27;per_component&#x27;])}&quot;, f&quot;ratio {_fmt(res[&#x27;ratio&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        c = rng.randrange(1, 1001)
+        if math.sqrt(c) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded uncertainties: {over} with a root over ten and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;std_uncertainty&#x27;: 500000, &#x27;coverage_factor&#x27;: 5, &#x27;components&#x27;: 500, &#x27;degrees_freedom&#x27;: 50000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a metrology uncertainty of 500000 standard with coverage factor 5 over 500 components and 50000 degrees of freedom gives expanded uncertainty 2500000, combined uncertainty 11180339.88750, per component 22360.67977, ratio 0.22361.
+Equation: The expanded uncertainty is 5 times 500000, which is 2500000.</pre></li><li><h2>A Small Metrology Uncertainty Calculator</h2><p>Record 9 of 24. working. Feasibility: proposed. Proposed: A small metrology uncertainty calculator follows the same rules as a large one: only the size changes. a metrology uncertainty of 1 standard with coverage factor 1 over 2 components and 5 degrees of freedom gives expanded uncertainty 1, combined uncertainty 1.41421, per component 0.70711, ratio 0.70711.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre># metrology-uncertainty-calculator record 9: A Small Metrology Uncertainty Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    unc = inp.get(&quot;std_uncertainty&quot;)
+    kfac = inp.get(&quot;coverage_factor&quot;)
+    comps = inp.get(&quot;components&quot;)
+    df = inp.get(&quot;degrees_freedom&quot;)
+    if not _is_num(unc) or unc &lt; 0 or unc &gt; 1000000:
+        return {&quot;error&quot;: &quot;The standard uncertainty must be a number from zero to one million.&quot;}
+    if not _is_num(kfac) or kfac &lt; 0 or kfac &gt; 10:
+        return {&quot;error&quot;: &quot;The coverage factor must be a number from zero to ten.&quot;}
+    if not _is_whole(comps) or comps &lt; 1 or comps &gt; 1000:
+        return {&quot;error&quot;: &quot;The components must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(df) or df &lt; 1 or df &gt; 100000:
+        return {&quot;error&quot;: &quot;The degrees of freedom must be a whole number from one to one hundred thousand.&quot;}
+    exp = _r5(kfac * unc)
+    comb = _r5(unc * math.sqrt(comps))
+    per = _r5(comb / comps)
+    ratio = _r5(kfac / math.sqrt(comps))
+    return {&quot;std_uncertainty&quot;: unc, &quot;coverage_factor&quot;: kfac,
+            &quot;components&quot;: int(comps), &quot;degrees_freedom&quot;: int(df),
+            &quot;expanded_uncertainty&quot;: exp, &quot;combined_uncertainty&quot;: comb,
+            &quot;per_component&quot;: per, &quot;ratio&quot;: ratio}
+def _inputs_phrase(inp):
+    return f&quot;a metrology uncertainty of {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} standard with coverage factor {_fmt(inp.get(&#x27;coverage_factor&#x27;))} over {_fmt(inp.get(&#x27;components&#x27;))} components and {_fmt(inp.get(&#x27;degrees_freedom&#x27;))} degrees of freedom&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; , f&quot;The combined uncertainty is {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} times the square root of {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;combined_uncertainty&#x27;])}.&quot; , f&quot;The per component is {_fmt(res[&#x27;combined_uncertainty&#x27;])} over {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;per_component&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the combined the other way: the per component times the components is {_fmt(_r5(res[&#x27;per_component&#x27;] * res[&#x27;components&#x27;]))}, which is the combined uncertainty.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;per_component&quot;] * res[&quot;components&quot;]) - res[&quot;combined_uncertainty&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;expanded uncertainty {_fmt(res[&#x27;expanded_uncertainty&#x27;])}&quot;, f&quot;combined uncertainty {_fmt(res[&#x27;combined_uncertainty&#x27;])}&quot;, f&quot;per component {_fmt(res[&#x27;per_component&#x27;])}&quot;, f&quot;ratio {_fmt(res[&#x27;ratio&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        c = rng.randrange(1, 1001)
+        if math.sqrt(c) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded uncertainties: {over} with a root over ten and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;std_uncertainty&#x27;: 1, &#x27;coverage_factor&#x27;: 1, &#x27;components&#x27;: 2, &#x27;degrees_freedom&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a metrology uncertainty of 1 standard with coverage factor 1 over 2 components and 5 degrees of freedom gives expanded uncertainty 1, combined uncertainty 1.41421, per component 0.70711, ratio 0.70711.
+Equation: The expanded uncertainty is 1 times 1, which is 1.</pre></li><li><h2>A Whole-Number Metrology Uncertainty Calculator</h2><p>Record 10 of 24. working. Feasibility: proposed. Proposed: Whole-number inputs keep the arithmetic plain and easy to check by hand. a metrology uncertainty of 4 standard with coverage factor 4 over 16 components and 20 degrees of freedom gives expanded uncertainty 16, combined uncertainty 16, per component 1, ratio 1.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre># metrology-uncertainty-calculator record 10: A Whole-Number Metrology Uncertainty Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    unc = inp.get(&quot;std_uncertainty&quot;)
+    kfac = inp.get(&quot;coverage_factor&quot;)
+    comps = inp.get(&quot;components&quot;)
+    df = inp.get(&quot;degrees_freedom&quot;)
+    if not _is_num(unc) or unc &lt; 0 or unc &gt; 1000000:
+        return {&quot;error&quot;: &quot;The standard uncertainty must be a number from zero to one million.&quot;}
+    if not _is_num(kfac) or kfac &lt; 0 or kfac &gt; 10:
+        return {&quot;error&quot;: &quot;The coverage factor must be a number from zero to ten.&quot;}
+    if not _is_whole(comps) or comps &lt; 1 or comps &gt; 1000:
+        return {&quot;error&quot;: &quot;The components must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(df) or df &lt; 1 or df &gt; 100000:
+        return {&quot;error&quot;: &quot;The degrees of freedom must be a whole number from one to one hundred thousand.&quot;}
+    exp = _r5(kfac * unc)
+    comb = _r5(unc * math.sqrt(comps))
+    per = _r5(comb / comps)
+    ratio = _r5(kfac / math.sqrt(comps))
+    return {&quot;std_uncertainty&quot;: unc, &quot;coverage_factor&quot;: kfac,
+            &quot;components&quot;: int(comps), &quot;degrees_freedom&quot;: int(df),
+            &quot;expanded_uncertainty&quot;: exp, &quot;combined_uncertainty&quot;: comb,
+            &quot;per_component&quot;: per, &quot;ratio&quot;: ratio}
+def _inputs_phrase(inp):
+    return f&quot;a metrology uncertainty of {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} standard with coverage factor {_fmt(inp.get(&#x27;coverage_factor&#x27;))} over {_fmt(inp.get(&#x27;components&#x27;))} components and {_fmt(inp.get(&#x27;degrees_freedom&#x27;))} degrees of freedom&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; , f&quot;The combined uncertainty is {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} times the square root of {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;combined_uncertainty&#x27;])}.&quot; , f&quot;The per component is {_fmt(res[&#x27;combined_uncertainty&#x27;])} over {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;per_component&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the combined the other way: the per component times the components is {_fmt(_r5(res[&#x27;per_component&#x27;] * res[&#x27;components&#x27;]))}, which is the combined uncertainty.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;per_component&quot;] * res[&quot;components&quot;]) - res[&quot;combined_uncertainty&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;expanded uncertainty {_fmt(res[&#x27;expanded_uncertainty&#x27;])}&quot;, f&quot;combined uncertainty {_fmt(res[&#x27;combined_uncertainty&#x27;])}&quot;, f&quot;per component {_fmt(res[&#x27;per_component&#x27;])}&quot;, f&quot;ratio {_fmt(res[&#x27;ratio&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        c = rng.randrange(1, 1001)
+        if math.sqrt(c) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded uncertainties: {over} with a root over ten and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;std_uncertainty&#x27;: 4, &#x27;coverage_factor&#x27;: 4, &#x27;components&#x27;: 16, &#x27;degrees_freedom&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a metrology uncertainty of 4 standard with coverage factor 4 over 16 components and 20 degrees of freedom gives expanded uncertainty 16, combined uncertainty 16, per component 1, ratio 1.
+Equation: The expanded uncertainty is 4 times 4, which is 16.</pre></li><li><h2>A Decimal Uncertainty</h2><p>Record 11 of 24. working. Feasibility: proposed. Proposed: A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. a metrology uncertainty of 2.50000 standard with coverage factor 2 over 4 components and 10 degrees of freedom gives expanded uncertainty 5, combined uncertainty 5, per component 1.25000, ratio 1.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre># metrology-uncertainty-calculator record 11: A Decimal Uncertainty
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    unc = inp.get(&quot;std_uncertainty&quot;)
+    kfac = inp.get(&quot;coverage_factor&quot;)
+    comps = inp.get(&quot;components&quot;)
+    df = inp.get(&quot;degrees_freedom&quot;)
+    if not _is_num(unc) or unc &lt; 0 or unc &gt; 1000000:
+        return {&quot;error&quot;: &quot;The standard uncertainty must be a number from zero to one million.&quot;}
+    if not _is_num(kfac) or kfac &lt; 0 or kfac &gt; 10:
+        return {&quot;error&quot;: &quot;The coverage factor must be a number from zero to ten.&quot;}
+    if not _is_whole(comps) or comps &lt; 1 or comps &gt; 1000:
+        return {&quot;error&quot;: &quot;The components must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(df) or df &lt; 1 or df &gt; 100000:
+        return {&quot;error&quot;: &quot;The degrees of freedom must be a whole number from one to one hundred thousand.&quot;}
+    exp = _r5(kfac * unc)
+    comb = _r5(unc * math.sqrt(comps))
+    per = _r5(comb / comps)
+    ratio = _r5(kfac / math.sqrt(comps))
+    return {&quot;std_uncertainty&quot;: unc, &quot;coverage_factor&quot;: kfac,
+            &quot;components&quot;: int(comps), &quot;degrees_freedom&quot;: int(df),
+            &quot;expanded_uncertainty&quot;: exp, &quot;combined_uncertainty&quot;: comb,
+            &quot;per_component&quot;: per, &quot;ratio&quot;: ratio}
+def _inputs_phrase(inp):
+    return f&quot;a metrology uncertainty of {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} standard with coverage factor {_fmt(inp.get(&#x27;coverage_factor&#x27;))} over {_fmt(inp.get(&#x27;components&#x27;))} components and {_fmt(inp.get(&#x27;degrees_freedom&#x27;))} degrees of freedom&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; , f&quot;The combined uncertainty is {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} times the square root of {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;combined_uncertainty&#x27;])}.&quot; , f&quot;The per component is {_fmt(res[&#x27;combined_uncertainty&#x27;])} over {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;per_component&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the combined the other way: the per component times the components is {_fmt(_r5(res[&#x27;per_component&#x27;] * res[&#x27;components&#x27;]))}, which is the combined uncertainty.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;per_component&quot;] * res[&quot;components&quot;]) - res[&quot;combined_uncertainty&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;expanded uncertainty {_fmt(res[&#x27;expanded_uncertainty&#x27;])}&quot;, f&quot;combined uncertainty {_fmt(res[&#x27;combined_uncertainty&#x27;])}&quot;, f&quot;per component {_fmt(res[&#x27;per_component&#x27;])}&quot;, f&quot;ratio {_fmt(res[&#x27;ratio&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        c = rng.randrange(1, 1001)
+        if math.sqrt(c) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded uncertainties: {over} with a root over ten and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;std_uncertainty&#x27;: 2.5, &#x27;coverage_factor&#x27;: 2, &#x27;components&#x27;: 4, &#x27;degrees_freedom&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a metrology uncertainty of 2.50000 standard with coverage factor 2 over 4 components and 10 degrees of freedom gives expanded uncertainty 5, combined uncertainty 5, per component 1.25000, ratio 1.
+Equation: The expanded uncertainty is 2 times 2.50000, which is 5.</pre></li><li><h2>The Ratio</h2><p>Record 12 of 24. working. Feasibility: proposed. Proposed: This record works the ratio of a metrology uncertainty calculator: the inputs below give the ratio step by step. a metrology uncertainty of 4 standard with coverage factor 4 over 16 components and 20 degrees of freedom gives expanded uncertainty 16, combined uncertainty 16, per component 1, ratio 1. The focus here is the ratio: 1.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre># metrology-uncertainty-calculator record 12: The Ratio
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    unc = inp.get(&quot;std_uncertainty&quot;)
+    kfac = inp.get(&quot;coverage_factor&quot;)
+    comps = inp.get(&quot;components&quot;)
+    df = inp.get(&quot;degrees_freedom&quot;)
+    if not _is_num(unc) or unc &lt; 0 or unc &gt; 1000000:
+        return {&quot;error&quot;: &quot;The standard uncertainty must be a number from zero to one million.&quot;}
+    if not _is_num(kfac) or kfac &lt; 0 or kfac &gt; 10:
+        return {&quot;error&quot;: &quot;The coverage factor must be a number from zero to ten.&quot;}
+    if not _is_whole(comps) or comps &lt; 1 or comps &gt; 1000:
+        return {&quot;error&quot;: &quot;The components must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(df) or df &lt; 1 or df &gt; 100000:
+        return {&quot;error&quot;: &quot;The degrees of freedom must be a whole number from one to one hundred thousand.&quot;}
+    exp = _r5(kfac * unc)
+    comb = _r5(unc * math.sqrt(comps))
+    per = _r5(comb / comps)
+    ratio = _r5(kfac / math.sqrt(comps))
+    return {&quot;std_uncertainty&quot;: unc, &quot;coverage_factor&quot;: kfac,
+            &quot;components&quot;: int(comps), &quot;degrees_freedom&quot;: int(df),
+            &quot;expanded_uncertainty&quot;: exp, &quot;combined_uncertainty&quot;: comb,
+            &quot;per_component&quot;: per, &quot;ratio&quot;: ratio}
+def _inputs_phrase(inp):
+    return f&quot;a metrology uncertainty of {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} standard with coverage factor {_fmt(inp.get(&#x27;coverage_factor&#x27;))} over {_fmt(inp.get(&#x27;components&#x27;))} components and {_fmt(inp.get(&#x27;degrees_freedom&#x27;))} degrees of freedom&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; , f&quot;The combined uncertainty is {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} times the square root of {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;combined_uncertainty&#x27;])}.&quot; , f&quot;The per component is {_fmt(res[&#x27;combined_uncertainty&#x27;])} over {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;per_component&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the combined the other way: the per component times the components is {_fmt(_r5(res[&#x27;per_component&#x27;] * res[&#x27;components&#x27;]))}, which is the combined uncertainty.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;per_component&quot;] * res[&quot;components&quot;]) - res[&quot;combined_uncertainty&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;expanded uncertainty {_fmt(res[&#x27;expanded_uncertainty&#x27;])}&quot;, f&quot;combined uncertainty {_fmt(res[&#x27;combined_uncertainty&#x27;])}&quot;, f&quot;per component {_fmt(res[&#x27;per_component&#x27;])}&quot;, f&quot;ratio {_fmt(res[&#x27;ratio&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        c = rng.randrange(1, 1001)
+        if math.sqrt(c) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded uncertainties: {over} with a root over ten and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;std_uncertainty&#x27;: 4, &#x27;coverage_factor&#x27;: 4, &#x27;components&#x27;: 16, &#x27;degrees_freedom&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;ratio&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;ratio&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a metrology uncertainty of 4 standard with coverage factor 4 over 16 components and 20 degrees of freedom gives expanded uncertainty 16, combined uncertainty 16, per component 1, ratio 1.
+Equation: The expanded uncertainty is 4 times 4, which is 16.
+Focus: The focus here is the ratio: 1.</pre></li><li><h2>The Expanded Uncertainty, Again</h2><p>Record 13 of 24. working. Feasibility: proposed. Proposed: This record works the expanded uncertainty, again of a metrology uncertainty calculator: the inputs below give the expanded uncertainty, again step by step. a metrology uncertainty of 1 standard with coverage factor 1 over 1 components and 5 degrees of freedom gives expanded uncertainty 1, combined uncertainty 1, per component 1, ratio 1. The focus here is the expanded uncertainty, again: 1.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre># metrology-uncertainty-calculator record 13: The Expanded Uncertainty, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    unc = inp.get(&quot;std_uncertainty&quot;)
+    kfac = inp.get(&quot;coverage_factor&quot;)
+    comps = inp.get(&quot;components&quot;)
+    df = inp.get(&quot;degrees_freedom&quot;)
+    if not _is_num(unc) or unc &lt; 0 or unc &gt; 1000000:
+        return {&quot;error&quot;: &quot;The standard uncertainty must be a number from zero to one million.&quot;}
+    if not _is_num(kfac) or kfac &lt; 0 or kfac &gt; 10:
+        return {&quot;error&quot;: &quot;The coverage factor must be a number from zero to ten.&quot;}
+    if not _is_whole(comps) or comps &lt; 1 or comps &gt; 1000:
+        return {&quot;error&quot;: &quot;The components must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(df) or df &lt; 1 or df &gt; 100000:
+        return {&quot;error&quot;: &quot;The degrees of freedom must be a whole number from one to one hundred thousand.&quot;}
+    exp = _r5(kfac * unc)
+    comb = _r5(unc * math.sqrt(comps))
+    per = _r5(comb / comps)
+    ratio = _r5(kfac / math.sqrt(comps))
+    return {&quot;std_uncertainty&quot;: unc, &quot;coverage_factor&quot;: kfac,
+            &quot;components&quot;: int(comps), &quot;degrees_freedom&quot;: int(df),
+            &quot;expanded_uncertainty&quot;: exp, &quot;combined_uncertainty&quot;: comb,
+            &quot;per_component&quot;: per, &quot;ratio&quot;: ratio}
+def _inputs_phrase(inp):
+    return f&quot;a metrology uncertainty of {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} standard with coverage factor {_fmt(inp.get(&#x27;coverage_factor&#x27;))} over {_fmt(inp.get(&#x27;components&#x27;))} components and {_fmt(inp.get(&#x27;degrees_freedom&#x27;))} degrees of freedom&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; , f&quot;The combined uncertainty is {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} times the square root of {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;combined_uncertainty&#x27;])}.&quot; , f&quot;The per component is {_fmt(res[&#x27;combined_uncertainty&#x27;])} over {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;per_component&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the combined the other way: the per component times the components is {_fmt(_r5(res[&#x27;per_component&#x27;] * res[&#x27;components&#x27;]))}, which is the combined uncertainty.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;per_component&quot;] * res[&quot;components&quot;]) - res[&quot;combined_uncertainty&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;expanded uncertainty {_fmt(res[&#x27;expanded_uncertainty&#x27;])}&quot;, f&quot;combined uncertainty {_fmt(res[&#x27;combined_uncertainty&#x27;])}&quot;, f&quot;per component {_fmt(res[&#x27;per_component&#x27;])}&quot;, f&quot;ratio {_fmt(res[&#x27;ratio&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        c = rng.randrange(1, 1001)
+        if math.sqrt(c) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded uncertainties: {over} with a root over ten and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;std_uncertainty&#x27;: 1, &#x27;coverage_factor&#x27;: 1, &#x27;components&#x27;: 1, &#x27;degrees_freedom&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;expanded uncertainty, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;expanded_uncertainty&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a metrology uncertainty of 1 standard with coverage factor 1 over 1 components and 5 degrees of freedom gives expanded uncertainty 1, combined uncertainty 1, per component 1, ratio 1.
+Equation: The expanded uncertainty is 1 times 1, which is 1.
+Focus: The focus here is the expanded uncertainty, again: 1.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: proposed. Proposed: Checking by hand means working the same example in small steps, so each step can be checked on its own. a metrology uncertainty of 2 standard with coverage factor 2 over 4 components and 10 degrees of freedom gives expanded uncertainty 4, combined uncertainty 4, per component 1, ratio 1.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre># metrology-uncertainty-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    unc = inp.get(&quot;std_uncertainty&quot;)
+    kfac = inp.get(&quot;coverage_factor&quot;)
+    comps = inp.get(&quot;components&quot;)
+    df = inp.get(&quot;degrees_freedom&quot;)
+    if not _is_num(unc) or unc &lt; 0 or unc &gt; 1000000:
+        return {&quot;error&quot;: &quot;The standard uncertainty must be a number from zero to one million.&quot;}
+    if not _is_num(kfac) or kfac &lt; 0 or kfac &gt; 10:
+        return {&quot;error&quot;: &quot;The coverage factor must be a number from zero to ten.&quot;}
+    if not _is_whole(comps) or comps &lt; 1 or comps &gt; 1000:
+        return {&quot;error&quot;: &quot;The components must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(df) or df &lt; 1 or df &gt; 100000:
+        return {&quot;error&quot;: &quot;The degrees of freedom must be a whole number from one to one hundred thousand.&quot;}
+    exp = _r5(kfac * unc)
+    comb = _r5(unc * math.sqrt(comps))
+    per = _r5(comb / comps)
+    ratio = _r5(kfac / math.sqrt(comps))
+    return {&quot;std_uncertainty&quot;: unc, &quot;coverage_factor&quot;: kfac,
+            &quot;components&quot;: int(comps), &quot;degrees_freedom&quot;: int(df),
+            &quot;expanded_uncertainty&quot;: exp, &quot;combined_uncertainty&quot;: comb,
+            &quot;per_component&quot;: per, &quot;ratio&quot;: ratio}
+def _inputs_phrase(inp):
+    return f&quot;a metrology uncertainty of {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} standard with coverage factor {_fmt(inp.get(&#x27;coverage_factor&#x27;))} over {_fmt(inp.get(&#x27;components&#x27;))} components and {_fmt(inp.get(&#x27;degrees_freedom&#x27;))} degrees of freedom&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; , f&quot;The combined uncertainty is {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} times the square root of {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;combined_uncertainty&#x27;])}.&quot; , f&quot;The per component is {_fmt(res[&#x27;combined_uncertainty&#x27;])} over {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;per_component&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the combined the other way: the per component times the components is {_fmt(_r5(res[&#x27;per_component&#x27;] * res[&#x27;components&#x27;]))}, which is the combined uncertainty.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;per_component&quot;] * res[&quot;components&quot;]) - res[&quot;combined_uncertainty&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;expanded uncertainty {_fmt(res[&#x27;expanded_uncertainty&#x27;])}&quot;, f&quot;combined uncertainty {_fmt(res[&#x27;combined_uncertainty&#x27;])}&quot;, f&quot;per component {_fmt(res[&#x27;per_component&#x27;])}&quot;, f&quot;ratio {_fmt(res[&#x27;ratio&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        c = rng.randrange(1, 1001)
+        if math.sqrt(c) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded uncertainties: {over} with a root over ten and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;std_uncertainty&#x27;: 2, &#x27;coverage_factor&#x27;: 2, &#x27;components&#x27;: 4, &#x27;degrees_freedom&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: a metrology uncertainty of 2 standard with coverage factor 2 over 4 components and 10 degrees of freedom gives expanded uncertainty 4, combined uncertainty 4, per component 1, ratio 1.
+Equation: The expanded uncertainty is 2 times 2, which is 4.
+Step: The expanded uncertainty is 2 times 2, which is 4.
+Step: The combined uncertainty is 2 times the square root of 4, which is 4.
+Step: The per component is 4 over 4, which is 1.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: proposed. Proposed: Two ways to the same answer means the calculator can be checked against itself: both ways must agree. a metrology uncertainty of 2 standard with coverage factor 2 over 4 components and 10 degrees of freedom gives expanded uncertainty 4, combined uncertainty 4, per component 1, ratio 1.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre># metrology-uncertainty-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    unc = inp.get(&quot;std_uncertainty&quot;)
+    kfac = inp.get(&quot;coverage_factor&quot;)
+    comps = inp.get(&quot;components&quot;)
+    df = inp.get(&quot;degrees_freedom&quot;)
+    if not _is_num(unc) or unc &lt; 0 or unc &gt; 1000000:
+        return {&quot;error&quot;: &quot;The standard uncertainty must be a number from zero to one million.&quot;}
+    if not _is_num(kfac) or kfac &lt; 0 or kfac &gt; 10:
+        return {&quot;error&quot;: &quot;The coverage factor must be a number from zero to ten.&quot;}
+    if not _is_whole(comps) or comps &lt; 1 or comps &gt; 1000:
+        return {&quot;error&quot;: &quot;The components must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(df) or df &lt; 1 or df &gt; 100000:
+        return {&quot;error&quot;: &quot;The degrees of freedom must be a whole number from one to one hundred thousand.&quot;}
+    exp = _r5(kfac * unc)
+    comb = _r5(unc * math.sqrt(comps))
+    per = _r5(comb / comps)
+    ratio = _r5(kfac / math.sqrt(comps))
+    return {&quot;std_uncertainty&quot;: unc, &quot;coverage_factor&quot;: kfac,
+            &quot;components&quot;: int(comps), &quot;degrees_freedom&quot;: int(df),
+            &quot;expanded_uncertainty&quot;: exp, &quot;combined_uncertainty&quot;: comb,
+            &quot;per_component&quot;: per, &quot;ratio&quot;: ratio}
+def _inputs_phrase(inp):
+    return f&quot;a metrology uncertainty of {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} standard with coverage factor {_fmt(inp.get(&#x27;coverage_factor&#x27;))} over {_fmt(inp.get(&#x27;components&#x27;))} components and {_fmt(inp.get(&#x27;degrees_freedom&#x27;))} degrees of freedom&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; , f&quot;The combined uncertainty is {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} times the square root of {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;combined_uncertainty&#x27;])}.&quot; , f&quot;The per component is {_fmt(res[&#x27;combined_uncertainty&#x27;])} over {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;per_component&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the combined the other way: the per component times the components is {_fmt(_r5(res[&#x27;per_component&#x27;] * res[&#x27;components&#x27;]))}, which is the combined uncertainty.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;per_component&quot;] * res[&quot;components&quot;]) - res[&quot;combined_uncertainty&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;expanded uncertainty {_fmt(res[&#x27;expanded_uncertainty&#x27;])}&quot;, f&quot;combined uncertainty {_fmt(res[&#x27;combined_uncertainty&#x27;])}&quot;, f&quot;per component {_fmt(res[&#x27;per_component&#x27;])}&quot;, f&quot;ratio {_fmt(res[&#x27;ratio&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        c = rng.randrange(1, 1001)
+        if math.sqrt(c) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded uncertainties: {over} with a root over ten and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;std_uncertainty&#x27;: 2, &#x27;coverage_factor&#x27;: 2, &#x27;components&#x27;: 4, &#x27;degrees_freedom&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a metrology uncertainty of 2 standard with coverage factor 2 over 4 components and 10 degrees of freedom gives expanded uncertainty 4, combined uncertainty 4, per component 1, ratio 1.
+Equation: The expanded uncertainty is 2 times 2, which is 4.
+Second way: Check the combined the other way: the per component times the components is 4, which is the combined uncertainty.
+The two ways agree: True.</pre></li><li><h2>A Metrology Uncertainty Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: proposed. Proposed: A metrology uncertainty calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. a metrology uncertainty of 3 standard with coverage factor 3 over 9 components and 15 degrees of freedom gives expanded uncertainty 9, combined uncertainty 9, per component 1, ratio 1.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre># metrology-uncertainty-calculator record 16: A Metrology Uncertainty Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    unc = inp.get(&quot;std_uncertainty&quot;)
+    kfac = inp.get(&quot;coverage_factor&quot;)
+    comps = inp.get(&quot;components&quot;)
+    df = inp.get(&quot;degrees_freedom&quot;)
+    if not _is_num(unc) or unc &lt; 0 or unc &gt; 1000000:
+        return {&quot;error&quot;: &quot;The standard uncertainty must be a number from zero to one million.&quot;}
+    if not _is_num(kfac) or kfac &lt; 0 or kfac &gt; 10:
+        return {&quot;error&quot;: &quot;The coverage factor must be a number from zero to ten.&quot;}
+    if not _is_whole(comps) or comps &lt; 1 or comps &gt; 1000:
+        return {&quot;error&quot;: &quot;The components must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(df) or df &lt; 1 or df &gt; 100000:
+        return {&quot;error&quot;: &quot;The degrees of freedom must be a whole number from one to one hundred thousand.&quot;}
+    exp = _r5(kfac * unc)
+    comb = _r5(unc * math.sqrt(comps))
+    per = _r5(comb / comps)
+    ratio = _r5(kfac / math.sqrt(comps))
+    return {&quot;std_uncertainty&quot;: unc, &quot;coverage_factor&quot;: kfac,
+            &quot;components&quot;: int(comps), &quot;degrees_freedom&quot;: int(df),
+            &quot;expanded_uncertainty&quot;: exp, &quot;combined_uncertainty&quot;: comb,
+            &quot;per_component&quot;: per, &quot;ratio&quot;: ratio}
+def _inputs_phrase(inp):
+    return f&quot;a metrology uncertainty of {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} standard with coverage factor {_fmt(inp.get(&#x27;coverage_factor&#x27;))} over {_fmt(inp.get(&#x27;components&#x27;))} components and {_fmt(inp.get(&#x27;degrees_freedom&#x27;))} degrees of freedom&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; , f&quot;The combined uncertainty is {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} times the square root of {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;combined_uncertainty&#x27;])}.&quot; , f&quot;The per component is {_fmt(res[&#x27;combined_uncertainty&#x27;])} over {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;per_component&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the combined the other way: the per component times the components is {_fmt(_r5(res[&#x27;per_component&#x27;] * res[&#x27;components&#x27;]))}, which is the combined uncertainty.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;per_component&quot;] * res[&quot;components&quot;]) - res[&quot;combined_uncertainty&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;expanded uncertainty {_fmt(res[&#x27;expanded_uncertainty&#x27;])}&quot;, f&quot;combined uncertainty {_fmt(res[&#x27;combined_uncertainty&#x27;])}&quot;, f&quot;per component {_fmt(res[&#x27;per_component&#x27;])}&quot;, f&quot;ratio {_fmt(res[&#x27;ratio&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        c = rng.randrange(1, 1001)
+        if math.sqrt(c) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded uncertainties: {over} with a root over ten and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;std_uncertainty&#x27;: 3, &#x27;coverage_factor&#x27;: 3, &#x27;components&#x27;: 9, &#x27;degrees_freedom&#x27;: 15}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a metrology uncertainty of 3 standard with coverage factor 3 over 9 components and 15 degrees of freedom gives expanded uncertainty 9, combined uncertainty 9, per component 1, ratio 1.
+Equation: The expanded uncertainty is 3 times 3, which is 9.</pre></li><li><h2>The Combined Uncertainty, Once More</h2><p>Record 17 of 24. advanced. Feasibility: proposed. Proposed: This record works the combined uncertainty, once more of a metrology uncertainty calculator: the inputs below give the combined uncertainty, once more step by step. a metrology uncertainty of 8 standard with coverage factor 8 over 64 components and 40 degrees of freedom gives expanded uncertainty 64, combined uncertainty 64, per component 1, ratio 1. The focus here is the combined uncertainty, once more: 64.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre># metrology-uncertainty-calculator record 17: The Combined Uncertainty, Once More
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    unc = inp.get(&quot;std_uncertainty&quot;)
+    kfac = inp.get(&quot;coverage_factor&quot;)
+    comps = inp.get(&quot;components&quot;)
+    df = inp.get(&quot;degrees_freedom&quot;)
+    if not _is_num(unc) or unc &lt; 0 or unc &gt; 1000000:
+        return {&quot;error&quot;: &quot;The standard uncertainty must be a number from zero to one million.&quot;}
+    if not _is_num(kfac) or kfac &lt; 0 or kfac &gt; 10:
+        return {&quot;error&quot;: &quot;The coverage factor must be a number from zero to ten.&quot;}
+    if not _is_whole(comps) or comps &lt; 1 or comps &gt; 1000:
+        return {&quot;error&quot;: &quot;The components must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(df) or df &lt; 1 or df &gt; 100000:
+        return {&quot;error&quot;: &quot;The degrees of freedom must be a whole number from one to one hundred thousand.&quot;}
+    exp = _r5(kfac * unc)
+    comb = _r5(unc * math.sqrt(comps))
+    per = _r5(comb / comps)
+    ratio = _r5(kfac / math.sqrt(comps))
+    return {&quot;std_uncertainty&quot;: unc, &quot;coverage_factor&quot;: kfac,
+            &quot;components&quot;: int(comps), &quot;degrees_freedom&quot;: int(df),
+            &quot;expanded_uncertainty&quot;: exp, &quot;combined_uncertainty&quot;: comb,
+            &quot;per_component&quot;: per, &quot;ratio&quot;: ratio}
+def _inputs_phrase(inp):
+    return f&quot;a metrology uncertainty of {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} standard with coverage factor {_fmt(inp.get(&#x27;coverage_factor&#x27;))} over {_fmt(inp.get(&#x27;components&#x27;))} components and {_fmt(inp.get(&#x27;degrees_freedom&#x27;))} degrees of freedom&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; , f&quot;The combined uncertainty is {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} times the square root of {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;combined_uncertainty&#x27;])}.&quot; , f&quot;The per component is {_fmt(res[&#x27;combined_uncertainty&#x27;])} over {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;per_component&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the combined the other way: the per component times the components is {_fmt(_r5(res[&#x27;per_component&#x27;] * res[&#x27;components&#x27;]))}, which is the combined uncertainty.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;per_component&quot;] * res[&quot;components&quot;]) - res[&quot;combined_uncertainty&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;expanded uncertainty {_fmt(res[&#x27;expanded_uncertainty&#x27;])}&quot;, f&quot;combined uncertainty {_fmt(res[&#x27;combined_uncertainty&#x27;])}&quot;, f&quot;per component {_fmt(res[&#x27;per_component&#x27;])}&quot;, f&quot;ratio {_fmt(res[&#x27;ratio&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        c = rng.randrange(1, 1001)
+        if math.sqrt(c) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded uncertainties: {over} with a root over ten and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;std_uncertainty&#x27;: 8, &#x27;coverage_factor&#x27;: 8, &#x27;components&#x27;: 64, &#x27;degrees_freedom&#x27;: 40}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;combined uncertainty, once more&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;combined_uncertainty&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a metrology uncertainty of 8 standard with coverage factor 8 over 64 components and 40 degrees of freedom gives expanded uncertainty 64, combined uncertainty 64, per component 1, ratio 1.
+Equation: The expanded uncertainty is 8 times 8, which is 64.
+Focus: The focus here is the combined uncertainty, once more: 64.</pre></li><li><h2>A Longer Uncertainty</h2><p>Record 18 of 24. advanced. Feasibility: proposed. Proposed: A longer input follows the same rules as a short one: only the length changes. a metrology uncertainty of 10 standard with coverage factor 2 over 100 components and 100 degrees of freedom gives expanded uncertainty 20, combined uncertainty 100, per component 1, ratio 0.20000.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre># metrology-uncertainty-calculator record 18: A Longer Uncertainty
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    unc = inp.get(&quot;std_uncertainty&quot;)
+    kfac = inp.get(&quot;coverage_factor&quot;)
+    comps = inp.get(&quot;components&quot;)
+    df = inp.get(&quot;degrees_freedom&quot;)
+    if not _is_num(unc) or unc &lt; 0 or unc &gt; 1000000:
+        return {&quot;error&quot;: &quot;The standard uncertainty must be a number from zero to one million.&quot;}
+    if not _is_num(kfac) or kfac &lt; 0 or kfac &gt; 10:
+        return {&quot;error&quot;: &quot;The coverage factor must be a number from zero to ten.&quot;}
+    if not _is_whole(comps) or comps &lt; 1 or comps &gt; 1000:
+        return {&quot;error&quot;: &quot;The components must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(df) or df &lt; 1 or df &gt; 100000:
+        return {&quot;error&quot;: &quot;The degrees of freedom must be a whole number from one to one hundred thousand.&quot;}
+    exp = _r5(kfac * unc)
+    comb = _r5(unc * math.sqrt(comps))
+    per = _r5(comb / comps)
+    ratio = _r5(kfac / math.sqrt(comps))
+    return {&quot;std_uncertainty&quot;: unc, &quot;coverage_factor&quot;: kfac,
+            &quot;components&quot;: int(comps), &quot;degrees_freedom&quot;: int(df),
+            &quot;expanded_uncertainty&quot;: exp, &quot;combined_uncertainty&quot;: comb,
+            &quot;per_component&quot;: per, &quot;ratio&quot;: ratio}
+def _inputs_phrase(inp):
+    return f&quot;a metrology uncertainty of {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} standard with coverage factor {_fmt(inp.get(&#x27;coverage_factor&#x27;))} over {_fmt(inp.get(&#x27;components&#x27;))} components and {_fmt(inp.get(&#x27;degrees_freedom&#x27;))} degrees of freedom&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; , f&quot;The combined uncertainty is {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} times the square root of {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;combined_uncertainty&#x27;])}.&quot; , f&quot;The per component is {_fmt(res[&#x27;combined_uncertainty&#x27;])} over {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;per_component&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the combined the other way: the per component times the components is {_fmt(_r5(res[&#x27;per_component&#x27;] * res[&#x27;components&#x27;]))}, which is the combined uncertainty.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;per_component&quot;] * res[&quot;components&quot;]) - res[&quot;combined_uncertainty&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;expanded uncertainty {_fmt(res[&#x27;expanded_uncertainty&#x27;])}&quot;, f&quot;combined uncertainty {_fmt(res[&#x27;combined_uncertainty&#x27;])}&quot;, f&quot;per component {_fmt(res[&#x27;per_component&#x27;])}&quot;, f&quot;ratio {_fmt(res[&#x27;ratio&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        c = rng.randrange(1, 1001)
+        if math.sqrt(c) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded uncertainties: {over} with a root over ten and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;std_uncertainty&#x27;: 10, &#x27;coverage_factor&#x27;: 2, &#x27;components&#x27;: 100, &#x27;degrees_freedom&#x27;: 100}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a metrology uncertainty of 10 standard with coverage factor 2 over 100 components and 100 degrees of freedom gives expanded uncertainty 20, combined uncertainty 100, per component 1, ratio 0.20000.
+Equation: The expanded uncertainty is 2 times 10, which is 20.</pre></li><li><h2>The Uncertainty Doubled</h2><p>Record 19 of 24. advanced. Feasibility: proposed. Proposed: Doubling each input shows how the answers change with their inputs. a metrology uncertainty of 4 standard with coverage factor 4 over 16 components and 20 degrees of freedom gives expanded uncertainty 16, combined uncertainty 16, per component 1, ratio 1. Each input is twice the textbook input.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre># metrology-uncertainty-calculator record 19: The Uncertainty Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    unc = inp.get(&quot;std_uncertainty&quot;)
+    kfac = inp.get(&quot;coverage_factor&quot;)
+    comps = inp.get(&quot;components&quot;)
+    df = inp.get(&quot;degrees_freedom&quot;)
+    if not _is_num(unc) or unc &lt; 0 or unc &gt; 1000000:
+        return {&quot;error&quot;: &quot;The standard uncertainty must be a number from zero to one million.&quot;}
+    if not _is_num(kfac) or kfac &lt; 0 or kfac &gt; 10:
+        return {&quot;error&quot;: &quot;The coverage factor must be a number from zero to ten.&quot;}
+    if not _is_whole(comps) or comps &lt; 1 or comps &gt; 1000:
+        return {&quot;error&quot;: &quot;The components must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(df) or df &lt; 1 or df &gt; 100000:
+        return {&quot;error&quot;: &quot;The degrees of freedom must be a whole number from one to one hundred thousand.&quot;}
+    exp = _r5(kfac * unc)
+    comb = _r5(unc * math.sqrt(comps))
+    per = _r5(comb / comps)
+    ratio = _r5(kfac / math.sqrt(comps))
+    return {&quot;std_uncertainty&quot;: unc, &quot;coverage_factor&quot;: kfac,
+            &quot;components&quot;: int(comps), &quot;degrees_freedom&quot;: int(df),
+            &quot;expanded_uncertainty&quot;: exp, &quot;combined_uncertainty&quot;: comb,
+            &quot;per_component&quot;: per, &quot;ratio&quot;: ratio}
+def _inputs_phrase(inp):
+    return f&quot;a metrology uncertainty of {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} standard with coverage factor {_fmt(inp.get(&#x27;coverage_factor&#x27;))} over {_fmt(inp.get(&#x27;components&#x27;))} components and {_fmt(inp.get(&#x27;degrees_freedom&#x27;))} degrees of freedom&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; , f&quot;The combined uncertainty is {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} times the square root of {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;combined_uncertainty&#x27;])}.&quot; , f&quot;The per component is {_fmt(res[&#x27;combined_uncertainty&#x27;])} over {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;per_component&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the combined the other way: the per component times the components is {_fmt(_r5(res[&#x27;per_component&#x27;] * res[&#x27;components&#x27;]))}, which is the combined uncertainty.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;per_component&quot;] * res[&quot;components&quot;]) - res[&quot;combined_uncertainty&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;expanded uncertainty {_fmt(res[&#x27;expanded_uncertainty&#x27;])}&quot;, f&quot;combined uncertainty {_fmt(res[&#x27;combined_uncertainty&#x27;])}&quot;, f&quot;per component {_fmt(res[&#x27;per_component&#x27;])}&quot;, f&quot;ratio {_fmt(res[&#x27;ratio&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        c = rng.randrange(1, 1001)
+        if math.sqrt(c) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded uncertainties: {over} with a root over ten and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;std_uncertainty&#x27;: 4, &#x27;coverage_factor&#x27;: 4, &#x27;components&#x27;: 16, &#x27;degrees_freedom&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a metrology uncertainty of 4 standard with coverage factor 4 over 16 components and 20 degrees of freedom gives expanded uncertainty 16, combined uncertainty 16, per component 1, ratio 1.
+Equation: The expanded uncertainty is 4 times 4, which is 16.
+Each input is twice the textbook input.</pre></li><li><h2>The Uncertainty Halved</h2><p>Record 20 of 24. advanced. Feasibility: proposed. Proposed: Halving each input shows how the answers change with their inputs. a metrology uncertainty of 1 standard with coverage factor 1 over 1 components and 5 degrees of freedom gives expanded uncertainty 1, combined uncertainty 1, per component 1, ratio 1. Each input is half the textbook input.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre># metrology-uncertainty-calculator record 20: The Uncertainty Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    unc = inp.get(&quot;std_uncertainty&quot;)
+    kfac = inp.get(&quot;coverage_factor&quot;)
+    comps = inp.get(&quot;components&quot;)
+    df = inp.get(&quot;degrees_freedom&quot;)
+    if not _is_num(unc) or unc &lt; 0 or unc &gt; 1000000:
+        return {&quot;error&quot;: &quot;The standard uncertainty must be a number from zero to one million.&quot;}
+    if not _is_num(kfac) or kfac &lt; 0 or kfac &gt; 10:
+        return {&quot;error&quot;: &quot;The coverage factor must be a number from zero to ten.&quot;}
+    if not _is_whole(comps) or comps &lt; 1 or comps &gt; 1000:
+        return {&quot;error&quot;: &quot;The components must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(df) or df &lt; 1 or df &gt; 100000:
+        return {&quot;error&quot;: &quot;The degrees of freedom must be a whole number from one to one hundred thousand.&quot;}
+    exp = _r5(kfac * unc)
+    comb = _r5(unc * math.sqrt(comps))
+    per = _r5(comb / comps)
+    ratio = _r5(kfac / math.sqrt(comps))
+    return {&quot;std_uncertainty&quot;: unc, &quot;coverage_factor&quot;: kfac,
+            &quot;components&quot;: int(comps), &quot;degrees_freedom&quot;: int(df),
+            &quot;expanded_uncertainty&quot;: exp, &quot;combined_uncertainty&quot;: comb,
+            &quot;per_component&quot;: per, &quot;ratio&quot;: ratio}
+def _inputs_phrase(inp):
+    return f&quot;a metrology uncertainty of {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} standard with coverage factor {_fmt(inp.get(&#x27;coverage_factor&#x27;))} over {_fmt(inp.get(&#x27;components&#x27;))} components and {_fmt(inp.get(&#x27;degrees_freedom&#x27;))} degrees of freedom&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; , f&quot;The combined uncertainty is {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} times the square root of {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;combined_uncertainty&#x27;])}.&quot; , f&quot;The per component is {_fmt(res[&#x27;combined_uncertainty&#x27;])} over {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;per_component&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the combined the other way: the per component times the components is {_fmt(_r5(res[&#x27;per_component&#x27;] * res[&#x27;components&#x27;]))}, which is the combined uncertainty.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;per_component&quot;] * res[&quot;components&quot;]) - res[&quot;combined_uncertainty&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;expanded uncertainty {_fmt(res[&#x27;expanded_uncertainty&#x27;])}&quot;, f&quot;combined uncertainty {_fmt(res[&#x27;combined_uncertainty&#x27;])}&quot;, f&quot;per component {_fmt(res[&#x27;per_component&#x27;])}&quot;, f&quot;ratio {_fmt(res[&#x27;ratio&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        c = rng.randrange(1, 1001)
+        if math.sqrt(c) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded uncertainties: {over} with a root over ten and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;std_uncertainty&#x27;: 1, &#x27;coverage_factor&#x27;: 1, &#x27;components&#x27;: 1, &#x27;degrees_freedom&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a metrology uncertainty of 1 standard with coverage factor 1 over 1 components and 5 degrees of freedom gives expanded uncertainty 1, combined uncertainty 1, per component 1, ratio 1.
+Equation: The expanded uncertainty is 1 times 1, which is 1.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Metrology Uncertainty Calculators</h2><p>Record 21 of 24. advanced. Feasibility: proposed. Proposed: A hundred seeded metrology uncertainty calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded uncertainties: 84 with a root over ten and 16 at or under it.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre># metrology-uncertainty-calculator record 21: A Hundred Metrology Uncertainty Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    unc = inp.get(&quot;std_uncertainty&quot;)
+    kfac = inp.get(&quot;coverage_factor&quot;)
+    comps = inp.get(&quot;components&quot;)
+    df = inp.get(&quot;degrees_freedom&quot;)
+    if not _is_num(unc) or unc &lt; 0 or unc &gt; 1000000:
+        return {&quot;error&quot;: &quot;The standard uncertainty must be a number from zero to one million.&quot;}
+    if not _is_num(kfac) or kfac &lt; 0 or kfac &gt; 10:
+        return {&quot;error&quot;: &quot;The coverage factor must be a number from zero to ten.&quot;}
+    if not _is_whole(comps) or comps &lt; 1 or comps &gt; 1000:
+        return {&quot;error&quot;: &quot;The components must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(df) or df &lt; 1 or df &gt; 100000:
+        return {&quot;error&quot;: &quot;The degrees of freedom must be a whole number from one to one hundred thousand.&quot;}
+    exp = _r5(kfac * unc)
+    comb = _r5(unc * math.sqrt(comps))
+    per = _r5(comb / comps)
+    ratio = _r5(kfac / math.sqrt(comps))
+    return {&quot;std_uncertainty&quot;: unc, &quot;coverage_factor&quot;: kfac,
+            &quot;components&quot;: int(comps), &quot;degrees_freedom&quot;: int(df),
+            &quot;expanded_uncertainty&quot;: exp, &quot;combined_uncertainty&quot;: comb,
+            &quot;per_component&quot;: per, &quot;ratio&quot;: ratio}
+def _inputs_phrase(inp):
+    return f&quot;a metrology uncertainty of {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} standard with coverage factor {_fmt(inp.get(&#x27;coverage_factor&#x27;))} over {_fmt(inp.get(&#x27;components&#x27;))} components and {_fmt(inp.get(&#x27;degrees_freedom&#x27;))} degrees of freedom&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; , f&quot;The combined uncertainty is {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} times the square root of {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;combined_uncertainty&#x27;])}.&quot; , f&quot;The per component is {_fmt(res[&#x27;combined_uncertainty&#x27;])} over {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;per_component&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the combined the other way: the per component times the components is {_fmt(_r5(res[&#x27;per_component&#x27;] * res[&#x27;components&#x27;]))}, which is the combined uncertainty.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;per_component&quot;] * res[&quot;components&quot;]) - res[&quot;combined_uncertainty&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;expanded uncertainty {_fmt(res[&#x27;expanded_uncertainty&#x27;])}&quot;, f&quot;combined uncertainty {_fmt(res[&#x27;combined_uncertainty&#x27;])}&quot;, f&quot;per component {_fmt(res[&#x27;per_component&#x27;])}&quot;, f&quot;ratio {_fmt(res[&#x27;ratio&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        c = rng.randrange(1, 1001)
+        if math.sqrt(c) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded uncertainties: {over} with a root over ten and {100 - over} at or under it.&#x27;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded uncertainties: 84 with a root over ten and 16 at or under it.</pre></li><li><h2>A Final Metrology Uncertainty Calculator</h2><p>Record 22 of 24. advanced. Feasibility: proposed. Proposed: A final metrology uncertainty calculator gathers every measure at once, so the whole calculator can be seen in one worked example. a metrology uncertainty of 2 standard with coverage factor 2 over 4 components and 10 degrees of freedom gives expanded uncertainty 4, combined uncertainty 4, per component 1, ratio 1. All measures above come from the same inputs.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre># metrology-uncertainty-calculator record 22: A Final Metrology Uncertainty Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    unc = inp.get(&quot;std_uncertainty&quot;)
+    kfac = inp.get(&quot;coverage_factor&quot;)
+    comps = inp.get(&quot;components&quot;)
+    df = inp.get(&quot;degrees_freedom&quot;)
+    if not _is_num(unc) or unc &lt; 0 or unc &gt; 1000000:
+        return {&quot;error&quot;: &quot;The standard uncertainty must be a number from zero to one million.&quot;}
+    if not _is_num(kfac) or kfac &lt; 0 or kfac &gt; 10:
+        return {&quot;error&quot;: &quot;The coverage factor must be a number from zero to ten.&quot;}
+    if not _is_whole(comps) or comps &lt; 1 or comps &gt; 1000:
+        return {&quot;error&quot;: &quot;The components must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(df) or df &lt; 1 or df &gt; 100000:
+        return {&quot;error&quot;: &quot;The degrees of freedom must be a whole number from one to one hundred thousand.&quot;}
+    exp = _r5(kfac * unc)
+    comb = _r5(unc * math.sqrt(comps))
+    per = _r5(comb / comps)
+    ratio = _r5(kfac / math.sqrt(comps))
+    return {&quot;std_uncertainty&quot;: unc, &quot;coverage_factor&quot;: kfac,
+            &quot;components&quot;: int(comps), &quot;degrees_freedom&quot;: int(df),
+            &quot;expanded_uncertainty&quot;: exp, &quot;combined_uncertainty&quot;: comb,
+            &quot;per_component&quot;: per, &quot;ratio&quot;: ratio}
+def _inputs_phrase(inp):
+    return f&quot;a metrology uncertainty of {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} standard with coverage factor {_fmt(inp.get(&#x27;coverage_factor&#x27;))} over {_fmt(inp.get(&#x27;components&#x27;))} components and {_fmt(inp.get(&#x27;degrees_freedom&#x27;))} degrees of freedom&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; , f&quot;The combined uncertainty is {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} times the square root of {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;combined_uncertainty&#x27;])}.&quot; , f&quot;The per component is {_fmt(res[&#x27;combined_uncertainty&#x27;])} over {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;per_component&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the combined the other way: the per component times the components is {_fmt(_r5(res[&#x27;per_component&#x27;] * res[&#x27;components&#x27;]))}, which is the combined uncertainty.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;per_component&quot;] * res[&quot;components&quot;]) - res[&quot;combined_uncertainty&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;expanded uncertainty {_fmt(res[&#x27;expanded_uncertainty&#x27;])}&quot;, f&quot;combined uncertainty {_fmt(res[&#x27;combined_uncertainty&#x27;])}&quot;, f&quot;per component {_fmt(res[&#x27;per_component&#x27;])}&quot;, f&quot;ratio {_fmt(res[&#x27;ratio&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        c = rng.randrange(1, 1001)
+        if math.sqrt(c) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded uncertainties: {over} with a root over ten and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;std_uncertainty&#x27;: 2, &#x27;coverage_factor&#x27;: 2, &#x27;components&#x27;: 4, &#x27;degrees_freedom&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a metrology uncertainty of 2 standard with coverage factor 2 over 4 components and 10 degrees of freedom gives expanded uncertainty 4, combined uncertainty 4, per component 1, ratio 1.
+Equation: The expanded uncertainty is 2 times 2, which is 4.
+All measures above come from the same inputs.</pre></li><li><h2>The Metrology Uncertainty Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: proposed. Proposed: This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. a metrology uncertainty of 2 standard with coverage factor 2 over 4 components and 10 degrees of freedom gives expanded uncertainty 4, combined uncertainty 4, per component 1, ratio 1. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre># metrology-uncertainty-calculator record 23: The Metrology Uncertainty Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    unc = inp.get(&quot;std_uncertainty&quot;)
+    kfac = inp.get(&quot;coverage_factor&quot;)
+    comps = inp.get(&quot;components&quot;)
+    df = inp.get(&quot;degrees_freedom&quot;)
+    if not _is_num(unc) or unc &lt; 0 or unc &gt; 1000000:
+        return {&quot;error&quot;: &quot;The standard uncertainty must be a number from zero to one million.&quot;}
+    if not _is_num(kfac) or kfac &lt; 0 or kfac &gt; 10:
+        return {&quot;error&quot;: &quot;The coverage factor must be a number from zero to ten.&quot;}
+    if not _is_whole(comps) or comps &lt; 1 or comps &gt; 1000:
+        return {&quot;error&quot;: &quot;The components must be a whole number from one to one thousand.&quot;}
+    if not _is_whole(df) or df &lt; 1 or df &gt; 100000:
+        return {&quot;error&quot;: &quot;The degrees of freedom must be a whole number from one to one hundred thousand.&quot;}
+    exp = _r5(kfac * unc)
+    comb = _r5(unc * math.sqrt(comps))
+    per = _r5(comb / comps)
+    ratio = _r5(kfac / math.sqrt(comps))
+    return {&quot;std_uncertainty&quot;: unc, &quot;coverage_factor&quot;: kfac,
+            &quot;components&quot;: int(comps), &quot;degrees_freedom&quot;: int(df),
+            &quot;expanded_uncertainty&quot;: exp, &quot;combined_uncertainty&quot;: comb,
+            &quot;per_component&quot;: per, &quot;ratio&quot;: ratio}
+def _inputs_phrase(inp):
+    return f&quot;a metrology uncertainty of {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} standard with coverage factor {_fmt(inp.get(&#x27;coverage_factor&#x27;))} over {_fmt(inp.get(&#x27;components&#x27;))} components and {_fmt(inp.get(&#x27;degrees_freedom&#x27;))} degrees of freedom&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The expanded uncertainty is {_fmt(inp.get(&#x27;coverage_factor&#x27;))} times {_fmt(inp.get(&#x27;std_uncertainty&#x27;))}, which is {_fmt(res[&#x27;expanded_uncertainty&#x27;])}.&quot; , f&quot;The combined uncertainty is {_fmt(inp.get(&#x27;std_uncertainty&#x27;))} times the square root of {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;combined_uncertainty&#x27;])}.&quot; , f&quot;The per component is {_fmt(res[&#x27;combined_uncertainty&#x27;])} over {_fmt(inp.get(&#x27;components&#x27;))}, which is {_fmt(res[&#x27;per_component&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the combined the other way: the per component times the components is {_fmt(_r5(res[&#x27;per_component&#x27;] * res[&#x27;components&#x27;]))}, which is the combined uncertainty.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;per_component&quot;] * res[&quot;components&quot;]) - res[&quot;combined_uncertainty&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;expanded uncertainty {_fmt(res[&#x27;expanded_uncertainty&#x27;])}&quot;, f&quot;combined uncertainty {_fmt(res[&#x27;combined_uncertainty&#x27;])}&quot;, f&quot;per component {_fmt(res[&#x27;per_component&#x27;])}&quot;, f&quot;ratio {_fmt(res[&#x27;ratio&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        c = rng.randrange(1, 1001)
+        if math.sqrt(c) &gt; 10:
+            over += 1
+    return f&#x27;100 seeded uncertainties: {over} with a root over ten and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;std_uncertainty&#x27;: 2, &#x27;coverage_factor&#x27;: 2, &#x27;components&#x27;: 4, &#x27;degrees_freedom&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a metrology uncertainty of 2 standard with coverage factor 2 over 4 components and 10 degrees of freedom gives expanded uncertainty 4, combined uncertainty 4, per component 1, ratio 1.
+Equation: The expanded uncertainty is 2 times 2, which is 4.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Metrology Uncertainty Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: proposed. Proposed: This record is the field guide index for the whole metrology uncertainty calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A Metrology Uncertainty Calculator Is; The Expanded Uncertainty; The Combined Uncertainty; The Per Component; A Certain Reading; A Rejected Input; The Largest Uncertainty; A Large Metrology Uncertainty Calculator; A Small Metrology Uncertainty Calculator; A Whole-Number Metrology Uncertainty Calculator; A Decimal Uncertainty; The Ratio; The Expanded Uncertainty, Again; Checking by Hand; Two Ways to the Same Answer; A Metrology Uncertainty Calculator in the Workshop; The Combined Uncertainty, Once More; A Longer Uncertainty; The Uncertainty Doubled; The Uncertainty Halved; A Hundred Metrology Uncertainty Calculators; A Final Metrology Uncertainty Calculator; The Metrology Uncertainty Calculator&#x27;s Limit.</p><p><b>Math proof:</b> Expanded uncertainty is the coverage factor times the standard uncertainty. Combined uncertainty is the standard uncertainty times the square root of the components. Per component is the combined over the components. Ratio is the coverage factor over the square root of the components. The per component times the components returns the combined uncertainty, which is how the answers are checked.</p><p><b>Science proof:</b> Uncertainty is the honest width of a measurement: each part contributes its own doubt, and the parts join into one interval. The calculator joins them.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A Metrology Uncertainty Calculator Is; last: The Metrology Uncertainty Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A Metrology Uncertainty Calculator Is; last: The Metrology Uncertainty Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

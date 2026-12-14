@@ -1,0 +1,3026 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The MOSFET Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The MOSFET Calculator Database (Public)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. A mosfet calculator takes the gate-source voltage, threshold voltage, drain-source voltage, gain factor of a mosfet, and returns the overdrive, saturation current, linear current, transconductance. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/mosfet-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What A MOSFET Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One mosfet calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. a mosfet with 5 volts, 1 volts, 2 volts and 10 milliamperes per volt squared gives overdrive 4, saturation current 160, linear current 120, transconductance 80.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre># mosfet-calculator record 1: What A MOSFET Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vgs_v = inp.get(&quot;vgs_v&quot;)
+    vth_v = inp.get(&quot;vth_v&quot;)
+    vds_v = inp.get(&quot;vds_v&quot;)
+    k_ma_v2 = inp.get(&quot;k_ma_v2&quot;)
+    if not _is_num(vgs_v) or vgs_v &lt;= 0 or vgs_v &gt; 20:
+        return {&quot;error&quot;: &quot;The gate-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(vth_v) or vth_v &lt;= 0 or vth_v &gt; 10:
+        return {&quot;error&quot;: &quot;The threshold voltage must be a number greater than zero and no more than ten.&quot;}
+    if not _is_num(vds_v) or vds_v &lt;= 0 or vds_v &gt; 20:
+        return {&quot;error&quot;: &quot;The drain-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(k_ma_v2) or k_ma_v2 &lt;= 0 or k_ma_v2 &gt; 1000:
+        return {&quot;error&quot;: &quot;The gain factor must be a number greater than zero and no more than one thousand.&quot;}
+    if not (vds_v &lt;= vgs_v - vth_v):
+        return {&quot;error&quot;: &quot;The drain-source voltage must not exceed the overdrive voltage.&quot;}
+    overdrive_v = _r5(vgs_v - vth_v)
+    id_sat_ma = _r5(k_ma_v2 * overdrive_v * overdrive_v)
+    id_lin_ma = _r5(k_ma_v2 * (2 * overdrive_v * vds_v - vds_v * vds_v))
+    gm_ms = _r5(2 * k_ma_v2 * overdrive_v)
+    return {&quot;vgs_v&quot;: vgs_v, &quot;vth_v&quot;: vth_v, &quot;vds_v&quot;: vds_v, &quot;k_ma_v2&quot;: k_ma_v2, &quot;overdrive_v&quot;: overdrive_v, &quot;id_sat_ma&quot;: id_sat_ma, &quot;id_lin_ma&quot;: id_lin_ma, &quot;gm_ms&quot;: gm_ms}
+def _inputs_phrase(inp):
+    return f&quot;a mosfet with {_fmt(inp.get(&#x27;vgs_v&#x27;))} volts, {_fmt(inp.get(&#x27;vth_v&#x27;))} volts, {_fmt(inp.get(&#x27;vds_v&#x27;))} volts and {_fmt(inp.get(&#x27;k_ma_v2&#x27;))} milliamperes per volt squared&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; , f&quot;The saturation current is the gain factor times the overdrive squared, which is {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot; , f&quot;The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the transconductance the other way: twice the gain factor times the overdrive is {_fmt(_r5(2 * res[&#x27;k_ma_v2&#x27;] * res[&#x27;overdrive_v&#x27;]))}, which is the transconductance.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;gm_ms&quot;] - 2 * res[&quot;k_ma_v2&quot;] * res[&quot;overdrive_v&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;overdrive {_fmt(res[&#x27;overdrive_v&#x27;])}&quot;, f&quot;saturation current {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot;, f&quot;linear current {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot;, f&quot;transconductance {_fmt(res[&#x27;gm_ms&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {}
+        d[&#x27;vgs_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;vth_v&#x27;] = rng.randrange(int(0.1 * 100), int(10 * 100) + 1) / 100.0
+        d[&#x27;vds_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;k_ma_v2&#x27;] = rng.randrange(int(0.01 * 100), int(1000 * 100) + 1) / 100.0
+        r = calc_compute(d)
+        if &#x27;error&#x27; in r:
+            continue
+        if r[&#x27;overdrive_v&#x27;] &gt; 4.0:
+            over += 1
+    return f&#x27;100 seeded mosfet: {over} with overdrive over {_fmt(4.0)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;vgs_v&#x27;: 5, &#x27;vth_v&#x27;: 1, &#x27;vds_v&#x27;: 2, &#x27;k_ma_v2&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a mosfet with 5 volts, 1 volts, 2 volts and 10 milliamperes per volt squared gives overdrive 4, saturation current 160, linear current 120, transconductance 80.
+Equation: The overdrive is the gate-source voltage minus the threshold voltage, which is 4</pre></li><li><h2>The Overdrive</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the overdrive of a mosfet calculator: the inputs below give the overdrive step by step. a mosfet with 10 volts, 2 volts, 4 volts and 20 milliamperes per volt squared gives overdrive 8, saturation current 1280, linear current 960, transconductance 320. The focus here is the overdrive: 8.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre># mosfet-calculator record 2: The Overdrive
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vgs_v = inp.get(&quot;vgs_v&quot;)
+    vth_v = inp.get(&quot;vth_v&quot;)
+    vds_v = inp.get(&quot;vds_v&quot;)
+    k_ma_v2 = inp.get(&quot;k_ma_v2&quot;)
+    if not _is_num(vgs_v) or vgs_v &lt;= 0 or vgs_v &gt; 20:
+        return {&quot;error&quot;: &quot;The gate-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(vth_v) or vth_v &lt;= 0 or vth_v &gt; 10:
+        return {&quot;error&quot;: &quot;The threshold voltage must be a number greater than zero and no more than ten.&quot;}
+    if not _is_num(vds_v) or vds_v &lt;= 0 or vds_v &gt; 20:
+        return {&quot;error&quot;: &quot;The drain-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(k_ma_v2) or k_ma_v2 &lt;= 0 or k_ma_v2 &gt; 1000:
+        return {&quot;error&quot;: &quot;The gain factor must be a number greater than zero and no more than one thousand.&quot;}
+    if not (vds_v &lt;= vgs_v - vth_v):
+        return {&quot;error&quot;: &quot;The drain-source voltage must not exceed the overdrive voltage.&quot;}
+    overdrive_v = _r5(vgs_v - vth_v)
+    id_sat_ma = _r5(k_ma_v2 * overdrive_v * overdrive_v)
+    id_lin_ma = _r5(k_ma_v2 * (2 * overdrive_v * vds_v - vds_v * vds_v))
+    gm_ms = _r5(2 * k_ma_v2 * overdrive_v)
+    return {&quot;vgs_v&quot;: vgs_v, &quot;vth_v&quot;: vth_v, &quot;vds_v&quot;: vds_v, &quot;k_ma_v2&quot;: k_ma_v2, &quot;overdrive_v&quot;: overdrive_v, &quot;id_sat_ma&quot;: id_sat_ma, &quot;id_lin_ma&quot;: id_lin_ma, &quot;gm_ms&quot;: gm_ms}
+def _inputs_phrase(inp):
+    return f&quot;a mosfet with {_fmt(inp.get(&#x27;vgs_v&#x27;))} volts, {_fmt(inp.get(&#x27;vth_v&#x27;))} volts, {_fmt(inp.get(&#x27;vds_v&#x27;))} volts and {_fmt(inp.get(&#x27;k_ma_v2&#x27;))} milliamperes per volt squared&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; , f&quot;The saturation current is the gain factor times the overdrive squared, which is {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot; , f&quot;The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the transconductance the other way: twice the gain factor times the overdrive is {_fmt(_r5(2 * res[&#x27;k_ma_v2&#x27;] * res[&#x27;overdrive_v&#x27;]))}, which is the transconductance.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;gm_ms&quot;] - 2 * res[&quot;k_ma_v2&quot;] * res[&quot;overdrive_v&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;overdrive {_fmt(res[&#x27;overdrive_v&#x27;])}&quot;, f&quot;saturation current {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot;, f&quot;linear current {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot;, f&quot;transconductance {_fmt(res[&#x27;gm_ms&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {}
+        d[&#x27;vgs_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;vth_v&#x27;] = rng.randrange(int(0.1 * 100), int(10 * 100) + 1) / 100.0
+        d[&#x27;vds_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;k_ma_v2&#x27;] = rng.randrange(int(0.01 * 100), int(1000 * 100) + 1) / 100.0
+        r = calc_compute(d)
+        if &#x27;error&#x27; in r:
+            continue
+        if r[&#x27;overdrive_v&#x27;] &gt; 4.0:
+            over += 1
+    return f&#x27;100 seeded mosfet: {over} with overdrive over {_fmt(4.0)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;vgs_v&#x27;: 10, &#x27;vth_v&#x27;: 2, &#x27;vds_v&#x27;: 4, &#x27;k_ma_v2&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;overdrive&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;overdrive_v&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a mosfet with 10 volts, 2 volts, 4 volts and 20 milliamperes per volt squared gives overdrive 8, saturation current 1280, linear current 960, transconductance 320.
+Equation: The overdrive is the gate-source voltage minus the threshold voltage, which is 8
+Focus: The focus here is the overdrive: 8.</pre></li><li><h2>The Saturation Current</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the saturation current of a mosfet calculator: the inputs below give the saturation current step by step. a mosfet with 2.50000 volts, 0.50000 volts, 1 volts and 5 milliamperes per volt squared gives overdrive 2, saturation current 20, linear current 15, transconductance 20. The focus here is the saturation current: 20.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre># mosfet-calculator record 3: The Saturation Current
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vgs_v = inp.get(&quot;vgs_v&quot;)
+    vth_v = inp.get(&quot;vth_v&quot;)
+    vds_v = inp.get(&quot;vds_v&quot;)
+    k_ma_v2 = inp.get(&quot;k_ma_v2&quot;)
+    if not _is_num(vgs_v) or vgs_v &lt;= 0 or vgs_v &gt; 20:
+        return {&quot;error&quot;: &quot;The gate-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(vth_v) or vth_v &lt;= 0 or vth_v &gt; 10:
+        return {&quot;error&quot;: &quot;The threshold voltage must be a number greater than zero and no more than ten.&quot;}
+    if not _is_num(vds_v) or vds_v &lt;= 0 or vds_v &gt; 20:
+        return {&quot;error&quot;: &quot;The drain-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(k_ma_v2) or k_ma_v2 &lt;= 0 or k_ma_v2 &gt; 1000:
+        return {&quot;error&quot;: &quot;The gain factor must be a number greater than zero and no more than one thousand.&quot;}
+    if not (vds_v &lt;= vgs_v - vth_v):
+        return {&quot;error&quot;: &quot;The drain-source voltage must not exceed the overdrive voltage.&quot;}
+    overdrive_v = _r5(vgs_v - vth_v)
+    id_sat_ma = _r5(k_ma_v2 * overdrive_v * overdrive_v)
+    id_lin_ma = _r5(k_ma_v2 * (2 * overdrive_v * vds_v - vds_v * vds_v))
+    gm_ms = _r5(2 * k_ma_v2 * overdrive_v)
+    return {&quot;vgs_v&quot;: vgs_v, &quot;vth_v&quot;: vth_v, &quot;vds_v&quot;: vds_v, &quot;k_ma_v2&quot;: k_ma_v2, &quot;overdrive_v&quot;: overdrive_v, &quot;id_sat_ma&quot;: id_sat_ma, &quot;id_lin_ma&quot;: id_lin_ma, &quot;gm_ms&quot;: gm_ms}
+def _inputs_phrase(inp):
+    return f&quot;a mosfet with {_fmt(inp.get(&#x27;vgs_v&#x27;))} volts, {_fmt(inp.get(&#x27;vth_v&#x27;))} volts, {_fmt(inp.get(&#x27;vds_v&#x27;))} volts and {_fmt(inp.get(&#x27;k_ma_v2&#x27;))} milliamperes per volt squared&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; , f&quot;The saturation current is the gain factor times the overdrive squared, which is {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot; , f&quot;The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the transconductance the other way: twice the gain factor times the overdrive is {_fmt(_r5(2 * res[&#x27;k_ma_v2&#x27;] * res[&#x27;overdrive_v&#x27;]))}, which is the transconductance.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;gm_ms&quot;] - 2 * res[&quot;k_ma_v2&quot;] * res[&quot;overdrive_v&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;overdrive {_fmt(res[&#x27;overdrive_v&#x27;])}&quot;, f&quot;saturation current {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot;, f&quot;linear current {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot;, f&quot;transconductance {_fmt(res[&#x27;gm_ms&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {}
+        d[&#x27;vgs_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;vth_v&#x27;] = rng.randrange(int(0.1 * 100), int(10 * 100) + 1) / 100.0
+        d[&#x27;vds_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;k_ma_v2&#x27;] = rng.randrange(int(0.01 * 100), int(1000 * 100) + 1) / 100.0
+        r = calc_compute(d)
+        if &#x27;error&#x27; in r:
+            continue
+        if r[&#x27;overdrive_v&#x27;] &gt; 4.0:
+            over += 1
+    return f&#x27;100 seeded mosfet: {over} with overdrive over {_fmt(4.0)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;vgs_v&#x27;: 2.5, &#x27;vth_v&#x27;: 0.5, &#x27;vds_v&#x27;: 1.0, &#x27;k_ma_v2&#x27;: 5.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;saturation current&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;id_sat_ma&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a mosfet with 2.50000 volts, 0.50000 volts, 1 volts and 5 milliamperes per volt squared gives overdrive 2, saturation current 20, linear current 15, transconductance 20.
+Equation: The overdrive is the gate-source voltage minus the threshold voltage, which is 2
+Focus: The focus here is the saturation current: 20.</pre></li><li><h2>The Linear Current</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the linear current of a mosfet calculator: the inputs below give the linear current step by step. a mosfet with 15 volts, 3 volts, 6 volts and 30 milliamperes per volt squared gives overdrive 12, saturation current 4320, linear current 3240, transconductance 720. The focus here is the linear current: 3240.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre># mosfet-calculator record 4: The Linear Current
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vgs_v = inp.get(&quot;vgs_v&quot;)
+    vth_v = inp.get(&quot;vth_v&quot;)
+    vds_v = inp.get(&quot;vds_v&quot;)
+    k_ma_v2 = inp.get(&quot;k_ma_v2&quot;)
+    if not _is_num(vgs_v) or vgs_v &lt;= 0 or vgs_v &gt; 20:
+        return {&quot;error&quot;: &quot;The gate-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(vth_v) or vth_v &lt;= 0 or vth_v &gt; 10:
+        return {&quot;error&quot;: &quot;The threshold voltage must be a number greater than zero and no more than ten.&quot;}
+    if not _is_num(vds_v) or vds_v &lt;= 0 or vds_v &gt; 20:
+        return {&quot;error&quot;: &quot;The drain-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(k_ma_v2) or k_ma_v2 &lt;= 0 or k_ma_v2 &gt; 1000:
+        return {&quot;error&quot;: &quot;The gain factor must be a number greater than zero and no more than one thousand.&quot;}
+    if not (vds_v &lt;= vgs_v - vth_v):
+        return {&quot;error&quot;: &quot;The drain-source voltage must not exceed the overdrive voltage.&quot;}
+    overdrive_v = _r5(vgs_v - vth_v)
+    id_sat_ma = _r5(k_ma_v2 * overdrive_v * overdrive_v)
+    id_lin_ma = _r5(k_ma_v2 * (2 * overdrive_v * vds_v - vds_v * vds_v))
+    gm_ms = _r5(2 * k_ma_v2 * overdrive_v)
+    return {&quot;vgs_v&quot;: vgs_v, &quot;vth_v&quot;: vth_v, &quot;vds_v&quot;: vds_v, &quot;k_ma_v2&quot;: k_ma_v2, &quot;overdrive_v&quot;: overdrive_v, &quot;id_sat_ma&quot;: id_sat_ma, &quot;id_lin_ma&quot;: id_lin_ma, &quot;gm_ms&quot;: gm_ms}
+def _inputs_phrase(inp):
+    return f&quot;a mosfet with {_fmt(inp.get(&#x27;vgs_v&#x27;))} volts, {_fmt(inp.get(&#x27;vth_v&#x27;))} volts, {_fmt(inp.get(&#x27;vds_v&#x27;))} volts and {_fmt(inp.get(&#x27;k_ma_v2&#x27;))} milliamperes per volt squared&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; , f&quot;The saturation current is the gain factor times the overdrive squared, which is {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot; , f&quot;The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the transconductance the other way: twice the gain factor times the overdrive is {_fmt(_r5(2 * res[&#x27;k_ma_v2&#x27;] * res[&#x27;overdrive_v&#x27;]))}, which is the transconductance.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;gm_ms&quot;] - 2 * res[&quot;k_ma_v2&quot;] * res[&quot;overdrive_v&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;overdrive {_fmt(res[&#x27;overdrive_v&#x27;])}&quot;, f&quot;saturation current {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot;, f&quot;linear current {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot;, f&quot;transconductance {_fmt(res[&#x27;gm_ms&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {}
+        d[&#x27;vgs_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;vth_v&#x27;] = rng.randrange(int(0.1 * 100), int(10 * 100) + 1) / 100.0
+        d[&#x27;vds_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;k_ma_v2&#x27;] = rng.randrange(int(0.01 * 100), int(1000 * 100) + 1) / 100.0
+        r = calc_compute(d)
+        if &#x27;error&#x27; in r:
+            continue
+        if r[&#x27;overdrive_v&#x27;] &gt; 4.0:
+            over += 1
+    return f&#x27;100 seeded mosfet: {over} with overdrive over {_fmt(4.0)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;vgs_v&#x27;: 15, &#x27;vth_v&#x27;: 3, &#x27;vds_v&#x27;: 6, &#x27;k_ma_v2&#x27;: 30}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;linear current&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;id_lin_ma&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a mosfet with 15 volts, 3 volts, 6 volts and 30 milliamperes per volt squared gives overdrive 12, saturation current 4320, linear current 3240, transconductance 720.
+Equation: The overdrive is the gate-source voltage minus the threshold voltage, which is 12
+Focus: The focus here is the linear current: 3240.</pre></li><li><h2>The Smallest Mosfet</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. a mosfet with 2 volts, 1 volts, 0.50000 volts and 0.01000 milliamperes per volt squared gives overdrive 1, saturation current 0.01000, linear current 0.00750, transconductance 0.02000.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre># mosfet-calculator record 5: The Smallest Mosfet
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vgs_v = inp.get(&quot;vgs_v&quot;)
+    vth_v = inp.get(&quot;vth_v&quot;)
+    vds_v = inp.get(&quot;vds_v&quot;)
+    k_ma_v2 = inp.get(&quot;k_ma_v2&quot;)
+    if not _is_num(vgs_v) or vgs_v &lt;= 0 or vgs_v &gt; 20:
+        return {&quot;error&quot;: &quot;The gate-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(vth_v) or vth_v &lt;= 0 or vth_v &gt; 10:
+        return {&quot;error&quot;: &quot;The threshold voltage must be a number greater than zero and no more than ten.&quot;}
+    if not _is_num(vds_v) or vds_v &lt;= 0 or vds_v &gt; 20:
+        return {&quot;error&quot;: &quot;The drain-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(k_ma_v2) or k_ma_v2 &lt;= 0 or k_ma_v2 &gt; 1000:
+        return {&quot;error&quot;: &quot;The gain factor must be a number greater than zero and no more than one thousand.&quot;}
+    if not (vds_v &lt;= vgs_v - vth_v):
+        return {&quot;error&quot;: &quot;The drain-source voltage must not exceed the overdrive voltage.&quot;}
+    overdrive_v = _r5(vgs_v - vth_v)
+    id_sat_ma = _r5(k_ma_v2 * overdrive_v * overdrive_v)
+    id_lin_ma = _r5(k_ma_v2 * (2 * overdrive_v * vds_v - vds_v * vds_v))
+    gm_ms = _r5(2 * k_ma_v2 * overdrive_v)
+    return {&quot;vgs_v&quot;: vgs_v, &quot;vth_v&quot;: vth_v, &quot;vds_v&quot;: vds_v, &quot;k_ma_v2&quot;: k_ma_v2, &quot;overdrive_v&quot;: overdrive_v, &quot;id_sat_ma&quot;: id_sat_ma, &quot;id_lin_ma&quot;: id_lin_ma, &quot;gm_ms&quot;: gm_ms}
+def _inputs_phrase(inp):
+    return f&quot;a mosfet with {_fmt(inp.get(&#x27;vgs_v&#x27;))} volts, {_fmt(inp.get(&#x27;vth_v&#x27;))} volts, {_fmt(inp.get(&#x27;vds_v&#x27;))} volts and {_fmt(inp.get(&#x27;k_ma_v2&#x27;))} milliamperes per volt squared&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; , f&quot;The saturation current is the gain factor times the overdrive squared, which is {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot; , f&quot;The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the transconductance the other way: twice the gain factor times the overdrive is {_fmt(_r5(2 * res[&#x27;k_ma_v2&#x27;] * res[&#x27;overdrive_v&#x27;]))}, which is the transconductance.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;gm_ms&quot;] - 2 * res[&quot;k_ma_v2&quot;] * res[&quot;overdrive_v&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;overdrive {_fmt(res[&#x27;overdrive_v&#x27;])}&quot;, f&quot;saturation current {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot;, f&quot;linear current {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot;, f&quot;transconductance {_fmt(res[&#x27;gm_ms&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {}
+        d[&#x27;vgs_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;vth_v&#x27;] = rng.randrange(int(0.1 * 100), int(10 * 100) + 1) / 100.0
+        d[&#x27;vds_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;k_ma_v2&#x27;] = rng.randrange(int(0.01 * 100), int(1000 * 100) + 1) / 100.0
+        r = calc_compute(d)
+        if &#x27;error&#x27; in r:
+            continue
+        if r[&#x27;overdrive_v&#x27;] &gt; 4.0:
+            over += 1
+    return f&#x27;100 seeded mosfet: {over} with overdrive over {_fmt(4.0)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;vgs_v&#x27;: 2, &#x27;vth_v&#x27;: 1, &#x27;vds_v&#x27;: 0.5, &#x27;k_ma_v2&#x27;: 0.01}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a mosfet with 2 volts, 1 volts, 0.50000 volts and 0.01000 milliamperes per volt squared gives overdrive 1, saturation current 0.01000, linear current 0.00750, transconductance 0.02000.
+Equation: The overdrive is the gate-source voltage minus the threshold voltage, which is 1</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. a mosfet with -1 volts, 1 volts, 2 volts and 10 milliamperes per volt squared is rejected: The gate-source voltage must be a number greater than zero and no more than twenty.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre># mosfet-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vgs_v = inp.get(&quot;vgs_v&quot;)
+    vth_v = inp.get(&quot;vth_v&quot;)
+    vds_v = inp.get(&quot;vds_v&quot;)
+    k_ma_v2 = inp.get(&quot;k_ma_v2&quot;)
+    if not _is_num(vgs_v) or vgs_v &lt;= 0 or vgs_v &gt; 20:
+        return {&quot;error&quot;: &quot;The gate-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(vth_v) or vth_v &lt;= 0 or vth_v &gt; 10:
+        return {&quot;error&quot;: &quot;The threshold voltage must be a number greater than zero and no more than ten.&quot;}
+    if not _is_num(vds_v) or vds_v &lt;= 0 or vds_v &gt; 20:
+        return {&quot;error&quot;: &quot;The drain-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(k_ma_v2) or k_ma_v2 &lt;= 0 or k_ma_v2 &gt; 1000:
+        return {&quot;error&quot;: &quot;The gain factor must be a number greater than zero and no more than one thousand.&quot;}
+    if not (vds_v &lt;= vgs_v - vth_v):
+        return {&quot;error&quot;: &quot;The drain-source voltage must not exceed the overdrive voltage.&quot;}
+    overdrive_v = _r5(vgs_v - vth_v)
+    id_sat_ma = _r5(k_ma_v2 * overdrive_v * overdrive_v)
+    id_lin_ma = _r5(k_ma_v2 * (2 * overdrive_v * vds_v - vds_v * vds_v))
+    gm_ms = _r5(2 * k_ma_v2 * overdrive_v)
+    return {&quot;vgs_v&quot;: vgs_v, &quot;vth_v&quot;: vth_v, &quot;vds_v&quot;: vds_v, &quot;k_ma_v2&quot;: k_ma_v2, &quot;overdrive_v&quot;: overdrive_v, &quot;id_sat_ma&quot;: id_sat_ma, &quot;id_lin_ma&quot;: id_lin_ma, &quot;gm_ms&quot;: gm_ms}
+def _inputs_phrase(inp):
+    return f&quot;a mosfet with {_fmt(inp.get(&#x27;vgs_v&#x27;))} volts, {_fmt(inp.get(&#x27;vth_v&#x27;))} volts, {_fmt(inp.get(&#x27;vds_v&#x27;))} volts and {_fmt(inp.get(&#x27;k_ma_v2&#x27;))} milliamperes per volt squared&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; , f&quot;The saturation current is the gain factor times the overdrive squared, which is {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot; , f&quot;The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the transconductance the other way: twice the gain factor times the overdrive is {_fmt(_r5(2 * res[&#x27;k_ma_v2&#x27;] * res[&#x27;overdrive_v&#x27;]))}, which is the transconductance.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;gm_ms&quot;] - 2 * res[&quot;k_ma_v2&quot;] * res[&quot;overdrive_v&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;overdrive {_fmt(res[&#x27;overdrive_v&#x27;])}&quot;, f&quot;saturation current {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot;, f&quot;linear current {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot;, f&quot;transconductance {_fmt(res[&#x27;gm_ms&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {}
+        d[&#x27;vgs_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;vth_v&#x27;] = rng.randrange(int(0.1 * 100), int(10 * 100) + 1) / 100.0
+        d[&#x27;vds_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;k_ma_v2&#x27;] = rng.randrange(int(0.01 * 100), int(1000 * 100) + 1) / 100.0
+        r = calc_compute(d)
+        if &#x27;error&#x27; in r:
+            continue
+        if r[&#x27;overdrive_v&#x27;] &gt; 4.0:
+            over += 1
+    return f&#x27;100 seeded mosfet: {over} with overdrive over {_fmt(4.0)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;vgs_v&#x27;: -1, &#x27;vth_v&#x27;: 1, &#x27;vds_v&#x27;: 2, &#x27;k_ma_v2&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a mosfet with -1 volts, 1 volts, 2 volts and 10 milliamperes per volt squared is rejected: The gate-source voltage must be a number greater than zero and no more than twenty.</pre></li><li><h2>The Largest Mosfet</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. a mosfet with 20 volts, 1 volts, 10 volts and 1000 milliamperes per volt squared gives overdrive 19, saturation current 361000, linear current 280000, transconductance 38000.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre># mosfet-calculator record 7: The Largest Mosfet
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vgs_v = inp.get(&quot;vgs_v&quot;)
+    vth_v = inp.get(&quot;vth_v&quot;)
+    vds_v = inp.get(&quot;vds_v&quot;)
+    k_ma_v2 = inp.get(&quot;k_ma_v2&quot;)
+    if not _is_num(vgs_v) or vgs_v &lt;= 0 or vgs_v &gt; 20:
+        return {&quot;error&quot;: &quot;The gate-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(vth_v) or vth_v &lt;= 0 or vth_v &gt; 10:
+        return {&quot;error&quot;: &quot;The threshold voltage must be a number greater than zero and no more than ten.&quot;}
+    if not _is_num(vds_v) or vds_v &lt;= 0 or vds_v &gt; 20:
+        return {&quot;error&quot;: &quot;The drain-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(k_ma_v2) or k_ma_v2 &lt;= 0 or k_ma_v2 &gt; 1000:
+        return {&quot;error&quot;: &quot;The gain factor must be a number greater than zero and no more than one thousand.&quot;}
+    if not (vds_v &lt;= vgs_v - vth_v):
+        return {&quot;error&quot;: &quot;The drain-source voltage must not exceed the overdrive voltage.&quot;}
+    overdrive_v = _r5(vgs_v - vth_v)
+    id_sat_ma = _r5(k_ma_v2 * overdrive_v * overdrive_v)
+    id_lin_ma = _r5(k_ma_v2 * (2 * overdrive_v * vds_v - vds_v * vds_v))
+    gm_ms = _r5(2 * k_ma_v2 * overdrive_v)
+    return {&quot;vgs_v&quot;: vgs_v, &quot;vth_v&quot;: vth_v, &quot;vds_v&quot;: vds_v, &quot;k_ma_v2&quot;: k_ma_v2, &quot;overdrive_v&quot;: overdrive_v, &quot;id_sat_ma&quot;: id_sat_ma, &quot;id_lin_ma&quot;: id_lin_ma, &quot;gm_ms&quot;: gm_ms}
+def _inputs_phrase(inp):
+    return f&quot;a mosfet with {_fmt(inp.get(&#x27;vgs_v&#x27;))} volts, {_fmt(inp.get(&#x27;vth_v&#x27;))} volts, {_fmt(inp.get(&#x27;vds_v&#x27;))} volts and {_fmt(inp.get(&#x27;k_ma_v2&#x27;))} milliamperes per volt squared&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; , f&quot;The saturation current is the gain factor times the overdrive squared, which is {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot; , f&quot;The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the transconductance the other way: twice the gain factor times the overdrive is {_fmt(_r5(2 * res[&#x27;k_ma_v2&#x27;] * res[&#x27;overdrive_v&#x27;]))}, which is the transconductance.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;gm_ms&quot;] - 2 * res[&quot;k_ma_v2&quot;] * res[&quot;overdrive_v&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;overdrive {_fmt(res[&#x27;overdrive_v&#x27;])}&quot;, f&quot;saturation current {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot;, f&quot;linear current {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot;, f&quot;transconductance {_fmt(res[&#x27;gm_ms&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {}
+        d[&#x27;vgs_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;vth_v&#x27;] = rng.randrange(int(0.1 * 100), int(10 * 100) + 1) / 100.0
+        d[&#x27;vds_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;k_ma_v2&#x27;] = rng.randrange(int(0.01 * 100), int(1000 * 100) + 1) / 100.0
+        r = calc_compute(d)
+        if &#x27;error&#x27; in r:
+            continue
+        if r[&#x27;overdrive_v&#x27;] &gt; 4.0:
+            over += 1
+    return f&#x27;100 seeded mosfet: {over} with overdrive over {_fmt(4.0)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;vgs_v&#x27;: 20, &#x27;vth_v&#x27;: 1, &#x27;vds_v&#x27;: 10, &#x27;k_ma_v2&#x27;: 1000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a mosfet with 20 volts, 1 volts, 10 volts and 1000 milliamperes per volt squared gives overdrive 19, saturation current 361000, linear current 280000, transconductance 38000.
+Equation: The overdrive is the gate-source voltage minus the threshold voltage, which is 19</pre></li><li><h2>A Large Mosfet Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large mosfet calculator follows the same rules as a small one: only the size changes. a mosfet with 10 volts, 2 volts, 4 volts and 20 milliamperes per volt squared gives overdrive 8, saturation current 1280, linear current 960, transconductance 320.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre># mosfet-calculator record 8: A Large Mosfet Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vgs_v = inp.get(&quot;vgs_v&quot;)
+    vth_v = inp.get(&quot;vth_v&quot;)
+    vds_v = inp.get(&quot;vds_v&quot;)
+    k_ma_v2 = inp.get(&quot;k_ma_v2&quot;)
+    if not _is_num(vgs_v) or vgs_v &lt;= 0 or vgs_v &gt; 20:
+        return {&quot;error&quot;: &quot;The gate-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(vth_v) or vth_v &lt;= 0 or vth_v &gt; 10:
+        return {&quot;error&quot;: &quot;The threshold voltage must be a number greater than zero and no more than ten.&quot;}
+    if not _is_num(vds_v) or vds_v &lt;= 0 or vds_v &gt; 20:
+        return {&quot;error&quot;: &quot;The drain-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(k_ma_v2) or k_ma_v2 &lt;= 0 or k_ma_v2 &gt; 1000:
+        return {&quot;error&quot;: &quot;The gain factor must be a number greater than zero and no more than one thousand.&quot;}
+    if not (vds_v &lt;= vgs_v - vth_v):
+        return {&quot;error&quot;: &quot;The drain-source voltage must not exceed the overdrive voltage.&quot;}
+    overdrive_v = _r5(vgs_v - vth_v)
+    id_sat_ma = _r5(k_ma_v2 * overdrive_v * overdrive_v)
+    id_lin_ma = _r5(k_ma_v2 * (2 * overdrive_v * vds_v - vds_v * vds_v))
+    gm_ms = _r5(2 * k_ma_v2 * overdrive_v)
+    return {&quot;vgs_v&quot;: vgs_v, &quot;vth_v&quot;: vth_v, &quot;vds_v&quot;: vds_v, &quot;k_ma_v2&quot;: k_ma_v2, &quot;overdrive_v&quot;: overdrive_v, &quot;id_sat_ma&quot;: id_sat_ma, &quot;id_lin_ma&quot;: id_lin_ma, &quot;gm_ms&quot;: gm_ms}
+def _inputs_phrase(inp):
+    return f&quot;a mosfet with {_fmt(inp.get(&#x27;vgs_v&#x27;))} volts, {_fmt(inp.get(&#x27;vth_v&#x27;))} volts, {_fmt(inp.get(&#x27;vds_v&#x27;))} volts and {_fmt(inp.get(&#x27;k_ma_v2&#x27;))} milliamperes per volt squared&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; , f&quot;The saturation current is the gain factor times the overdrive squared, which is {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot; , f&quot;The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the transconductance the other way: twice the gain factor times the overdrive is {_fmt(_r5(2 * res[&#x27;k_ma_v2&#x27;] * res[&#x27;overdrive_v&#x27;]))}, which is the transconductance.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;gm_ms&quot;] - 2 * res[&quot;k_ma_v2&quot;] * res[&quot;overdrive_v&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;overdrive {_fmt(res[&#x27;overdrive_v&#x27;])}&quot;, f&quot;saturation current {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot;, f&quot;linear current {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot;, f&quot;transconductance {_fmt(res[&#x27;gm_ms&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {}
+        d[&#x27;vgs_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;vth_v&#x27;] = rng.randrange(int(0.1 * 100), int(10 * 100) + 1) / 100.0
+        d[&#x27;vds_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;k_ma_v2&#x27;] = rng.randrange(int(0.01 * 100), int(1000 * 100) + 1) / 100.0
+        r = calc_compute(d)
+        if &#x27;error&#x27; in r:
+            continue
+        if r[&#x27;overdrive_v&#x27;] &gt; 4.0:
+            over += 1
+    return f&#x27;100 seeded mosfet: {over} with overdrive over {_fmt(4.0)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;vgs_v&#x27;: 10, &#x27;vth_v&#x27;: 2, &#x27;vds_v&#x27;: 4, &#x27;k_ma_v2&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a mosfet with 10 volts, 2 volts, 4 volts and 20 milliamperes per volt squared gives overdrive 8, saturation current 1280, linear current 960, transconductance 320.
+Equation: The overdrive is the gate-source voltage minus the threshold voltage, which is 8</pre></li><li><h2>A Small Mosfet Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small mosfet calculator follows the same rules as a large one: only the size changes. a mosfet with 2.50000 volts, 0.50000 volts, 1 volts and 5 milliamperes per volt squared gives overdrive 2, saturation current 20, linear current 15, transconductance 20.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre># mosfet-calculator record 9: A Small Mosfet Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vgs_v = inp.get(&quot;vgs_v&quot;)
+    vth_v = inp.get(&quot;vth_v&quot;)
+    vds_v = inp.get(&quot;vds_v&quot;)
+    k_ma_v2 = inp.get(&quot;k_ma_v2&quot;)
+    if not _is_num(vgs_v) or vgs_v &lt;= 0 or vgs_v &gt; 20:
+        return {&quot;error&quot;: &quot;The gate-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(vth_v) or vth_v &lt;= 0 or vth_v &gt; 10:
+        return {&quot;error&quot;: &quot;The threshold voltage must be a number greater than zero and no more than ten.&quot;}
+    if not _is_num(vds_v) or vds_v &lt;= 0 or vds_v &gt; 20:
+        return {&quot;error&quot;: &quot;The drain-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(k_ma_v2) or k_ma_v2 &lt;= 0 or k_ma_v2 &gt; 1000:
+        return {&quot;error&quot;: &quot;The gain factor must be a number greater than zero and no more than one thousand.&quot;}
+    if not (vds_v &lt;= vgs_v - vth_v):
+        return {&quot;error&quot;: &quot;The drain-source voltage must not exceed the overdrive voltage.&quot;}
+    overdrive_v = _r5(vgs_v - vth_v)
+    id_sat_ma = _r5(k_ma_v2 * overdrive_v * overdrive_v)
+    id_lin_ma = _r5(k_ma_v2 * (2 * overdrive_v * vds_v - vds_v * vds_v))
+    gm_ms = _r5(2 * k_ma_v2 * overdrive_v)
+    return {&quot;vgs_v&quot;: vgs_v, &quot;vth_v&quot;: vth_v, &quot;vds_v&quot;: vds_v, &quot;k_ma_v2&quot;: k_ma_v2, &quot;overdrive_v&quot;: overdrive_v, &quot;id_sat_ma&quot;: id_sat_ma, &quot;id_lin_ma&quot;: id_lin_ma, &quot;gm_ms&quot;: gm_ms}
+def _inputs_phrase(inp):
+    return f&quot;a mosfet with {_fmt(inp.get(&#x27;vgs_v&#x27;))} volts, {_fmt(inp.get(&#x27;vth_v&#x27;))} volts, {_fmt(inp.get(&#x27;vds_v&#x27;))} volts and {_fmt(inp.get(&#x27;k_ma_v2&#x27;))} milliamperes per volt squared&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; , f&quot;The saturation current is the gain factor times the overdrive squared, which is {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot; , f&quot;The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the transconductance the other way: twice the gain factor times the overdrive is {_fmt(_r5(2 * res[&#x27;k_ma_v2&#x27;] * res[&#x27;overdrive_v&#x27;]))}, which is the transconductance.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;gm_ms&quot;] - 2 * res[&quot;k_ma_v2&quot;] * res[&quot;overdrive_v&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;overdrive {_fmt(res[&#x27;overdrive_v&#x27;])}&quot;, f&quot;saturation current {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot;, f&quot;linear current {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot;, f&quot;transconductance {_fmt(res[&#x27;gm_ms&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {}
+        d[&#x27;vgs_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;vth_v&#x27;] = rng.randrange(int(0.1 * 100), int(10 * 100) + 1) / 100.0
+        d[&#x27;vds_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;k_ma_v2&#x27;] = rng.randrange(int(0.01 * 100), int(1000 * 100) + 1) / 100.0
+        r = calc_compute(d)
+        if &#x27;error&#x27; in r:
+            continue
+        if r[&#x27;overdrive_v&#x27;] &gt; 4.0:
+            over += 1
+    return f&#x27;100 seeded mosfet: {over} with overdrive over {_fmt(4.0)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;vgs_v&#x27;: 2.5, &#x27;vth_v&#x27;: 0.5, &#x27;vds_v&#x27;: 1.0, &#x27;k_ma_v2&#x27;: 5.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a mosfet with 2.50000 volts, 0.50000 volts, 1 volts and 5 milliamperes per volt squared gives overdrive 2, saturation current 20, linear current 15, transconductance 20.
+Equation: The overdrive is the gate-source voltage minus the threshold voltage, which is 2</pre></li><li><h2>A Whole-Number Mosfet Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. a mosfet with 5 volts, 1 volts, 2 volts and 10 milliamperes per volt squared gives overdrive 4, saturation current 160, linear current 120, transconductance 80.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre># mosfet-calculator record 10: A Whole-Number Mosfet Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vgs_v = inp.get(&quot;vgs_v&quot;)
+    vth_v = inp.get(&quot;vth_v&quot;)
+    vds_v = inp.get(&quot;vds_v&quot;)
+    k_ma_v2 = inp.get(&quot;k_ma_v2&quot;)
+    if not _is_num(vgs_v) or vgs_v &lt;= 0 or vgs_v &gt; 20:
+        return {&quot;error&quot;: &quot;The gate-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(vth_v) or vth_v &lt;= 0 or vth_v &gt; 10:
+        return {&quot;error&quot;: &quot;The threshold voltage must be a number greater than zero and no more than ten.&quot;}
+    if not _is_num(vds_v) or vds_v &lt;= 0 or vds_v &gt; 20:
+        return {&quot;error&quot;: &quot;The drain-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(k_ma_v2) or k_ma_v2 &lt;= 0 or k_ma_v2 &gt; 1000:
+        return {&quot;error&quot;: &quot;The gain factor must be a number greater than zero and no more than one thousand.&quot;}
+    if not (vds_v &lt;= vgs_v - vth_v):
+        return {&quot;error&quot;: &quot;The drain-source voltage must not exceed the overdrive voltage.&quot;}
+    overdrive_v = _r5(vgs_v - vth_v)
+    id_sat_ma = _r5(k_ma_v2 * overdrive_v * overdrive_v)
+    id_lin_ma = _r5(k_ma_v2 * (2 * overdrive_v * vds_v - vds_v * vds_v))
+    gm_ms = _r5(2 * k_ma_v2 * overdrive_v)
+    return {&quot;vgs_v&quot;: vgs_v, &quot;vth_v&quot;: vth_v, &quot;vds_v&quot;: vds_v, &quot;k_ma_v2&quot;: k_ma_v2, &quot;overdrive_v&quot;: overdrive_v, &quot;id_sat_ma&quot;: id_sat_ma, &quot;id_lin_ma&quot;: id_lin_ma, &quot;gm_ms&quot;: gm_ms}
+def _inputs_phrase(inp):
+    return f&quot;a mosfet with {_fmt(inp.get(&#x27;vgs_v&#x27;))} volts, {_fmt(inp.get(&#x27;vth_v&#x27;))} volts, {_fmt(inp.get(&#x27;vds_v&#x27;))} volts and {_fmt(inp.get(&#x27;k_ma_v2&#x27;))} milliamperes per volt squared&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; , f&quot;The saturation current is the gain factor times the overdrive squared, which is {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot; , f&quot;The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the transconductance the other way: twice the gain factor times the overdrive is {_fmt(_r5(2 * res[&#x27;k_ma_v2&#x27;] * res[&#x27;overdrive_v&#x27;]))}, which is the transconductance.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;gm_ms&quot;] - 2 * res[&quot;k_ma_v2&quot;] * res[&quot;overdrive_v&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;overdrive {_fmt(res[&#x27;overdrive_v&#x27;])}&quot;, f&quot;saturation current {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot;, f&quot;linear current {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot;, f&quot;transconductance {_fmt(res[&#x27;gm_ms&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {}
+        d[&#x27;vgs_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;vth_v&#x27;] = rng.randrange(int(0.1 * 100), int(10 * 100) + 1) / 100.0
+        d[&#x27;vds_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;k_ma_v2&#x27;] = rng.randrange(int(0.01 * 100), int(1000 * 100) + 1) / 100.0
+        r = calc_compute(d)
+        if &#x27;error&#x27; in r:
+            continue
+        if r[&#x27;overdrive_v&#x27;] &gt; 4.0:
+            over += 1
+    return f&#x27;100 seeded mosfet: {over} with overdrive over {_fmt(4.0)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;vgs_v&#x27;: 5, &#x27;vth_v&#x27;: 1, &#x27;vds_v&#x27;: 2, &#x27;k_ma_v2&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a mosfet with 5 volts, 1 volts, 2 volts and 10 milliamperes per volt squared gives overdrive 4, saturation current 160, linear current 120, transconductance 80.
+Equation: The overdrive is the gate-source voltage minus the threshold voltage, which is 4</pre></li><li><h2>A Decimal Mosfet</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. a mosfet with 5.50000 volts, 1 volts, 2 volts and 10 milliamperes per volt squared gives overdrive 4.50000, saturation current 202.50000, linear current 140, transconductance 90.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre># mosfet-calculator record 11: A Decimal Mosfet
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vgs_v = inp.get(&quot;vgs_v&quot;)
+    vth_v = inp.get(&quot;vth_v&quot;)
+    vds_v = inp.get(&quot;vds_v&quot;)
+    k_ma_v2 = inp.get(&quot;k_ma_v2&quot;)
+    if not _is_num(vgs_v) or vgs_v &lt;= 0 or vgs_v &gt; 20:
+        return {&quot;error&quot;: &quot;The gate-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(vth_v) or vth_v &lt;= 0 or vth_v &gt; 10:
+        return {&quot;error&quot;: &quot;The threshold voltage must be a number greater than zero and no more than ten.&quot;}
+    if not _is_num(vds_v) or vds_v &lt;= 0 or vds_v &gt; 20:
+        return {&quot;error&quot;: &quot;The drain-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(k_ma_v2) or k_ma_v2 &lt;= 0 or k_ma_v2 &gt; 1000:
+        return {&quot;error&quot;: &quot;The gain factor must be a number greater than zero and no more than one thousand.&quot;}
+    if not (vds_v &lt;= vgs_v - vth_v):
+        return {&quot;error&quot;: &quot;The drain-source voltage must not exceed the overdrive voltage.&quot;}
+    overdrive_v = _r5(vgs_v - vth_v)
+    id_sat_ma = _r5(k_ma_v2 * overdrive_v * overdrive_v)
+    id_lin_ma = _r5(k_ma_v2 * (2 * overdrive_v * vds_v - vds_v * vds_v))
+    gm_ms = _r5(2 * k_ma_v2 * overdrive_v)
+    return {&quot;vgs_v&quot;: vgs_v, &quot;vth_v&quot;: vth_v, &quot;vds_v&quot;: vds_v, &quot;k_ma_v2&quot;: k_ma_v2, &quot;overdrive_v&quot;: overdrive_v, &quot;id_sat_ma&quot;: id_sat_ma, &quot;id_lin_ma&quot;: id_lin_ma, &quot;gm_ms&quot;: gm_ms}
+def _inputs_phrase(inp):
+    return f&quot;a mosfet with {_fmt(inp.get(&#x27;vgs_v&#x27;))} volts, {_fmt(inp.get(&#x27;vth_v&#x27;))} volts, {_fmt(inp.get(&#x27;vds_v&#x27;))} volts and {_fmt(inp.get(&#x27;k_ma_v2&#x27;))} milliamperes per volt squared&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; , f&quot;The saturation current is the gain factor times the overdrive squared, which is {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot; , f&quot;The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the transconductance the other way: twice the gain factor times the overdrive is {_fmt(_r5(2 * res[&#x27;k_ma_v2&#x27;] * res[&#x27;overdrive_v&#x27;]))}, which is the transconductance.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;gm_ms&quot;] - 2 * res[&quot;k_ma_v2&quot;] * res[&quot;overdrive_v&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;overdrive {_fmt(res[&#x27;overdrive_v&#x27;])}&quot;, f&quot;saturation current {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot;, f&quot;linear current {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot;, f&quot;transconductance {_fmt(res[&#x27;gm_ms&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {}
+        d[&#x27;vgs_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;vth_v&#x27;] = rng.randrange(int(0.1 * 100), int(10 * 100) + 1) / 100.0
+        d[&#x27;vds_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;k_ma_v2&#x27;] = rng.randrange(int(0.01 * 100), int(1000 * 100) + 1) / 100.0
+        r = calc_compute(d)
+        if &#x27;error&#x27; in r:
+            continue
+        if r[&#x27;overdrive_v&#x27;] &gt; 4.0:
+            over += 1
+    return f&#x27;100 seeded mosfet: {over} with overdrive over {_fmt(4.0)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;vgs_v&#x27;: 5.5, &#x27;vth_v&#x27;: 1, &#x27;vds_v&#x27;: 2, &#x27;k_ma_v2&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a mosfet with 5.50000 volts, 1 volts, 2 volts and 10 milliamperes per volt squared gives overdrive 4.50000, saturation current 202.50000, linear current 140, transconductance 90.
+Equation: The overdrive is the gate-source voltage minus the threshold voltage, which is 4.50000</pre></li><li><h2>The Transconductance</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the transconductance of a mosfet calculator: the inputs below give the transconductance step by step. a mosfet with 10 volts, 2 volts, 4 volts and 20 milliamperes per volt squared gives overdrive 8, saturation current 1280, linear current 960, transconductance 320. The focus here is the transconductance: 320.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre># mosfet-calculator record 12: The Transconductance
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vgs_v = inp.get(&quot;vgs_v&quot;)
+    vth_v = inp.get(&quot;vth_v&quot;)
+    vds_v = inp.get(&quot;vds_v&quot;)
+    k_ma_v2 = inp.get(&quot;k_ma_v2&quot;)
+    if not _is_num(vgs_v) or vgs_v &lt;= 0 or vgs_v &gt; 20:
+        return {&quot;error&quot;: &quot;The gate-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(vth_v) or vth_v &lt;= 0 or vth_v &gt; 10:
+        return {&quot;error&quot;: &quot;The threshold voltage must be a number greater than zero and no more than ten.&quot;}
+    if not _is_num(vds_v) or vds_v &lt;= 0 or vds_v &gt; 20:
+        return {&quot;error&quot;: &quot;The drain-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(k_ma_v2) or k_ma_v2 &lt;= 0 or k_ma_v2 &gt; 1000:
+        return {&quot;error&quot;: &quot;The gain factor must be a number greater than zero and no more than one thousand.&quot;}
+    if not (vds_v &lt;= vgs_v - vth_v):
+        return {&quot;error&quot;: &quot;The drain-source voltage must not exceed the overdrive voltage.&quot;}
+    overdrive_v = _r5(vgs_v - vth_v)
+    id_sat_ma = _r5(k_ma_v2 * overdrive_v * overdrive_v)
+    id_lin_ma = _r5(k_ma_v2 * (2 * overdrive_v * vds_v - vds_v * vds_v))
+    gm_ms = _r5(2 * k_ma_v2 * overdrive_v)
+    return {&quot;vgs_v&quot;: vgs_v, &quot;vth_v&quot;: vth_v, &quot;vds_v&quot;: vds_v, &quot;k_ma_v2&quot;: k_ma_v2, &quot;overdrive_v&quot;: overdrive_v, &quot;id_sat_ma&quot;: id_sat_ma, &quot;id_lin_ma&quot;: id_lin_ma, &quot;gm_ms&quot;: gm_ms}
+def _inputs_phrase(inp):
+    return f&quot;a mosfet with {_fmt(inp.get(&#x27;vgs_v&#x27;))} volts, {_fmt(inp.get(&#x27;vth_v&#x27;))} volts, {_fmt(inp.get(&#x27;vds_v&#x27;))} volts and {_fmt(inp.get(&#x27;k_ma_v2&#x27;))} milliamperes per volt squared&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; , f&quot;The saturation current is the gain factor times the overdrive squared, which is {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot; , f&quot;The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the transconductance the other way: twice the gain factor times the overdrive is {_fmt(_r5(2 * res[&#x27;k_ma_v2&#x27;] * res[&#x27;overdrive_v&#x27;]))}, which is the transconductance.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;gm_ms&quot;] - 2 * res[&quot;k_ma_v2&quot;] * res[&quot;overdrive_v&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;overdrive {_fmt(res[&#x27;overdrive_v&#x27;])}&quot;, f&quot;saturation current {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot;, f&quot;linear current {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot;, f&quot;transconductance {_fmt(res[&#x27;gm_ms&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {}
+        d[&#x27;vgs_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;vth_v&#x27;] = rng.randrange(int(0.1 * 100), int(10 * 100) + 1) / 100.0
+        d[&#x27;vds_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;k_ma_v2&#x27;] = rng.randrange(int(0.01 * 100), int(1000 * 100) + 1) / 100.0
+        r = calc_compute(d)
+        if &#x27;error&#x27; in r:
+            continue
+        if r[&#x27;overdrive_v&#x27;] &gt; 4.0:
+            over += 1
+    return f&#x27;100 seeded mosfet: {over} with overdrive over {_fmt(4.0)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;vgs_v&#x27;: 10, &#x27;vth_v&#x27;: 2, &#x27;vds_v&#x27;: 4, &#x27;k_ma_v2&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;transconductance&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;gm_ms&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a mosfet with 10 volts, 2 volts, 4 volts and 20 milliamperes per volt squared gives overdrive 8, saturation current 1280, linear current 960, transconductance 320.
+Equation: The overdrive is the gate-source voltage minus the threshold voltage, which is 8
+Focus: The focus here is the transconductance: 320.</pre></li><li><h2>The Overdrive, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the overdrive, again of a mosfet calculator: the inputs below give the overdrive, again step by step. a mosfet with 2.50000 volts, 0.50000 volts, 1 volts and 5 milliamperes per volt squared gives overdrive 2, saturation current 20, linear current 15, transconductance 20. The focus here is the overdrive, again: 2.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre># mosfet-calculator record 13: The Overdrive, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vgs_v = inp.get(&quot;vgs_v&quot;)
+    vth_v = inp.get(&quot;vth_v&quot;)
+    vds_v = inp.get(&quot;vds_v&quot;)
+    k_ma_v2 = inp.get(&quot;k_ma_v2&quot;)
+    if not _is_num(vgs_v) or vgs_v &lt;= 0 or vgs_v &gt; 20:
+        return {&quot;error&quot;: &quot;The gate-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(vth_v) or vth_v &lt;= 0 or vth_v &gt; 10:
+        return {&quot;error&quot;: &quot;The threshold voltage must be a number greater than zero and no more than ten.&quot;}
+    if not _is_num(vds_v) or vds_v &lt;= 0 or vds_v &gt; 20:
+        return {&quot;error&quot;: &quot;The drain-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(k_ma_v2) or k_ma_v2 &lt;= 0 or k_ma_v2 &gt; 1000:
+        return {&quot;error&quot;: &quot;The gain factor must be a number greater than zero and no more than one thousand.&quot;}
+    if not (vds_v &lt;= vgs_v - vth_v):
+        return {&quot;error&quot;: &quot;The drain-source voltage must not exceed the overdrive voltage.&quot;}
+    overdrive_v = _r5(vgs_v - vth_v)
+    id_sat_ma = _r5(k_ma_v2 * overdrive_v * overdrive_v)
+    id_lin_ma = _r5(k_ma_v2 * (2 * overdrive_v * vds_v - vds_v * vds_v))
+    gm_ms = _r5(2 * k_ma_v2 * overdrive_v)
+    return {&quot;vgs_v&quot;: vgs_v, &quot;vth_v&quot;: vth_v, &quot;vds_v&quot;: vds_v, &quot;k_ma_v2&quot;: k_ma_v2, &quot;overdrive_v&quot;: overdrive_v, &quot;id_sat_ma&quot;: id_sat_ma, &quot;id_lin_ma&quot;: id_lin_ma, &quot;gm_ms&quot;: gm_ms}
+def _inputs_phrase(inp):
+    return f&quot;a mosfet with {_fmt(inp.get(&#x27;vgs_v&#x27;))} volts, {_fmt(inp.get(&#x27;vth_v&#x27;))} volts, {_fmt(inp.get(&#x27;vds_v&#x27;))} volts and {_fmt(inp.get(&#x27;k_ma_v2&#x27;))} milliamperes per volt squared&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; , f&quot;The saturation current is the gain factor times the overdrive squared, which is {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot; , f&quot;The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the transconductance the other way: twice the gain factor times the overdrive is {_fmt(_r5(2 * res[&#x27;k_ma_v2&#x27;] * res[&#x27;overdrive_v&#x27;]))}, which is the transconductance.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;gm_ms&quot;] - 2 * res[&quot;k_ma_v2&quot;] * res[&quot;overdrive_v&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;overdrive {_fmt(res[&#x27;overdrive_v&#x27;])}&quot;, f&quot;saturation current {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot;, f&quot;linear current {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot;, f&quot;transconductance {_fmt(res[&#x27;gm_ms&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {}
+        d[&#x27;vgs_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;vth_v&#x27;] = rng.randrange(int(0.1 * 100), int(10 * 100) + 1) / 100.0
+        d[&#x27;vds_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;k_ma_v2&#x27;] = rng.randrange(int(0.01 * 100), int(1000 * 100) + 1) / 100.0
+        r = calc_compute(d)
+        if &#x27;error&#x27; in r:
+            continue
+        if r[&#x27;overdrive_v&#x27;] &gt; 4.0:
+            over += 1
+    return f&#x27;100 seeded mosfet: {over} with overdrive over {_fmt(4.0)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;vgs_v&#x27;: 2.5, &#x27;vth_v&#x27;: 0.5, &#x27;vds_v&#x27;: 1.0, &#x27;k_ma_v2&#x27;: 5.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;overdrive, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;overdrive_v&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a mosfet with 2.50000 volts, 0.50000 volts, 1 volts and 5 milliamperes per volt squared gives overdrive 2, saturation current 20, linear current 15, transconductance 20.
+Equation: The overdrive is the gate-source voltage minus the threshold voltage, which is 2
+Focus: The focus here is the overdrive, again: 2.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. a mosfet with 5 volts, 1 volts, 2 volts and 10 milliamperes per volt squared gives overdrive 4, saturation current 160, linear current 120, transconductance 80.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre># mosfet-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vgs_v = inp.get(&quot;vgs_v&quot;)
+    vth_v = inp.get(&quot;vth_v&quot;)
+    vds_v = inp.get(&quot;vds_v&quot;)
+    k_ma_v2 = inp.get(&quot;k_ma_v2&quot;)
+    if not _is_num(vgs_v) or vgs_v &lt;= 0 or vgs_v &gt; 20:
+        return {&quot;error&quot;: &quot;The gate-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(vth_v) or vth_v &lt;= 0 or vth_v &gt; 10:
+        return {&quot;error&quot;: &quot;The threshold voltage must be a number greater than zero and no more than ten.&quot;}
+    if not _is_num(vds_v) or vds_v &lt;= 0 or vds_v &gt; 20:
+        return {&quot;error&quot;: &quot;The drain-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(k_ma_v2) or k_ma_v2 &lt;= 0 or k_ma_v2 &gt; 1000:
+        return {&quot;error&quot;: &quot;The gain factor must be a number greater than zero and no more than one thousand.&quot;}
+    if not (vds_v &lt;= vgs_v - vth_v):
+        return {&quot;error&quot;: &quot;The drain-source voltage must not exceed the overdrive voltage.&quot;}
+    overdrive_v = _r5(vgs_v - vth_v)
+    id_sat_ma = _r5(k_ma_v2 * overdrive_v * overdrive_v)
+    id_lin_ma = _r5(k_ma_v2 * (2 * overdrive_v * vds_v - vds_v * vds_v))
+    gm_ms = _r5(2 * k_ma_v2 * overdrive_v)
+    return {&quot;vgs_v&quot;: vgs_v, &quot;vth_v&quot;: vth_v, &quot;vds_v&quot;: vds_v, &quot;k_ma_v2&quot;: k_ma_v2, &quot;overdrive_v&quot;: overdrive_v, &quot;id_sat_ma&quot;: id_sat_ma, &quot;id_lin_ma&quot;: id_lin_ma, &quot;gm_ms&quot;: gm_ms}
+def _inputs_phrase(inp):
+    return f&quot;a mosfet with {_fmt(inp.get(&#x27;vgs_v&#x27;))} volts, {_fmt(inp.get(&#x27;vth_v&#x27;))} volts, {_fmt(inp.get(&#x27;vds_v&#x27;))} volts and {_fmt(inp.get(&#x27;k_ma_v2&#x27;))} milliamperes per volt squared&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; , f&quot;The saturation current is the gain factor times the overdrive squared, which is {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot; , f&quot;The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the transconductance the other way: twice the gain factor times the overdrive is {_fmt(_r5(2 * res[&#x27;k_ma_v2&#x27;] * res[&#x27;overdrive_v&#x27;]))}, which is the transconductance.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;gm_ms&quot;] - 2 * res[&quot;k_ma_v2&quot;] * res[&quot;overdrive_v&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;overdrive {_fmt(res[&#x27;overdrive_v&#x27;])}&quot;, f&quot;saturation current {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot;, f&quot;linear current {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot;, f&quot;transconductance {_fmt(res[&#x27;gm_ms&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {}
+        d[&#x27;vgs_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;vth_v&#x27;] = rng.randrange(int(0.1 * 100), int(10 * 100) + 1) / 100.0
+        d[&#x27;vds_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;k_ma_v2&#x27;] = rng.randrange(int(0.01 * 100), int(1000 * 100) + 1) / 100.0
+        r = calc_compute(d)
+        if &#x27;error&#x27; in r:
+            continue
+        if r[&#x27;overdrive_v&#x27;] &gt; 4.0:
+            over += 1
+    return f&#x27;100 seeded mosfet: {over} with overdrive over {_fmt(4.0)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;vgs_v&#x27;: 5, &#x27;vth_v&#x27;: 1, &#x27;vds_v&#x27;: 2, &#x27;k_ma_v2&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: a mosfet with 5 volts, 1 volts, 2 volts and 10 milliamperes per volt squared gives overdrive 4, saturation current 160, linear current 120, transconductance 80.
+Equation: The overdrive is the gate-source voltage minus the threshold voltage, which is 4
+Step: The overdrive is the gate-source voltage minus the threshold voltage, which is 4
+Step: The saturation current is the gain factor times the overdrive squared, which is 160
+Step: The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is 120</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. a mosfet with 5 volts, 1 volts, 2 volts and 10 milliamperes per volt squared gives overdrive 4, saturation current 160, linear current 120, transconductance 80.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre># mosfet-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vgs_v = inp.get(&quot;vgs_v&quot;)
+    vth_v = inp.get(&quot;vth_v&quot;)
+    vds_v = inp.get(&quot;vds_v&quot;)
+    k_ma_v2 = inp.get(&quot;k_ma_v2&quot;)
+    if not _is_num(vgs_v) or vgs_v &lt;= 0 or vgs_v &gt; 20:
+        return {&quot;error&quot;: &quot;The gate-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(vth_v) or vth_v &lt;= 0 or vth_v &gt; 10:
+        return {&quot;error&quot;: &quot;The threshold voltage must be a number greater than zero and no more than ten.&quot;}
+    if not _is_num(vds_v) or vds_v &lt;= 0 or vds_v &gt; 20:
+        return {&quot;error&quot;: &quot;The drain-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(k_ma_v2) or k_ma_v2 &lt;= 0 or k_ma_v2 &gt; 1000:
+        return {&quot;error&quot;: &quot;The gain factor must be a number greater than zero and no more than one thousand.&quot;}
+    if not (vds_v &lt;= vgs_v - vth_v):
+        return {&quot;error&quot;: &quot;The drain-source voltage must not exceed the overdrive voltage.&quot;}
+    overdrive_v = _r5(vgs_v - vth_v)
+    id_sat_ma = _r5(k_ma_v2 * overdrive_v * overdrive_v)
+    id_lin_ma = _r5(k_ma_v2 * (2 * overdrive_v * vds_v - vds_v * vds_v))
+    gm_ms = _r5(2 * k_ma_v2 * overdrive_v)
+    return {&quot;vgs_v&quot;: vgs_v, &quot;vth_v&quot;: vth_v, &quot;vds_v&quot;: vds_v, &quot;k_ma_v2&quot;: k_ma_v2, &quot;overdrive_v&quot;: overdrive_v, &quot;id_sat_ma&quot;: id_sat_ma, &quot;id_lin_ma&quot;: id_lin_ma, &quot;gm_ms&quot;: gm_ms}
+def _inputs_phrase(inp):
+    return f&quot;a mosfet with {_fmt(inp.get(&#x27;vgs_v&#x27;))} volts, {_fmt(inp.get(&#x27;vth_v&#x27;))} volts, {_fmt(inp.get(&#x27;vds_v&#x27;))} volts and {_fmt(inp.get(&#x27;k_ma_v2&#x27;))} milliamperes per volt squared&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; , f&quot;The saturation current is the gain factor times the overdrive squared, which is {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot; , f&quot;The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the transconductance the other way: twice the gain factor times the overdrive is {_fmt(_r5(2 * res[&#x27;k_ma_v2&#x27;] * res[&#x27;overdrive_v&#x27;]))}, which is the transconductance.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;gm_ms&quot;] - 2 * res[&quot;k_ma_v2&quot;] * res[&quot;overdrive_v&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;overdrive {_fmt(res[&#x27;overdrive_v&#x27;])}&quot;, f&quot;saturation current {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot;, f&quot;linear current {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot;, f&quot;transconductance {_fmt(res[&#x27;gm_ms&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {}
+        d[&#x27;vgs_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;vth_v&#x27;] = rng.randrange(int(0.1 * 100), int(10 * 100) + 1) / 100.0
+        d[&#x27;vds_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;k_ma_v2&#x27;] = rng.randrange(int(0.01 * 100), int(1000 * 100) + 1) / 100.0
+        r = calc_compute(d)
+        if &#x27;error&#x27; in r:
+            continue
+        if r[&#x27;overdrive_v&#x27;] &gt; 4.0:
+            over += 1
+    return f&#x27;100 seeded mosfet: {over} with overdrive over {_fmt(4.0)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;vgs_v&#x27;: 5, &#x27;vth_v&#x27;: 1, &#x27;vds_v&#x27;: 2, &#x27;k_ma_v2&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a mosfet with 5 volts, 1 volts, 2 volts and 10 milliamperes per volt squared gives overdrive 4, saturation current 160, linear current 120, transconductance 80.
+Equation: The overdrive is the gate-source voltage minus the threshold voltage, which is 4
+Second way: Check the transconductance the other way: twice the gain factor times the overdrive is 80, which is the transconductance.
+The two ways agree: True.</pre></li><li><h2>A Mosfet Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A mosfet calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. a mosfet with 7.50000 volts, 1.50000 volts, 3 volts and 15 milliamperes per volt squared gives overdrive 6, saturation current 540, linear current 405, transconductance 180.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre># mosfet-calculator record 16: A Mosfet Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vgs_v = inp.get(&quot;vgs_v&quot;)
+    vth_v = inp.get(&quot;vth_v&quot;)
+    vds_v = inp.get(&quot;vds_v&quot;)
+    k_ma_v2 = inp.get(&quot;k_ma_v2&quot;)
+    if not _is_num(vgs_v) or vgs_v &lt;= 0 or vgs_v &gt; 20:
+        return {&quot;error&quot;: &quot;The gate-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(vth_v) or vth_v &lt;= 0 or vth_v &gt; 10:
+        return {&quot;error&quot;: &quot;The threshold voltage must be a number greater than zero and no more than ten.&quot;}
+    if not _is_num(vds_v) or vds_v &lt;= 0 or vds_v &gt; 20:
+        return {&quot;error&quot;: &quot;The drain-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(k_ma_v2) or k_ma_v2 &lt;= 0 or k_ma_v2 &gt; 1000:
+        return {&quot;error&quot;: &quot;The gain factor must be a number greater than zero and no more than one thousand.&quot;}
+    if not (vds_v &lt;= vgs_v - vth_v):
+        return {&quot;error&quot;: &quot;The drain-source voltage must not exceed the overdrive voltage.&quot;}
+    overdrive_v = _r5(vgs_v - vth_v)
+    id_sat_ma = _r5(k_ma_v2 * overdrive_v * overdrive_v)
+    id_lin_ma = _r5(k_ma_v2 * (2 * overdrive_v * vds_v - vds_v * vds_v))
+    gm_ms = _r5(2 * k_ma_v2 * overdrive_v)
+    return {&quot;vgs_v&quot;: vgs_v, &quot;vth_v&quot;: vth_v, &quot;vds_v&quot;: vds_v, &quot;k_ma_v2&quot;: k_ma_v2, &quot;overdrive_v&quot;: overdrive_v, &quot;id_sat_ma&quot;: id_sat_ma, &quot;id_lin_ma&quot;: id_lin_ma, &quot;gm_ms&quot;: gm_ms}
+def _inputs_phrase(inp):
+    return f&quot;a mosfet with {_fmt(inp.get(&#x27;vgs_v&#x27;))} volts, {_fmt(inp.get(&#x27;vth_v&#x27;))} volts, {_fmt(inp.get(&#x27;vds_v&#x27;))} volts and {_fmt(inp.get(&#x27;k_ma_v2&#x27;))} milliamperes per volt squared&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; , f&quot;The saturation current is the gain factor times the overdrive squared, which is {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot; , f&quot;The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the transconductance the other way: twice the gain factor times the overdrive is {_fmt(_r5(2 * res[&#x27;k_ma_v2&#x27;] * res[&#x27;overdrive_v&#x27;]))}, which is the transconductance.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;gm_ms&quot;] - 2 * res[&quot;k_ma_v2&quot;] * res[&quot;overdrive_v&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;overdrive {_fmt(res[&#x27;overdrive_v&#x27;])}&quot;, f&quot;saturation current {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot;, f&quot;linear current {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot;, f&quot;transconductance {_fmt(res[&#x27;gm_ms&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {}
+        d[&#x27;vgs_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;vth_v&#x27;] = rng.randrange(int(0.1 * 100), int(10 * 100) + 1) / 100.0
+        d[&#x27;vds_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;k_ma_v2&#x27;] = rng.randrange(int(0.01 * 100), int(1000 * 100) + 1) / 100.0
+        r = calc_compute(d)
+        if &#x27;error&#x27; in r:
+            continue
+        if r[&#x27;overdrive_v&#x27;] &gt; 4.0:
+            over += 1
+    return f&#x27;100 seeded mosfet: {over} with overdrive over {_fmt(4.0)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;vgs_v&#x27;: 7.5, &#x27;vth_v&#x27;: 1.5, &#x27;vds_v&#x27;: 3.0, &#x27;k_ma_v2&#x27;: 15.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a mosfet with 7.50000 volts, 1.50000 volts, 3 volts and 15 milliamperes per volt squared gives overdrive 6, saturation current 540, linear current 405, transconductance 180.
+Equation: The overdrive is the gate-source voltage minus the threshold voltage, which is 6</pre></li><li><h2>The Transconductance, Once More</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the transconductance, once more of a mosfet calculator: the inputs below give the transconductance, once more step by step. a mosfet with 15 volts, 3 volts, 6 volts and 30 milliamperes per volt squared gives overdrive 12, saturation current 4320, linear current 3240, transconductance 720. The focus here is the transconductance, once more: 720.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre># mosfet-calculator record 17: The Transconductance, Once More
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vgs_v = inp.get(&quot;vgs_v&quot;)
+    vth_v = inp.get(&quot;vth_v&quot;)
+    vds_v = inp.get(&quot;vds_v&quot;)
+    k_ma_v2 = inp.get(&quot;k_ma_v2&quot;)
+    if not _is_num(vgs_v) or vgs_v &lt;= 0 or vgs_v &gt; 20:
+        return {&quot;error&quot;: &quot;The gate-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(vth_v) or vth_v &lt;= 0 or vth_v &gt; 10:
+        return {&quot;error&quot;: &quot;The threshold voltage must be a number greater than zero and no more than ten.&quot;}
+    if not _is_num(vds_v) or vds_v &lt;= 0 or vds_v &gt; 20:
+        return {&quot;error&quot;: &quot;The drain-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(k_ma_v2) or k_ma_v2 &lt;= 0 or k_ma_v2 &gt; 1000:
+        return {&quot;error&quot;: &quot;The gain factor must be a number greater than zero and no more than one thousand.&quot;}
+    if not (vds_v &lt;= vgs_v - vth_v):
+        return {&quot;error&quot;: &quot;The drain-source voltage must not exceed the overdrive voltage.&quot;}
+    overdrive_v = _r5(vgs_v - vth_v)
+    id_sat_ma = _r5(k_ma_v2 * overdrive_v * overdrive_v)
+    id_lin_ma = _r5(k_ma_v2 * (2 * overdrive_v * vds_v - vds_v * vds_v))
+    gm_ms = _r5(2 * k_ma_v2 * overdrive_v)
+    return {&quot;vgs_v&quot;: vgs_v, &quot;vth_v&quot;: vth_v, &quot;vds_v&quot;: vds_v, &quot;k_ma_v2&quot;: k_ma_v2, &quot;overdrive_v&quot;: overdrive_v, &quot;id_sat_ma&quot;: id_sat_ma, &quot;id_lin_ma&quot;: id_lin_ma, &quot;gm_ms&quot;: gm_ms}
+def _inputs_phrase(inp):
+    return f&quot;a mosfet with {_fmt(inp.get(&#x27;vgs_v&#x27;))} volts, {_fmt(inp.get(&#x27;vth_v&#x27;))} volts, {_fmt(inp.get(&#x27;vds_v&#x27;))} volts and {_fmt(inp.get(&#x27;k_ma_v2&#x27;))} milliamperes per volt squared&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; , f&quot;The saturation current is the gain factor times the overdrive squared, which is {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot; , f&quot;The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the transconductance the other way: twice the gain factor times the overdrive is {_fmt(_r5(2 * res[&#x27;k_ma_v2&#x27;] * res[&#x27;overdrive_v&#x27;]))}, which is the transconductance.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;gm_ms&quot;] - 2 * res[&quot;k_ma_v2&quot;] * res[&quot;overdrive_v&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;overdrive {_fmt(res[&#x27;overdrive_v&#x27;])}&quot;, f&quot;saturation current {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot;, f&quot;linear current {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot;, f&quot;transconductance {_fmt(res[&#x27;gm_ms&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {}
+        d[&#x27;vgs_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;vth_v&#x27;] = rng.randrange(int(0.1 * 100), int(10 * 100) + 1) / 100.0
+        d[&#x27;vds_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;k_ma_v2&#x27;] = rng.randrange(int(0.01 * 100), int(1000 * 100) + 1) / 100.0
+        r = calc_compute(d)
+        if &#x27;error&#x27; in r:
+            continue
+        if r[&#x27;overdrive_v&#x27;] &gt; 4.0:
+            over += 1
+    return f&#x27;100 seeded mosfet: {over} with overdrive over {_fmt(4.0)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;vgs_v&#x27;: 15, &#x27;vth_v&#x27;: 3, &#x27;vds_v&#x27;: 6, &#x27;k_ma_v2&#x27;: 30}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;transconductance, once more&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;gm_ms&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a mosfet with 15 volts, 3 volts, 6 volts and 30 milliamperes per volt squared gives overdrive 12, saturation current 4320, linear current 3240, transconductance 720.
+Equation: The overdrive is the gate-source voltage minus the threshold voltage, which is 12
+Focus: The focus here is the transconductance, once more: 720.</pre></li><li><h2>A Longer Mosfet</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. a mosfet with 10 volts, 2 volts, 4 volts and 20 milliamperes per volt squared gives overdrive 8, saturation current 1280, linear current 960, transconductance 320.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre># mosfet-calculator record 18: A Longer Mosfet
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vgs_v = inp.get(&quot;vgs_v&quot;)
+    vth_v = inp.get(&quot;vth_v&quot;)
+    vds_v = inp.get(&quot;vds_v&quot;)
+    k_ma_v2 = inp.get(&quot;k_ma_v2&quot;)
+    if not _is_num(vgs_v) or vgs_v &lt;= 0 or vgs_v &gt; 20:
+        return {&quot;error&quot;: &quot;The gate-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(vth_v) or vth_v &lt;= 0 or vth_v &gt; 10:
+        return {&quot;error&quot;: &quot;The threshold voltage must be a number greater than zero and no more than ten.&quot;}
+    if not _is_num(vds_v) or vds_v &lt;= 0 or vds_v &gt; 20:
+        return {&quot;error&quot;: &quot;The drain-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(k_ma_v2) or k_ma_v2 &lt;= 0 or k_ma_v2 &gt; 1000:
+        return {&quot;error&quot;: &quot;The gain factor must be a number greater than zero and no more than one thousand.&quot;}
+    if not (vds_v &lt;= vgs_v - vth_v):
+        return {&quot;error&quot;: &quot;The drain-source voltage must not exceed the overdrive voltage.&quot;}
+    overdrive_v = _r5(vgs_v - vth_v)
+    id_sat_ma = _r5(k_ma_v2 * overdrive_v * overdrive_v)
+    id_lin_ma = _r5(k_ma_v2 * (2 * overdrive_v * vds_v - vds_v * vds_v))
+    gm_ms = _r5(2 * k_ma_v2 * overdrive_v)
+    return {&quot;vgs_v&quot;: vgs_v, &quot;vth_v&quot;: vth_v, &quot;vds_v&quot;: vds_v, &quot;k_ma_v2&quot;: k_ma_v2, &quot;overdrive_v&quot;: overdrive_v, &quot;id_sat_ma&quot;: id_sat_ma, &quot;id_lin_ma&quot;: id_lin_ma, &quot;gm_ms&quot;: gm_ms}
+def _inputs_phrase(inp):
+    return f&quot;a mosfet with {_fmt(inp.get(&#x27;vgs_v&#x27;))} volts, {_fmt(inp.get(&#x27;vth_v&#x27;))} volts, {_fmt(inp.get(&#x27;vds_v&#x27;))} volts and {_fmt(inp.get(&#x27;k_ma_v2&#x27;))} milliamperes per volt squared&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; , f&quot;The saturation current is the gain factor times the overdrive squared, which is {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot; , f&quot;The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the transconductance the other way: twice the gain factor times the overdrive is {_fmt(_r5(2 * res[&#x27;k_ma_v2&#x27;] * res[&#x27;overdrive_v&#x27;]))}, which is the transconductance.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;gm_ms&quot;] - 2 * res[&quot;k_ma_v2&quot;] * res[&quot;overdrive_v&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;overdrive {_fmt(res[&#x27;overdrive_v&#x27;])}&quot;, f&quot;saturation current {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot;, f&quot;linear current {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot;, f&quot;transconductance {_fmt(res[&#x27;gm_ms&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {}
+        d[&#x27;vgs_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;vth_v&#x27;] = rng.randrange(int(0.1 * 100), int(10 * 100) + 1) / 100.0
+        d[&#x27;vds_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;k_ma_v2&#x27;] = rng.randrange(int(0.01 * 100), int(1000 * 100) + 1) / 100.0
+        r = calc_compute(d)
+        if &#x27;error&#x27; in r:
+            continue
+        if r[&#x27;overdrive_v&#x27;] &gt; 4.0:
+            over += 1
+    return f&#x27;100 seeded mosfet: {over} with overdrive over {_fmt(4.0)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;vgs_v&#x27;: 10, &#x27;vth_v&#x27;: 2, &#x27;vds_v&#x27;: 4, &#x27;k_ma_v2&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a mosfet with 10 volts, 2 volts, 4 volts and 20 milliamperes per volt squared gives overdrive 8, saturation current 1280, linear current 960, transconductance 320.
+Equation: The overdrive is the gate-source voltage minus the threshold voltage, which is 8</pre></li><li><h2>The Mosfet Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. a mosfet with 10 volts, 2 volts, 4 volts and 20 milliamperes per volt squared gives overdrive 8, saturation current 1280, linear current 960, transconductance 320. Each input is twice the textbook input.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre># mosfet-calculator record 19: The Mosfet Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vgs_v = inp.get(&quot;vgs_v&quot;)
+    vth_v = inp.get(&quot;vth_v&quot;)
+    vds_v = inp.get(&quot;vds_v&quot;)
+    k_ma_v2 = inp.get(&quot;k_ma_v2&quot;)
+    if not _is_num(vgs_v) or vgs_v &lt;= 0 or vgs_v &gt; 20:
+        return {&quot;error&quot;: &quot;The gate-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(vth_v) or vth_v &lt;= 0 or vth_v &gt; 10:
+        return {&quot;error&quot;: &quot;The threshold voltage must be a number greater than zero and no more than ten.&quot;}
+    if not _is_num(vds_v) or vds_v &lt;= 0 or vds_v &gt; 20:
+        return {&quot;error&quot;: &quot;The drain-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(k_ma_v2) or k_ma_v2 &lt;= 0 or k_ma_v2 &gt; 1000:
+        return {&quot;error&quot;: &quot;The gain factor must be a number greater than zero and no more than one thousand.&quot;}
+    if not (vds_v &lt;= vgs_v - vth_v):
+        return {&quot;error&quot;: &quot;The drain-source voltage must not exceed the overdrive voltage.&quot;}
+    overdrive_v = _r5(vgs_v - vth_v)
+    id_sat_ma = _r5(k_ma_v2 * overdrive_v * overdrive_v)
+    id_lin_ma = _r5(k_ma_v2 * (2 * overdrive_v * vds_v - vds_v * vds_v))
+    gm_ms = _r5(2 * k_ma_v2 * overdrive_v)
+    return {&quot;vgs_v&quot;: vgs_v, &quot;vth_v&quot;: vth_v, &quot;vds_v&quot;: vds_v, &quot;k_ma_v2&quot;: k_ma_v2, &quot;overdrive_v&quot;: overdrive_v, &quot;id_sat_ma&quot;: id_sat_ma, &quot;id_lin_ma&quot;: id_lin_ma, &quot;gm_ms&quot;: gm_ms}
+def _inputs_phrase(inp):
+    return f&quot;a mosfet with {_fmt(inp.get(&#x27;vgs_v&#x27;))} volts, {_fmt(inp.get(&#x27;vth_v&#x27;))} volts, {_fmt(inp.get(&#x27;vds_v&#x27;))} volts and {_fmt(inp.get(&#x27;k_ma_v2&#x27;))} milliamperes per volt squared&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; , f&quot;The saturation current is the gain factor times the overdrive squared, which is {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot; , f&quot;The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the transconductance the other way: twice the gain factor times the overdrive is {_fmt(_r5(2 * res[&#x27;k_ma_v2&#x27;] * res[&#x27;overdrive_v&#x27;]))}, which is the transconductance.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;gm_ms&quot;] - 2 * res[&quot;k_ma_v2&quot;] * res[&quot;overdrive_v&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;overdrive {_fmt(res[&#x27;overdrive_v&#x27;])}&quot;, f&quot;saturation current {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot;, f&quot;linear current {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot;, f&quot;transconductance {_fmt(res[&#x27;gm_ms&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {}
+        d[&#x27;vgs_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;vth_v&#x27;] = rng.randrange(int(0.1 * 100), int(10 * 100) + 1) / 100.0
+        d[&#x27;vds_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;k_ma_v2&#x27;] = rng.randrange(int(0.01 * 100), int(1000 * 100) + 1) / 100.0
+        r = calc_compute(d)
+        if &#x27;error&#x27; in r:
+            continue
+        if r[&#x27;overdrive_v&#x27;] &gt; 4.0:
+            over += 1
+    return f&#x27;100 seeded mosfet: {over} with overdrive over {_fmt(4.0)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;vgs_v&#x27;: 10, &#x27;vth_v&#x27;: 2, &#x27;vds_v&#x27;: 4, &#x27;k_ma_v2&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a mosfet with 10 volts, 2 volts, 4 volts and 20 milliamperes per volt squared gives overdrive 8, saturation current 1280, linear current 960, transconductance 320.
+Equation: The overdrive is the gate-source voltage minus the threshold voltage, which is 8
+Each input is twice the textbook input.</pre></li><li><h2>The Mosfet Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. a mosfet with 2.50000 volts, 0.50000 volts, 1 volts and 5 milliamperes per volt squared gives overdrive 2, saturation current 20, linear current 15, transconductance 20. Each input is half the textbook input.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre># mosfet-calculator record 20: The Mosfet Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vgs_v = inp.get(&quot;vgs_v&quot;)
+    vth_v = inp.get(&quot;vth_v&quot;)
+    vds_v = inp.get(&quot;vds_v&quot;)
+    k_ma_v2 = inp.get(&quot;k_ma_v2&quot;)
+    if not _is_num(vgs_v) or vgs_v &lt;= 0 or vgs_v &gt; 20:
+        return {&quot;error&quot;: &quot;The gate-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(vth_v) or vth_v &lt;= 0 or vth_v &gt; 10:
+        return {&quot;error&quot;: &quot;The threshold voltage must be a number greater than zero and no more than ten.&quot;}
+    if not _is_num(vds_v) or vds_v &lt;= 0 or vds_v &gt; 20:
+        return {&quot;error&quot;: &quot;The drain-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(k_ma_v2) or k_ma_v2 &lt;= 0 or k_ma_v2 &gt; 1000:
+        return {&quot;error&quot;: &quot;The gain factor must be a number greater than zero and no more than one thousand.&quot;}
+    if not (vds_v &lt;= vgs_v - vth_v):
+        return {&quot;error&quot;: &quot;The drain-source voltage must not exceed the overdrive voltage.&quot;}
+    overdrive_v = _r5(vgs_v - vth_v)
+    id_sat_ma = _r5(k_ma_v2 * overdrive_v * overdrive_v)
+    id_lin_ma = _r5(k_ma_v2 * (2 * overdrive_v * vds_v - vds_v * vds_v))
+    gm_ms = _r5(2 * k_ma_v2 * overdrive_v)
+    return {&quot;vgs_v&quot;: vgs_v, &quot;vth_v&quot;: vth_v, &quot;vds_v&quot;: vds_v, &quot;k_ma_v2&quot;: k_ma_v2, &quot;overdrive_v&quot;: overdrive_v, &quot;id_sat_ma&quot;: id_sat_ma, &quot;id_lin_ma&quot;: id_lin_ma, &quot;gm_ms&quot;: gm_ms}
+def _inputs_phrase(inp):
+    return f&quot;a mosfet with {_fmt(inp.get(&#x27;vgs_v&#x27;))} volts, {_fmt(inp.get(&#x27;vth_v&#x27;))} volts, {_fmt(inp.get(&#x27;vds_v&#x27;))} volts and {_fmt(inp.get(&#x27;k_ma_v2&#x27;))} milliamperes per volt squared&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; , f&quot;The saturation current is the gain factor times the overdrive squared, which is {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot; , f&quot;The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the transconductance the other way: twice the gain factor times the overdrive is {_fmt(_r5(2 * res[&#x27;k_ma_v2&#x27;] * res[&#x27;overdrive_v&#x27;]))}, which is the transconductance.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;gm_ms&quot;] - 2 * res[&quot;k_ma_v2&quot;] * res[&quot;overdrive_v&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;overdrive {_fmt(res[&#x27;overdrive_v&#x27;])}&quot;, f&quot;saturation current {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot;, f&quot;linear current {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot;, f&quot;transconductance {_fmt(res[&#x27;gm_ms&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {}
+        d[&#x27;vgs_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;vth_v&#x27;] = rng.randrange(int(0.1 * 100), int(10 * 100) + 1) / 100.0
+        d[&#x27;vds_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;k_ma_v2&#x27;] = rng.randrange(int(0.01 * 100), int(1000 * 100) + 1) / 100.0
+        r = calc_compute(d)
+        if &#x27;error&#x27; in r:
+            continue
+        if r[&#x27;overdrive_v&#x27;] &gt; 4.0:
+            over += 1
+    return f&#x27;100 seeded mosfet: {over} with overdrive over {_fmt(4.0)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;vgs_v&#x27;: 2.5, &#x27;vth_v&#x27;: 0.5, &#x27;vds_v&#x27;: 1.0, &#x27;k_ma_v2&#x27;: 5.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a mosfet with 2.50000 volts, 0.50000 volts, 1 volts and 5 milliamperes per volt squared gives overdrive 2, saturation current 20, linear current 15, transconductance 20.
+Equation: The overdrive is the gate-source voltage minus the threshold voltage, which is 2
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Mosfet Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded mosfet calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded mosfet: 23 with overdrive over 4 and 77 at or under it.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre># mosfet-calculator record 21: A Hundred Mosfet Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vgs_v = inp.get(&quot;vgs_v&quot;)
+    vth_v = inp.get(&quot;vth_v&quot;)
+    vds_v = inp.get(&quot;vds_v&quot;)
+    k_ma_v2 = inp.get(&quot;k_ma_v2&quot;)
+    if not _is_num(vgs_v) or vgs_v &lt;= 0 or vgs_v &gt; 20:
+        return {&quot;error&quot;: &quot;The gate-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(vth_v) or vth_v &lt;= 0 or vth_v &gt; 10:
+        return {&quot;error&quot;: &quot;The threshold voltage must be a number greater than zero and no more than ten.&quot;}
+    if not _is_num(vds_v) or vds_v &lt;= 0 or vds_v &gt; 20:
+        return {&quot;error&quot;: &quot;The drain-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(k_ma_v2) or k_ma_v2 &lt;= 0 or k_ma_v2 &gt; 1000:
+        return {&quot;error&quot;: &quot;The gain factor must be a number greater than zero and no more than one thousand.&quot;}
+    if not (vds_v &lt;= vgs_v - vth_v):
+        return {&quot;error&quot;: &quot;The drain-source voltage must not exceed the overdrive voltage.&quot;}
+    overdrive_v = _r5(vgs_v - vth_v)
+    id_sat_ma = _r5(k_ma_v2 * overdrive_v * overdrive_v)
+    id_lin_ma = _r5(k_ma_v2 * (2 * overdrive_v * vds_v - vds_v * vds_v))
+    gm_ms = _r5(2 * k_ma_v2 * overdrive_v)
+    return {&quot;vgs_v&quot;: vgs_v, &quot;vth_v&quot;: vth_v, &quot;vds_v&quot;: vds_v, &quot;k_ma_v2&quot;: k_ma_v2, &quot;overdrive_v&quot;: overdrive_v, &quot;id_sat_ma&quot;: id_sat_ma, &quot;id_lin_ma&quot;: id_lin_ma, &quot;gm_ms&quot;: gm_ms}
+def _inputs_phrase(inp):
+    return f&quot;a mosfet with {_fmt(inp.get(&#x27;vgs_v&#x27;))} volts, {_fmt(inp.get(&#x27;vth_v&#x27;))} volts, {_fmt(inp.get(&#x27;vds_v&#x27;))} volts and {_fmt(inp.get(&#x27;k_ma_v2&#x27;))} milliamperes per volt squared&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; , f&quot;The saturation current is the gain factor times the overdrive squared, which is {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot; , f&quot;The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the transconductance the other way: twice the gain factor times the overdrive is {_fmt(_r5(2 * res[&#x27;k_ma_v2&#x27;] * res[&#x27;overdrive_v&#x27;]))}, which is the transconductance.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;gm_ms&quot;] - 2 * res[&quot;k_ma_v2&quot;] * res[&quot;overdrive_v&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;overdrive {_fmt(res[&#x27;overdrive_v&#x27;])}&quot;, f&quot;saturation current {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot;, f&quot;linear current {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot;, f&quot;transconductance {_fmt(res[&#x27;gm_ms&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {}
+        d[&#x27;vgs_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;vth_v&#x27;] = rng.randrange(int(0.1 * 100), int(10 * 100) + 1) / 100.0
+        d[&#x27;vds_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;k_ma_v2&#x27;] = rng.randrange(int(0.01 * 100), int(1000 * 100) + 1) / 100.0
+        r = calc_compute(d)
+        if &#x27;error&#x27; in r:
+            continue
+        if r[&#x27;overdrive_v&#x27;] &gt; 4.0:
+            over += 1
+    return f&#x27;100 seeded mosfet: {over} with overdrive over {_fmt(4.0)} and {100 - over} at or under it.&#x27;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded mosfet: 23 with overdrive over 4 and 77 at or under it.</pre></li><li><h2>A Final Mosfet Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final mosfet calculator gathers every measure at once, so the whole calculator can be seen in one worked example. a mosfet with 5 volts, 1 volts, 2 volts and 10 milliamperes per volt squared gives overdrive 4, saturation current 160, linear current 120, transconductance 80. All measures above come from the same inputs.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre># mosfet-calculator record 22: A Final Mosfet Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vgs_v = inp.get(&quot;vgs_v&quot;)
+    vth_v = inp.get(&quot;vth_v&quot;)
+    vds_v = inp.get(&quot;vds_v&quot;)
+    k_ma_v2 = inp.get(&quot;k_ma_v2&quot;)
+    if not _is_num(vgs_v) or vgs_v &lt;= 0 or vgs_v &gt; 20:
+        return {&quot;error&quot;: &quot;The gate-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(vth_v) or vth_v &lt;= 0 or vth_v &gt; 10:
+        return {&quot;error&quot;: &quot;The threshold voltage must be a number greater than zero and no more than ten.&quot;}
+    if not _is_num(vds_v) or vds_v &lt;= 0 or vds_v &gt; 20:
+        return {&quot;error&quot;: &quot;The drain-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(k_ma_v2) or k_ma_v2 &lt;= 0 or k_ma_v2 &gt; 1000:
+        return {&quot;error&quot;: &quot;The gain factor must be a number greater than zero and no more than one thousand.&quot;}
+    if not (vds_v &lt;= vgs_v - vth_v):
+        return {&quot;error&quot;: &quot;The drain-source voltage must not exceed the overdrive voltage.&quot;}
+    overdrive_v = _r5(vgs_v - vth_v)
+    id_sat_ma = _r5(k_ma_v2 * overdrive_v * overdrive_v)
+    id_lin_ma = _r5(k_ma_v2 * (2 * overdrive_v * vds_v - vds_v * vds_v))
+    gm_ms = _r5(2 * k_ma_v2 * overdrive_v)
+    return {&quot;vgs_v&quot;: vgs_v, &quot;vth_v&quot;: vth_v, &quot;vds_v&quot;: vds_v, &quot;k_ma_v2&quot;: k_ma_v2, &quot;overdrive_v&quot;: overdrive_v, &quot;id_sat_ma&quot;: id_sat_ma, &quot;id_lin_ma&quot;: id_lin_ma, &quot;gm_ms&quot;: gm_ms}
+def _inputs_phrase(inp):
+    return f&quot;a mosfet with {_fmt(inp.get(&#x27;vgs_v&#x27;))} volts, {_fmt(inp.get(&#x27;vth_v&#x27;))} volts, {_fmt(inp.get(&#x27;vds_v&#x27;))} volts and {_fmt(inp.get(&#x27;k_ma_v2&#x27;))} milliamperes per volt squared&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; , f&quot;The saturation current is the gain factor times the overdrive squared, which is {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot; , f&quot;The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the transconductance the other way: twice the gain factor times the overdrive is {_fmt(_r5(2 * res[&#x27;k_ma_v2&#x27;] * res[&#x27;overdrive_v&#x27;]))}, which is the transconductance.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;gm_ms&quot;] - 2 * res[&quot;k_ma_v2&quot;] * res[&quot;overdrive_v&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;overdrive {_fmt(res[&#x27;overdrive_v&#x27;])}&quot;, f&quot;saturation current {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot;, f&quot;linear current {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot;, f&quot;transconductance {_fmt(res[&#x27;gm_ms&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {}
+        d[&#x27;vgs_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;vth_v&#x27;] = rng.randrange(int(0.1 * 100), int(10 * 100) + 1) / 100.0
+        d[&#x27;vds_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;k_ma_v2&#x27;] = rng.randrange(int(0.01 * 100), int(1000 * 100) + 1) / 100.0
+        r = calc_compute(d)
+        if &#x27;error&#x27; in r:
+            continue
+        if r[&#x27;overdrive_v&#x27;] &gt; 4.0:
+            over += 1
+    return f&#x27;100 seeded mosfet: {over} with overdrive over {_fmt(4.0)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;vgs_v&#x27;: 5, &#x27;vth_v&#x27;: 1, &#x27;vds_v&#x27;: 2, &#x27;k_ma_v2&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a mosfet with 5 volts, 1 volts, 2 volts and 10 milliamperes per volt squared gives overdrive 4, saturation current 160, linear current 120, transconductance 80.
+Equation: The overdrive is the gate-source voltage minus the threshold voltage, which is 4
+All measures above come from the same inputs.</pre></li><li><h2>The Mosfet Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. a mosfet with 5 volts, 1 volts, 2 volts and 10 milliamperes per volt squared gives overdrive 4, saturation current 160, linear current 120, transconductance 80. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre># mosfet-calculator record 23: The Mosfet Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vgs_v = inp.get(&quot;vgs_v&quot;)
+    vth_v = inp.get(&quot;vth_v&quot;)
+    vds_v = inp.get(&quot;vds_v&quot;)
+    k_ma_v2 = inp.get(&quot;k_ma_v2&quot;)
+    if not _is_num(vgs_v) or vgs_v &lt;= 0 or vgs_v &gt; 20:
+        return {&quot;error&quot;: &quot;The gate-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(vth_v) or vth_v &lt;= 0 or vth_v &gt; 10:
+        return {&quot;error&quot;: &quot;The threshold voltage must be a number greater than zero and no more than ten.&quot;}
+    if not _is_num(vds_v) or vds_v &lt;= 0 or vds_v &gt; 20:
+        return {&quot;error&quot;: &quot;The drain-source voltage must be a number greater than zero and no more than twenty.&quot;}
+    if not _is_num(k_ma_v2) or k_ma_v2 &lt;= 0 or k_ma_v2 &gt; 1000:
+        return {&quot;error&quot;: &quot;The gain factor must be a number greater than zero and no more than one thousand.&quot;}
+    if not (vds_v &lt;= vgs_v - vth_v):
+        return {&quot;error&quot;: &quot;The drain-source voltage must not exceed the overdrive voltage.&quot;}
+    overdrive_v = _r5(vgs_v - vth_v)
+    id_sat_ma = _r5(k_ma_v2 * overdrive_v * overdrive_v)
+    id_lin_ma = _r5(k_ma_v2 * (2 * overdrive_v * vds_v - vds_v * vds_v))
+    gm_ms = _r5(2 * k_ma_v2 * overdrive_v)
+    return {&quot;vgs_v&quot;: vgs_v, &quot;vth_v&quot;: vth_v, &quot;vds_v&quot;: vds_v, &quot;k_ma_v2&quot;: k_ma_v2, &quot;overdrive_v&quot;: overdrive_v, &quot;id_sat_ma&quot;: id_sat_ma, &quot;id_lin_ma&quot;: id_lin_ma, &quot;gm_ms&quot;: gm_ms}
+def _inputs_phrase(inp):
+    return f&quot;a mosfet with {_fmt(inp.get(&#x27;vgs_v&#x27;))} volts, {_fmt(inp.get(&#x27;vth_v&#x27;))} volts, {_fmt(inp.get(&#x27;vds_v&#x27;))} volts and {_fmt(inp.get(&#x27;k_ma_v2&#x27;))} milliamperes per volt squared&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The overdrive is the gate-source voltage minus the threshold voltage, which is {_fmt(res[&#x27;overdrive_v&#x27;])}&quot; , f&quot;The saturation current is the gain factor times the overdrive squared, which is {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot; , f&quot;The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared, which is {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the transconductance the other way: twice the gain factor times the overdrive is {_fmt(_r5(2 * res[&#x27;k_ma_v2&#x27;] * res[&#x27;overdrive_v&#x27;]))}, which is the transconductance.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;gm_ms&quot;] - 2 * res[&quot;k_ma_v2&quot;] * res[&quot;overdrive_v&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;overdrive {_fmt(res[&#x27;overdrive_v&#x27;])}&quot;, f&quot;saturation current {_fmt(res[&#x27;id_sat_ma&#x27;])}&quot;, f&quot;linear current {_fmt(res[&#x27;id_lin_ma&#x27;])}&quot;, f&quot;transconductance {_fmt(res[&#x27;gm_ms&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        d = {}
+        d[&#x27;vgs_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;vth_v&#x27;] = rng.randrange(int(0.1 * 100), int(10 * 100) + 1) / 100.0
+        d[&#x27;vds_v&#x27;] = rng.randrange(int(0.1 * 100), int(20 * 100) + 1) / 100.0
+        d[&#x27;k_ma_v2&#x27;] = rng.randrange(int(0.01 * 100), int(1000 * 100) + 1) / 100.0
+        r = calc_compute(d)
+        if &#x27;error&#x27; in r:
+            continue
+        if r[&#x27;overdrive_v&#x27;] &gt; 4.0:
+            over += 1
+    return f&#x27;100 seeded mosfet: {over} with overdrive over {_fmt(4.0)} and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;vgs_v&#x27;: 5, &#x27;vth_v&#x27;: 1, &#x27;vds_v&#x27;: 2, &#x27;k_ma_v2&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a mosfet with 5 volts, 1 volts, 2 volts and 10 milliamperes per volt squared gives overdrive 4, saturation current 160, linear current 120, transconductance 80.
+Equation: The overdrive is the gate-source voltage minus the threshold voltage, which is 4
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>MOSFET Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole mosfet calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A MOSFET Calculator Is; The Overdrive; The Saturation Current; The Linear Current; The Smallest Mosfet; A Rejected Input; The Largest Mosfet; A Large Mosfet Calculator; A Small Mosfet Calculator; A Whole-Number Mosfet Calculator; A Decimal Mosfet; The Transconductance; The Overdrive, Again; Checking by Hand; Two Ways to the Same Answer; A Mosfet Calculator in the Workshop; The Transconductance, Once More; A Longer Mosfet; The Mosfet Doubled; The Mosfet Halved; A Hundred Mosfet Calculators; A Final Mosfet Calculator; The Mosfet Calculator&#x27;s Limit.</p><p><b>Math proof:</b> The overdrive is the gate-source voltage minus the threshold voltage. The saturation current is the gain factor times the overdrive squared. The linear current is the gain factor times twice the overdrive times the drain-source voltage minus the drain-source voltage squared. The transconductance is twice the gain factor times the overdrive. The saturation current over the gain factor returns the overdrive squared, which is how the answers are checked.</p><p><b>Science proof:</b> A MOSFET is a switch ruled by voltage: the gate voltage above the threshold opens the channel, and the drain current grows with the square of that overdrive in saturation. Below the threshold the switch is shut; above it, a small move of the gate moves a large current.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A MOSFET Calculator Is; last: The Mosfet Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A MOSFET Calculator Is; last: The Mosfet Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

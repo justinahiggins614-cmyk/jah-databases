@@ -1,0 +1,3601 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Model Checking Calculator Database (Signature) (Accessible)</title></head><body>
+<h1>The Model Checking Calculator Database (Signature)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. A model checking calculator takes the variables in a system, how many transitions it can take, and how many properties are checked, and returns the size of the state space, how many states can be reached, and the share of properties that pass. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-1/data/model-checking-calculator-signature/index.jsonl.gz</p>
+<ol>
+<li><h2>What A Model Checking Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One model checking calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. 4 variables, 20 transitions, 8 properties with 4 passed gives state space 16, reachable states 16, pass rate 0.50000.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre># model-checking-calculator-signature record 1: What A Model Checking Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+
+def _binent(p1):
+    # Binary entropy in bits of a chance p1 (and its complement).
+    t = 0.0
+    for p in (p1, 1.0 - p1):
+        if p &gt; 0:
+            t -= p * math.log2(p)
+    return t
+
+def _entropy_list(ps, base):
+    tot = 0.0
+    lb = math.log(base)
+    for p in ps:
+        if p &gt; 0:
+            tot -= p * math.log(p) / lb
+    return tot
+
+def _runs_of(text):
+    # Count maximal runs of identical characters, by code point.
+    chars = list(text)
+    if not chars:
+        return 0
+    runs = 1
+    for i in range(1, len(chars)):
+        if chars[i] != chars[i - 1]:
+            runs += 1
+    return runs
+
+def calc_compute(inp):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    if not _is_whole(v) or v &lt; 0 or v &gt; 10:
+        return {&quot;error&quot;: &quot;The variable count must be a whole number from zero to ten.&quot;}
+    if not _is_whole(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The transition count must be a whole number that is not negative.&quot;}
+    if not _is_whole(p) or p &lt; 0:
+        return {&quot;error&quot;: &quot;The property count must be a whole number that is not negative.&quot;}
+    if not _is_whole(passed) or passed &lt; 0:
+        return {&quot;error&quot;: &quot;The passed count must be a whole number that is not negative.&quot;}
+    if passed &gt; p:
+        return {&quot;error&quot;: &quot;The passed count cannot be more than the property count.&quot;}
+    space = 2 ** int(v)
+    reach = min(space, 1 + int(t))
+    rate = 0.0 if p == 0 else _r5(passed / p)
+    return {&quot;variables&quot;: int(v), &quot;transitions&quot;: int(t), &quot;properties&quot;: int(p),
+            &quot;passed&quot;: int(passed), &quot;state_space&quot;: space, &quot;reachable&quot;: reach,
+            &quot;pass_rate&quot;: rate}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, {_fmt(inp.get(&#x27;transitions&#x27;))} transitions, &quot;
+            f&quot;{_fmt(inp.get(&#x27;properties&#x27;))} properties with {_fmt(inp.get(&#x27;passed&#x27;))} passed&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;{_fmt(res[&#x27;state_space&#x27;])} states from two to the power of &quot;
+            f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, with {_fmt(res[&#x27;reachable&#x27;])} reachable.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    return [f&quot;The state space is two to the power of {_fmt(v)}, which is {_fmt(res[&#x27;state_space&#x27;])}.&quot;,
+            f&quot;One start state plus {_fmt(t)} transitions can reach at most {_fmt(1 + t)} states, and the space holds {_fmt(res[&#x27;state_space&#x27;])}, so {_fmt(res[&#x27;reachable&#x27;])} are reachable.&quot;,
+            f&quot;The pass rate is {_fmt(passed)} passed over {_fmt(p)} properties, which is {_fmt(res[&#x27;pass_rate&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it back: {_fmt(res[&#x27;pass_rate&#x27;])} times {_fmt(inp.get(&#x27;properties&#x27;))} properties &quot;
+            f&quot;is {_fmt(_r5(res[&#x27;pass_rate&#x27;] * inp.get(&#x27;properties&#x27;)))} passed.&quot;)
+
+def alt_agrees(inp, res):
+    p = inp.get(&quot;properties&quot;)
+    if p == 0:
+        return res[&quot;pass_rate&quot;] == 0
+    return abs(res[&quot;pass_rate&quot;] * p - inp.get(&quot;passed&quot;)) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;state space {_fmt(res[&#x27;state_space&#x27;])}&quot;,
+            f&quot;reachable states {_fmt(res[&#x27;reachable&#x27;])}&quot;,
+            f&quot;pass rate {_fmt(res[&#x27;pass_rate&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        v = rng.randrange(1, 7)
+        t = rng.randrange(0, 51)
+        p = rng.randrange(1, 9)
+        passed = rng.randrange(0, p + 1)
+        res = calc_compute({&quot;variables&quot;: v, &quot;transitions&quot;: t, &quot;properties&quot;: p, &quot;passed&quot;: passed})
+        if &quot;error&quot; not in res and res[&quot;pass_rate&quot;] &gt; 0.8:
+            over += 1
+    return f&quot;100 seeded model checks: {over} with a pass rate over 0.8 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;variables&#x27;: 4, &#x27;transitions&#x27;: 20, &#x27;properties&#x27;: 8, &#x27;passed&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 4 variables, 20 transitions, 8 properties with 4 passed gives state space 16, reachable states 16, pass rate 0.50000.
+Equation: 16 states from two to the power of 4 variables, with 16 reachable.</pre></li><li><h2>The State Space</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the state space of a model checking calculator: the inputs below give the state space step by step. 4 variables, 20 transitions, 8 properties with 6 passed gives state space 16, reachable states 16, pass rate 0.75000. The focus here is the state space: 16.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre># model-checking-calculator-signature record 2: The State Space
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+
+def _binent(p1):
+    # Binary entropy in bits of a chance p1 (and its complement).
+    t = 0.0
+    for p in (p1, 1.0 - p1):
+        if p &gt; 0:
+            t -= p * math.log2(p)
+    return t
+
+def _entropy_list(ps, base):
+    tot = 0.0
+    lb = math.log(base)
+    for p in ps:
+        if p &gt; 0:
+            tot -= p * math.log(p) / lb
+    return tot
+
+def _runs_of(text):
+    # Count maximal runs of identical characters, by code point.
+    chars = list(text)
+    if not chars:
+        return 0
+    runs = 1
+    for i in range(1, len(chars)):
+        if chars[i] != chars[i - 1]:
+            runs += 1
+    return runs
+
+def calc_compute(inp):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    if not _is_whole(v) or v &lt; 0 or v &gt; 10:
+        return {&quot;error&quot;: &quot;The variable count must be a whole number from zero to ten.&quot;}
+    if not _is_whole(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The transition count must be a whole number that is not negative.&quot;}
+    if not _is_whole(p) or p &lt; 0:
+        return {&quot;error&quot;: &quot;The property count must be a whole number that is not negative.&quot;}
+    if not _is_whole(passed) or passed &lt; 0:
+        return {&quot;error&quot;: &quot;The passed count must be a whole number that is not negative.&quot;}
+    if passed &gt; p:
+        return {&quot;error&quot;: &quot;The passed count cannot be more than the property count.&quot;}
+    space = 2 ** int(v)
+    reach = min(space, 1 + int(t))
+    rate = 0.0 if p == 0 else _r5(passed / p)
+    return {&quot;variables&quot;: int(v), &quot;transitions&quot;: int(t), &quot;properties&quot;: int(p),
+            &quot;passed&quot;: int(passed), &quot;state_space&quot;: space, &quot;reachable&quot;: reach,
+            &quot;pass_rate&quot;: rate}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, {_fmt(inp.get(&#x27;transitions&#x27;))} transitions, &quot;
+            f&quot;{_fmt(inp.get(&#x27;properties&#x27;))} properties with {_fmt(inp.get(&#x27;passed&#x27;))} passed&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;{_fmt(res[&#x27;state_space&#x27;])} states from two to the power of &quot;
+            f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, with {_fmt(res[&#x27;reachable&#x27;])} reachable.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    return [f&quot;The state space is two to the power of {_fmt(v)}, which is {_fmt(res[&#x27;state_space&#x27;])}.&quot;,
+            f&quot;One start state plus {_fmt(t)} transitions can reach at most {_fmt(1 + t)} states, and the space holds {_fmt(res[&#x27;state_space&#x27;])}, so {_fmt(res[&#x27;reachable&#x27;])} are reachable.&quot;,
+            f&quot;The pass rate is {_fmt(passed)} passed over {_fmt(p)} properties, which is {_fmt(res[&#x27;pass_rate&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it back: {_fmt(res[&#x27;pass_rate&#x27;])} times {_fmt(inp.get(&#x27;properties&#x27;))} properties &quot;
+            f&quot;is {_fmt(_r5(res[&#x27;pass_rate&#x27;] * inp.get(&#x27;properties&#x27;)))} passed.&quot;)
+
+def alt_agrees(inp, res):
+    p = inp.get(&quot;properties&quot;)
+    if p == 0:
+        return res[&quot;pass_rate&quot;] == 0
+    return abs(res[&quot;pass_rate&quot;] * p - inp.get(&quot;passed&quot;)) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;state space {_fmt(res[&#x27;state_space&#x27;])}&quot;,
+            f&quot;reachable states {_fmt(res[&#x27;reachable&#x27;])}&quot;,
+            f&quot;pass rate {_fmt(res[&#x27;pass_rate&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        v = rng.randrange(1, 7)
+        t = rng.randrange(0, 51)
+        p = rng.randrange(1, 9)
+        passed = rng.randrange(0, p + 1)
+        res = calc_compute({&quot;variables&quot;: v, &quot;transitions&quot;: t, &quot;properties&quot;: p, &quot;passed&quot;: passed})
+        if &quot;error&quot; not in res and res[&quot;pass_rate&quot;] &gt; 0.8:
+            over += 1
+    return f&quot;100 seeded model checks: {over} with a pass rate over 0.8 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;variables&#x27;: 4, &#x27;transitions&#x27;: 20, &#x27;properties&#x27;: 8, &#x27;passed&#x27;: 6}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;state space&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;state_space&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 4 variables, 20 transitions, 8 properties with 6 passed gives state space 16, reachable states 16, pass rate 0.75000.
+Equation: 16 states from two to the power of 4 variables, with 16 reachable.
+Focus: The focus here is the state space: 16.</pre></li><li><h2>The Reachable States</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the reachable states of a model checking calculator: the inputs below give the reachable states step by step. 2 variables, 3 transitions, 2 properties with 1 passed gives state space 4, reachable states 4, pass rate 0.50000. The focus here is the reachable states: 4.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre># model-checking-calculator-signature record 3: The Reachable States
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+
+def _binent(p1):
+    # Binary entropy in bits of a chance p1 (and its complement).
+    t = 0.0
+    for p in (p1, 1.0 - p1):
+        if p &gt; 0:
+            t -= p * math.log2(p)
+    return t
+
+def _entropy_list(ps, base):
+    tot = 0.0
+    lb = math.log(base)
+    for p in ps:
+        if p &gt; 0:
+            tot -= p * math.log(p) / lb
+    return tot
+
+def _runs_of(text):
+    # Count maximal runs of identical characters, by code point.
+    chars = list(text)
+    if not chars:
+        return 0
+    runs = 1
+    for i in range(1, len(chars)):
+        if chars[i] != chars[i - 1]:
+            runs += 1
+    return runs
+
+def calc_compute(inp):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    if not _is_whole(v) or v &lt; 0 or v &gt; 10:
+        return {&quot;error&quot;: &quot;The variable count must be a whole number from zero to ten.&quot;}
+    if not _is_whole(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The transition count must be a whole number that is not negative.&quot;}
+    if not _is_whole(p) or p &lt; 0:
+        return {&quot;error&quot;: &quot;The property count must be a whole number that is not negative.&quot;}
+    if not _is_whole(passed) or passed &lt; 0:
+        return {&quot;error&quot;: &quot;The passed count must be a whole number that is not negative.&quot;}
+    if passed &gt; p:
+        return {&quot;error&quot;: &quot;The passed count cannot be more than the property count.&quot;}
+    space = 2 ** int(v)
+    reach = min(space, 1 + int(t))
+    rate = 0.0 if p == 0 else _r5(passed / p)
+    return {&quot;variables&quot;: int(v), &quot;transitions&quot;: int(t), &quot;properties&quot;: int(p),
+            &quot;passed&quot;: int(passed), &quot;state_space&quot;: space, &quot;reachable&quot;: reach,
+            &quot;pass_rate&quot;: rate}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, {_fmt(inp.get(&#x27;transitions&#x27;))} transitions, &quot;
+            f&quot;{_fmt(inp.get(&#x27;properties&#x27;))} properties with {_fmt(inp.get(&#x27;passed&#x27;))} passed&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;{_fmt(res[&#x27;state_space&#x27;])} states from two to the power of &quot;
+            f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, with {_fmt(res[&#x27;reachable&#x27;])} reachable.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    return [f&quot;The state space is two to the power of {_fmt(v)}, which is {_fmt(res[&#x27;state_space&#x27;])}.&quot;,
+            f&quot;One start state plus {_fmt(t)} transitions can reach at most {_fmt(1 + t)} states, and the space holds {_fmt(res[&#x27;state_space&#x27;])}, so {_fmt(res[&#x27;reachable&#x27;])} are reachable.&quot;,
+            f&quot;The pass rate is {_fmt(passed)} passed over {_fmt(p)} properties, which is {_fmt(res[&#x27;pass_rate&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it back: {_fmt(res[&#x27;pass_rate&#x27;])} times {_fmt(inp.get(&#x27;properties&#x27;))} properties &quot;
+            f&quot;is {_fmt(_r5(res[&#x27;pass_rate&#x27;] * inp.get(&#x27;properties&#x27;)))} passed.&quot;)
+
+def alt_agrees(inp, res):
+    p = inp.get(&quot;properties&quot;)
+    if p == 0:
+        return res[&quot;pass_rate&quot;] == 0
+    return abs(res[&quot;pass_rate&quot;] * p - inp.get(&quot;passed&quot;)) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;state space {_fmt(res[&#x27;state_space&#x27;])}&quot;,
+            f&quot;reachable states {_fmt(res[&#x27;reachable&#x27;])}&quot;,
+            f&quot;pass rate {_fmt(res[&#x27;pass_rate&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        v = rng.randrange(1, 7)
+        t = rng.randrange(0, 51)
+        p = rng.randrange(1, 9)
+        passed = rng.randrange(0, p + 1)
+        res = calc_compute({&quot;variables&quot;: v, &quot;transitions&quot;: t, &quot;properties&quot;: p, &quot;passed&quot;: passed})
+        if &quot;error&quot; not in res and res[&quot;pass_rate&quot;] &gt; 0.8:
+            over += 1
+    return f&quot;100 seeded model checks: {over} with a pass rate over 0.8 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;variables&#x27;: 2, &#x27;transitions&#x27;: 3, &#x27;properties&#x27;: 2, &#x27;passed&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;reachable states&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;reachable&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 2 variables, 3 transitions, 2 properties with 1 passed gives state space 4, reachable states 4, pass rate 0.50000.
+Equation: 4 states from two to the power of 2 variables, with 4 reachable.
+Focus: The focus here is the reachable states: 4.</pre></li><li><h2>The Pass Rate</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the pass rate of a model checking calculator: the inputs below give the pass rate step by step. 5 variables, 100 transitions, 10 properties with 9 passed gives state space 32, reachable states 32, pass rate 0.90000. The focus here is the pass rate: 0.90000.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre># model-checking-calculator-signature record 4: The Pass Rate
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+
+def _binent(p1):
+    # Binary entropy in bits of a chance p1 (and its complement).
+    t = 0.0
+    for p in (p1, 1.0 - p1):
+        if p &gt; 0:
+            t -= p * math.log2(p)
+    return t
+
+def _entropy_list(ps, base):
+    tot = 0.0
+    lb = math.log(base)
+    for p in ps:
+        if p &gt; 0:
+            tot -= p * math.log(p) / lb
+    return tot
+
+def _runs_of(text):
+    # Count maximal runs of identical characters, by code point.
+    chars = list(text)
+    if not chars:
+        return 0
+    runs = 1
+    for i in range(1, len(chars)):
+        if chars[i] != chars[i - 1]:
+            runs += 1
+    return runs
+
+def calc_compute(inp):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    if not _is_whole(v) or v &lt; 0 or v &gt; 10:
+        return {&quot;error&quot;: &quot;The variable count must be a whole number from zero to ten.&quot;}
+    if not _is_whole(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The transition count must be a whole number that is not negative.&quot;}
+    if not _is_whole(p) or p &lt; 0:
+        return {&quot;error&quot;: &quot;The property count must be a whole number that is not negative.&quot;}
+    if not _is_whole(passed) or passed &lt; 0:
+        return {&quot;error&quot;: &quot;The passed count must be a whole number that is not negative.&quot;}
+    if passed &gt; p:
+        return {&quot;error&quot;: &quot;The passed count cannot be more than the property count.&quot;}
+    space = 2 ** int(v)
+    reach = min(space, 1 + int(t))
+    rate = 0.0 if p == 0 else _r5(passed / p)
+    return {&quot;variables&quot;: int(v), &quot;transitions&quot;: int(t), &quot;properties&quot;: int(p),
+            &quot;passed&quot;: int(passed), &quot;state_space&quot;: space, &quot;reachable&quot;: reach,
+            &quot;pass_rate&quot;: rate}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, {_fmt(inp.get(&#x27;transitions&#x27;))} transitions, &quot;
+            f&quot;{_fmt(inp.get(&#x27;properties&#x27;))} properties with {_fmt(inp.get(&#x27;passed&#x27;))} passed&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;{_fmt(res[&#x27;state_space&#x27;])} states from two to the power of &quot;
+            f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, with {_fmt(res[&#x27;reachable&#x27;])} reachable.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    return [f&quot;The state space is two to the power of {_fmt(v)}, which is {_fmt(res[&#x27;state_space&#x27;])}.&quot;,
+            f&quot;One start state plus {_fmt(t)} transitions can reach at most {_fmt(1 + t)} states, and the space holds {_fmt(res[&#x27;state_space&#x27;])}, so {_fmt(res[&#x27;reachable&#x27;])} are reachable.&quot;,
+            f&quot;The pass rate is {_fmt(passed)} passed over {_fmt(p)} properties, which is {_fmt(res[&#x27;pass_rate&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it back: {_fmt(res[&#x27;pass_rate&#x27;])} times {_fmt(inp.get(&#x27;properties&#x27;))} properties &quot;
+            f&quot;is {_fmt(_r5(res[&#x27;pass_rate&#x27;] * inp.get(&#x27;properties&#x27;)))} passed.&quot;)
+
+def alt_agrees(inp, res):
+    p = inp.get(&quot;properties&quot;)
+    if p == 0:
+        return res[&quot;pass_rate&quot;] == 0
+    return abs(res[&quot;pass_rate&quot;] * p - inp.get(&quot;passed&quot;)) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;state space {_fmt(res[&#x27;state_space&#x27;])}&quot;,
+            f&quot;reachable states {_fmt(res[&#x27;reachable&#x27;])}&quot;,
+            f&quot;pass rate {_fmt(res[&#x27;pass_rate&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        v = rng.randrange(1, 7)
+        t = rng.randrange(0, 51)
+        p = rng.randrange(1, 9)
+        passed = rng.randrange(0, p + 1)
+        res = calc_compute({&quot;variables&quot;: v, &quot;transitions&quot;: t, &quot;properties&quot;: p, &quot;passed&quot;: passed})
+        if &quot;error&quot; not in res and res[&quot;pass_rate&quot;] &gt; 0.8:
+            over += 1
+    return f&quot;100 seeded model checks: {over} with a pass rate over 0.8 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;variables&#x27;: 5, &#x27;transitions&#x27;: 100, &#x27;properties&#x27;: 10, &#x27;passed&#x27;: 9}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;pass rate&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;pass_rate&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 5 variables, 100 transitions, 10 properties with 9 passed gives state space 32, reachable states 32, pass rate 0.90000.
+Equation: 32 states from two to the power of 5 variables, with 32 reachable.
+Focus: The focus here is the pass rate: 0.90000.</pre></li><li><h2>No Variables at All</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. 0 variables, 0 transitions, 0 properties with 0 passed gives state space 1, reachable states 1, pass rate 0.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre># model-checking-calculator-signature record 5: No Variables at All
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+
+def _binent(p1):
+    # Binary entropy in bits of a chance p1 (and its complement).
+    t = 0.0
+    for p in (p1, 1.0 - p1):
+        if p &gt; 0:
+            t -= p * math.log2(p)
+    return t
+
+def _entropy_list(ps, base):
+    tot = 0.0
+    lb = math.log(base)
+    for p in ps:
+        if p &gt; 0:
+            tot -= p * math.log(p) / lb
+    return tot
+
+def _runs_of(text):
+    # Count maximal runs of identical characters, by code point.
+    chars = list(text)
+    if not chars:
+        return 0
+    runs = 1
+    for i in range(1, len(chars)):
+        if chars[i] != chars[i - 1]:
+            runs += 1
+    return runs
+
+def calc_compute(inp):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    if not _is_whole(v) or v &lt; 0 or v &gt; 10:
+        return {&quot;error&quot;: &quot;The variable count must be a whole number from zero to ten.&quot;}
+    if not _is_whole(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The transition count must be a whole number that is not negative.&quot;}
+    if not _is_whole(p) or p &lt; 0:
+        return {&quot;error&quot;: &quot;The property count must be a whole number that is not negative.&quot;}
+    if not _is_whole(passed) or passed &lt; 0:
+        return {&quot;error&quot;: &quot;The passed count must be a whole number that is not negative.&quot;}
+    if passed &gt; p:
+        return {&quot;error&quot;: &quot;The passed count cannot be more than the property count.&quot;}
+    space = 2 ** int(v)
+    reach = min(space, 1 + int(t))
+    rate = 0.0 if p == 0 else _r5(passed / p)
+    return {&quot;variables&quot;: int(v), &quot;transitions&quot;: int(t), &quot;properties&quot;: int(p),
+            &quot;passed&quot;: int(passed), &quot;state_space&quot;: space, &quot;reachable&quot;: reach,
+            &quot;pass_rate&quot;: rate}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, {_fmt(inp.get(&#x27;transitions&#x27;))} transitions, &quot;
+            f&quot;{_fmt(inp.get(&#x27;properties&#x27;))} properties with {_fmt(inp.get(&#x27;passed&#x27;))} passed&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;{_fmt(res[&#x27;state_space&#x27;])} states from two to the power of &quot;
+            f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, with {_fmt(res[&#x27;reachable&#x27;])} reachable.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    return [f&quot;The state space is two to the power of {_fmt(v)}, which is {_fmt(res[&#x27;state_space&#x27;])}.&quot;,
+            f&quot;One start state plus {_fmt(t)} transitions can reach at most {_fmt(1 + t)} states, and the space holds {_fmt(res[&#x27;state_space&#x27;])}, so {_fmt(res[&#x27;reachable&#x27;])} are reachable.&quot;,
+            f&quot;The pass rate is {_fmt(passed)} passed over {_fmt(p)} properties, which is {_fmt(res[&#x27;pass_rate&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it back: {_fmt(res[&#x27;pass_rate&#x27;])} times {_fmt(inp.get(&#x27;properties&#x27;))} properties &quot;
+            f&quot;is {_fmt(_r5(res[&#x27;pass_rate&#x27;] * inp.get(&#x27;properties&#x27;)))} passed.&quot;)
+
+def alt_agrees(inp, res):
+    p = inp.get(&quot;properties&quot;)
+    if p == 0:
+        return res[&quot;pass_rate&quot;] == 0
+    return abs(res[&quot;pass_rate&quot;] * p - inp.get(&quot;passed&quot;)) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;state space {_fmt(res[&#x27;state_space&#x27;])}&quot;,
+            f&quot;reachable states {_fmt(res[&#x27;reachable&#x27;])}&quot;,
+            f&quot;pass rate {_fmt(res[&#x27;pass_rate&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        v = rng.randrange(1, 7)
+        t = rng.randrange(0, 51)
+        p = rng.randrange(1, 9)
+        passed = rng.randrange(0, p + 1)
+        res = calc_compute({&quot;variables&quot;: v, &quot;transitions&quot;: t, &quot;properties&quot;: p, &quot;passed&quot;: passed})
+        if &quot;error&quot; not in res and res[&quot;pass_rate&quot;] &gt; 0.8:
+            over += 1
+    return f&quot;100 seeded model checks: {over} with a pass rate over 0.8 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;variables&#x27;: 0, &#x27;transitions&#x27;: 0, &#x27;properties&#x27;: 0, &#x27;passed&#x27;: 0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 0 variables, 0 transitions, 0 properties with 0 passed gives state space 1, reachable states 1, pass rate 0.
+Equation: 1 states from two to the power of 0 variables, with 1 reachable.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. 3 variables, 10 transitions, 4 properties with 5 passed is rejected: The passed count cannot be more than the property count.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre># model-checking-calculator-signature record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+
+def _binent(p1):
+    # Binary entropy in bits of a chance p1 (and its complement).
+    t = 0.0
+    for p in (p1, 1.0 - p1):
+        if p &gt; 0:
+            t -= p * math.log2(p)
+    return t
+
+def _entropy_list(ps, base):
+    tot = 0.0
+    lb = math.log(base)
+    for p in ps:
+        if p &gt; 0:
+            tot -= p * math.log(p) / lb
+    return tot
+
+def _runs_of(text):
+    # Count maximal runs of identical characters, by code point.
+    chars = list(text)
+    if not chars:
+        return 0
+    runs = 1
+    for i in range(1, len(chars)):
+        if chars[i] != chars[i - 1]:
+            runs += 1
+    return runs
+
+def calc_compute(inp):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    if not _is_whole(v) or v &lt; 0 or v &gt; 10:
+        return {&quot;error&quot;: &quot;The variable count must be a whole number from zero to ten.&quot;}
+    if not _is_whole(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The transition count must be a whole number that is not negative.&quot;}
+    if not _is_whole(p) or p &lt; 0:
+        return {&quot;error&quot;: &quot;The property count must be a whole number that is not negative.&quot;}
+    if not _is_whole(passed) or passed &lt; 0:
+        return {&quot;error&quot;: &quot;The passed count must be a whole number that is not negative.&quot;}
+    if passed &gt; p:
+        return {&quot;error&quot;: &quot;The passed count cannot be more than the property count.&quot;}
+    space = 2 ** int(v)
+    reach = min(space, 1 + int(t))
+    rate = 0.0 if p == 0 else _r5(passed / p)
+    return {&quot;variables&quot;: int(v), &quot;transitions&quot;: int(t), &quot;properties&quot;: int(p),
+            &quot;passed&quot;: int(passed), &quot;state_space&quot;: space, &quot;reachable&quot;: reach,
+            &quot;pass_rate&quot;: rate}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, {_fmt(inp.get(&#x27;transitions&#x27;))} transitions, &quot;
+            f&quot;{_fmt(inp.get(&#x27;properties&#x27;))} properties with {_fmt(inp.get(&#x27;passed&#x27;))} passed&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;{_fmt(res[&#x27;state_space&#x27;])} states from two to the power of &quot;
+            f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, with {_fmt(res[&#x27;reachable&#x27;])} reachable.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    return [f&quot;The state space is two to the power of {_fmt(v)}, which is {_fmt(res[&#x27;state_space&#x27;])}.&quot;,
+            f&quot;One start state plus {_fmt(t)} transitions can reach at most {_fmt(1 + t)} states, and the space holds {_fmt(res[&#x27;state_space&#x27;])}, so {_fmt(res[&#x27;reachable&#x27;])} are reachable.&quot;,
+            f&quot;The pass rate is {_fmt(passed)} passed over {_fmt(p)} properties, which is {_fmt(res[&#x27;pass_rate&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it back: {_fmt(res[&#x27;pass_rate&#x27;])} times {_fmt(inp.get(&#x27;properties&#x27;))} properties &quot;
+            f&quot;is {_fmt(_r5(res[&#x27;pass_rate&#x27;] * inp.get(&#x27;properties&#x27;)))} passed.&quot;)
+
+def alt_agrees(inp, res):
+    p = inp.get(&quot;properties&quot;)
+    if p == 0:
+        return res[&quot;pass_rate&quot;] == 0
+    return abs(res[&quot;pass_rate&quot;] * p - inp.get(&quot;passed&quot;)) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;state space {_fmt(res[&#x27;state_space&#x27;])}&quot;,
+            f&quot;reachable states {_fmt(res[&#x27;reachable&#x27;])}&quot;,
+            f&quot;pass rate {_fmt(res[&#x27;pass_rate&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        v = rng.randrange(1, 7)
+        t = rng.randrange(0, 51)
+        p = rng.randrange(1, 9)
+        passed = rng.randrange(0, p + 1)
+        res = calc_compute({&quot;variables&quot;: v, &quot;transitions&quot;: t, &quot;properties&quot;: p, &quot;passed&quot;: passed})
+        if &quot;error&quot; not in res and res[&quot;pass_rate&quot;] &gt; 0.8:
+            over += 1
+    return f&quot;100 seeded model checks: {over} with a pass rate over 0.8 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;variables&#x27;: 3, &#x27;transitions&#x27;: 10, &#x27;properties&#x27;: 4, &#x27;passed&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 3 variables, 10 transitions, 4 properties with 5 passed is rejected: The passed count cannot be more than the property count.</pre></li><li><h2>A Single Variable</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. 1 variables, 0 transitions, 1 properties with 1 passed gives state space 2, reachable states 1, pass rate 1.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre># model-checking-calculator-signature record 7: A Single Variable
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+
+def _binent(p1):
+    # Binary entropy in bits of a chance p1 (and its complement).
+    t = 0.0
+    for p in (p1, 1.0 - p1):
+        if p &gt; 0:
+            t -= p * math.log2(p)
+    return t
+
+def _entropy_list(ps, base):
+    tot = 0.0
+    lb = math.log(base)
+    for p in ps:
+        if p &gt; 0:
+            tot -= p * math.log(p) / lb
+    return tot
+
+def _runs_of(text):
+    # Count maximal runs of identical characters, by code point.
+    chars = list(text)
+    if not chars:
+        return 0
+    runs = 1
+    for i in range(1, len(chars)):
+        if chars[i] != chars[i - 1]:
+            runs += 1
+    return runs
+
+def calc_compute(inp):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    if not _is_whole(v) or v &lt; 0 or v &gt; 10:
+        return {&quot;error&quot;: &quot;The variable count must be a whole number from zero to ten.&quot;}
+    if not _is_whole(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The transition count must be a whole number that is not negative.&quot;}
+    if not _is_whole(p) or p &lt; 0:
+        return {&quot;error&quot;: &quot;The property count must be a whole number that is not negative.&quot;}
+    if not _is_whole(passed) or passed &lt; 0:
+        return {&quot;error&quot;: &quot;The passed count must be a whole number that is not negative.&quot;}
+    if passed &gt; p:
+        return {&quot;error&quot;: &quot;The passed count cannot be more than the property count.&quot;}
+    space = 2 ** int(v)
+    reach = min(space, 1 + int(t))
+    rate = 0.0 if p == 0 else _r5(passed / p)
+    return {&quot;variables&quot;: int(v), &quot;transitions&quot;: int(t), &quot;properties&quot;: int(p),
+            &quot;passed&quot;: int(passed), &quot;state_space&quot;: space, &quot;reachable&quot;: reach,
+            &quot;pass_rate&quot;: rate}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, {_fmt(inp.get(&#x27;transitions&#x27;))} transitions, &quot;
+            f&quot;{_fmt(inp.get(&#x27;properties&#x27;))} properties with {_fmt(inp.get(&#x27;passed&#x27;))} passed&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;{_fmt(res[&#x27;state_space&#x27;])} states from two to the power of &quot;
+            f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, with {_fmt(res[&#x27;reachable&#x27;])} reachable.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    return [f&quot;The state space is two to the power of {_fmt(v)}, which is {_fmt(res[&#x27;state_space&#x27;])}.&quot;,
+            f&quot;One start state plus {_fmt(t)} transitions can reach at most {_fmt(1 + t)} states, and the space holds {_fmt(res[&#x27;state_space&#x27;])}, so {_fmt(res[&#x27;reachable&#x27;])} are reachable.&quot;,
+            f&quot;The pass rate is {_fmt(passed)} passed over {_fmt(p)} properties, which is {_fmt(res[&#x27;pass_rate&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it back: {_fmt(res[&#x27;pass_rate&#x27;])} times {_fmt(inp.get(&#x27;properties&#x27;))} properties &quot;
+            f&quot;is {_fmt(_r5(res[&#x27;pass_rate&#x27;] * inp.get(&#x27;properties&#x27;)))} passed.&quot;)
+
+def alt_agrees(inp, res):
+    p = inp.get(&quot;properties&quot;)
+    if p == 0:
+        return res[&quot;pass_rate&quot;] == 0
+    return abs(res[&quot;pass_rate&quot;] * p - inp.get(&quot;passed&quot;)) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;state space {_fmt(res[&#x27;state_space&#x27;])}&quot;,
+            f&quot;reachable states {_fmt(res[&#x27;reachable&#x27;])}&quot;,
+            f&quot;pass rate {_fmt(res[&#x27;pass_rate&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        v = rng.randrange(1, 7)
+        t = rng.randrange(0, 51)
+        p = rng.randrange(1, 9)
+        passed = rng.randrange(0, p + 1)
+        res = calc_compute({&quot;variables&quot;: v, &quot;transitions&quot;: t, &quot;properties&quot;: p, &quot;passed&quot;: passed})
+        if &quot;error&quot; not in res and res[&quot;pass_rate&quot;] &gt; 0.8:
+            over += 1
+    return f&quot;100 seeded model checks: {over} with a pass rate over 0.8 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;variables&#x27;: 1, &#x27;transitions&#x27;: 0, &#x27;properties&#x27;: 1, &#x27;passed&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 1 variables, 0 transitions, 1 properties with 1 passed gives state space 2, reachable states 1, pass rate 1.
+Equation: 2 states from two to the power of 1 variables, with 1 reachable.</pre></li><li><h2>A Large Model Checking Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large model checking calculator follows the same rules as a small one: only the size changes. 10 variables, 500 transitions, 20 properties with 18 passed gives state space 1024, reachable states 501, pass rate 0.90000.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre># model-checking-calculator-signature record 8: A Large Model Checking Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+
+def _binent(p1):
+    # Binary entropy in bits of a chance p1 (and its complement).
+    t = 0.0
+    for p in (p1, 1.0 - p1):
+        if p &gt; 0:
+            t -= p * math.log2(p)
+    return t
+
+def _entropy_list(ps, base):
+    tot = 0.0
+    lb = math.log(base)
+    for p in ps:
+        if p &gt; 0:
+            tot -= p * math.log(p) / lb
+    return tot
+
+def _runs_of(text):
+    # Count maximal runs of identical characters, by code point.
+    chars = list(text)
+    if not chars:
+        return 0
+    runs = 1
+    for i in range(1, len(chars)):
+        if chars[i] != chars[i - 1]:
+            runs += 1
+    return runs
+
+def calc_compute(inp):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    if not _is_whole(v) or v &lt; 0 or v &gt; 10:
+        return {&quot;error&quot;: &quot;The variable count must be a whole number from zero to ten.&quot;}
+    if not _is_whole(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The transition count must be a whole number that is not negative.&quot;}
+    if not _is_whole(p) or p &lt; 0:
+        return {&quot;error&quot;: &quot;The property count must be a whole number that is not negative.&quot;}
+    if not _is_whole(passed) or passed &lt; 0:
+        return {&quot;error&quot;: &quot;The passed count must be a whole number that is not negative.&quot;}
+    if passed &gt; p:
+        return {&quot;error&quot;: &quot;The passed count cannot be more than the property count.&quot;}
+    space = 2 ** int(v)
+    reach = min(space, 1 + int(t))
+    rate = 0.0 if p == 0 else _r5(passed / p)
+    return {&quot;variables&quot;: int(v), &quot;transitions&quot;: int(t), &quot;properties&quot;: int(p),
+            &quot;passed&quot;: int(passed), &quot;state_space&quot;: space, &quot;reachable&quot;: reach,
+            &quot;pass_rate&quot;: rate}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, {_fmt(inp.get(&#x27;transitions&#x27;))} transitions, &quot;
+            f&quot;{_fmt(inp.get(&#x27;properties&#x27;))} properties with {_fmt(inp.get(&#x27;passed&#x27;))} passed&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;{_fmt(res[&#x27;state_space&#x27;])} states from two to the power of &quot;
+            f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, with {_fmt(res[&#x27;reachable&#x27;])} reachable.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    return [f&quot;The state space is two to the power of {_fmt(v)}, which is {_fmt(res[&#x27;state_space&#x27;])}.&quot;,
+            f&quot;One start state plus {_fmt(t)} transitions can reach at most {_fmt(1 + t)} states, and the space holds {_fmt(res[&#x27;state_space&#x27;])}, so {_fmt(res[&#x27;reachable&#x27;])} are reachable.&quot;,
+            f&quot;The pass rate is {_fmt(passed)} passed over {_fmt(p)} properties, which is {_fmt(res[&#x27;pass_rate&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it back: {_fmt(res[&#x27;pass_rate&#x27;])} times {_fmt(inp.get(&#x27;properties&#x27;))} properties &quot;
+            f&quot;is {_fmt(_r5(res[&#x27;pass_rate&#x27;] * inp.get(&#x27;properties&#x27;)))} passed.&quot;)
+
+def alt_agrees(inp, res):
+    p = inp.get(&quot;properties&quot;)
+    if p == 0:
+        return res[&quot;pass_rate&quot;] == 0
+    return abs(res[&quot;pass_rate&quot;] * p - inp.get(&quot;passed&quot;)) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;state space {_fmt(res[&#x27;state_space&#x27;])}&quot;,
+            f&quot;reachable states {_fmt(res[&#x27;reachable&#x27;])}&quot;,
+            f&quot;pass rate {_fmt(res[&#x27;pass_rate&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        v = rng.randrange(1, 7)
+        t = rng.randrange(0, 51)
+        p = rng.randrange(1, 9)
+        passed = rng.randrange(0, p + 1)
+        res = calc_compute({&quot;variables&quot;: v, &quot;transitions&quot;: t, &quot;properties&quot;: p, &quot;passed&quot;: passed})
+        if &quot;error&quot; not in res and res[&quot;pass_rate&quot;] &gt; 0.8:
+            over += 1
+    return f&quot;100 seeded model checks: {over} with a pass rate over 0.8 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;variables&#x27;: 10, &#x27;transitions&#x27;: 500, &#x27;properties&#x27;: 20, &#x27;passed&#x27;: 18}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 10 variables, 500 transitions, 20 properties with 18 passed gives state space 1024, reachable states 501, pass rate 0.90000.
+Equation: 1024 states from two to the power of 10 variables, with 501 reachable.</pre></li><li><h2>A Small Model Checking Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small model checking calculator follows the same rules as a large one: only the size changes. 1 variables, 1 transitions, 1 properties with 0 passed gives state space 2, reachable states 2, pass rate 0.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre># model-checking-calculator-signature record 9: A Small Model Checking Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+
+def _binent(p1):
+    # Binary entropy in bits of a chance p1 (and its complement).
+    t = 0.0
+    for p in (p1, 1.0 - p1):
+        if p &gt; 0:
+            t -= p * math.log2(p)
+    return t
+
+def _entropy_list(ps, base):
+    tot = 0.0
+    lb = math.log(base)
+    for p in ps:
+        if p &gt; 0:
+            tot -= p * math.log(p) / lb
+    return tot
+
+def _runs_of(text):
+    # Count maximal runs of identical characters, by code point.
+    chars = list(text)
+    if not chars:
+        return 0
+    runs = 1
+    for i in range(1, len(chars)):
+        if chars[i] != chars[i - 1]:
+            runs += 1
+    return runs
+
+def calc_compute(inp):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    if not _is_whole(v) or v &lt; 0 or v &gt; 10:
+        return {&quot;error&quot;: &quot;The variable count must be a whole number from zero to ten.&quot;}
+    if not _is_whole(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The transition count must be a whole number that is not negative.&quot;}
+    if not _is_whole(p) or p &lt; 0:
+        return {&quot;error&quot;: &quot;The property count must be a whole number that is not negative.&quot;}
+    if not _is_whole(passed) or passed &lt; 0:
+        return {&quot;error&quot;: &quot;The passed count must be a whole number that is not negative.&quot;}
+    if passed &gt; p:
+        return {&quot;error&quot;: &quot;The passed count cannot be more than the property count.&quot;}
+    space = 2 ** int(v)
+    reach = min(space, 1 + int(t))
+    rate = 0.0 if p == 0 else _r5(passed / p)
+    return {&quot;variables&quot;: int(v), &quot;transitions&quot;: int(t), &quot;properties&quot;: int(p),
+            &quot;passed&quot;: int(passed), &quot;state_space&quot;: space, &quot;reachable&quot;: reach,
+            &quot;pass_rate&quot;: rate}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, {_fmt(inp.get(&#x27;transitions&#x27;))} transitions, &quot;
+            f&quot;{_fmt(inp.get(&#x27;properties&#x27;))} properties with {_fmt(inp.get(&#x27;passed&#x27;))} passed&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;{_fmt(res[&#x27;state_space&#x27;])} states from two to the power of &quot;
+            f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, with {_fmt(res[&#x27;reachable&#x27;])} reachable.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    return [f&quot;The state space is two to the power of {_fmt(v)}, which is {_fmt(res[&#x27;state_space&#x27;])}.&quot;,
+            f&quot;One start state plus {_fmt(t)} transitions can reach at most {_fmt(1 + t)} states, and the space holds {_fmt(res[&#x27;state_space&#x27;])}, so {_fmt(res[&#x27;reachable&#x27;])} are reachable.&quot;,
+            f&quot;The pass rate is {_fmt(passed)} passed over {_fmt(p)} properties, which is {_fmt(res[&#x27;pass_rate&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it back: {_fmt(res[&#x27;pass_rate&#x27;])} times {_fmt(inp.get(&#x27;properties&#x27;))} properties &quot;
+            f&quot;is {_fmt(_r5(res[&#x27;pass_rate&#x27;] * inp.get(&#x27;properties&#x27;)))} passed.&quot;)
+
+def alt_agrees(inp, res):
+    p = inp.get(&quot;properties&quot;)
+    if p == 0:
+        return res[&quot;pass_rate&quot;] == 0
+    return abs(res[&quot;pass_rate&quot;] * p - inp.get(&quot;passed&quot;)) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;state space {_fmt(res[&#x27;state_space&#x27;])}&quot;,
+            f&quot;reachable states {_fmt(res[&#x27;reachable&#x27;])}&quot;,
+            f&quot;pass rate {_fmt(res[&#x27;pass_rate&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        v = rng.randrange(1, 7)
+        t = rng.randrange(0, 51)
+        p = rng.randrange(1, 9)
+        passed = rng.randrange(0, p + 1)
+        res = calc_compute({&quot;variables&quot;: v, &quot;transitions&quot;: t, &quot;properties&quot;: p, &quot;passed&quot;: passed})
+        if &quot;error&quot; not in res and res[&quot;pass_rate&quot;] &gt; 0.8:
+            over += 1
+    return f&quot;100 seeded model checks: {over} with a pass rate over 0.8 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;variables&#x27;: 1, &#x27;transitions&#x27;: 1, &#x27;properties&#x27;: 1, &#x27;passed&#x27;: 0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 1 variables, 1 transitions, 1 properties with 0 passed gives state space 2, reachable states 2, pass rate 0.
+Equation: 2 states from two to the power of 1 variables, with 2 reachable.</pre></li><li><h2>A Whole-Number Model Checking Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. 4 variables, 0 transitions, 2 properties with 2 passed gives state space 16, reachable states 1, pass rate 1.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre># model-checking-calculator-signature record 10: A Whole-Number Model Checking Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+
+def _binent(p1):
+    # Binary entropy in bits of a chance p1 (and its complement).
+    t = 0.0
+    for p in (p1, 1.0 - p1):
+        if p &gt; 0:
+            t -= p * math.log2(p)
+    return t
+
+def _entropy_list(ps, base):
+    tot = 0.0
+    lb = math.log(base)
+    for p in ps:
+        if p &gt; 0:
+            tot -= p * math.log(p) / lb
+    return tot
+
+def _runs_of(text):
+    # Count maximal runs of identical characters, by code point.
+    chars = list(text)
+    if not chars:
+        return 0
+    runs = 1
+    for i in range(1, len(chars)):
+        if chars[i] != chars[i - 1]:
+            runs += 1
+    return runs
+
+def calc_compute(inp):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    if not _is_whole(v) or v &lt; 0 or v &gt; 10:
+        return {&quot;error&quot;: &quot;The variable count must be a whole number from zero to ten.&quot;}
+    if not _is_whole(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The transition count must be a whole number that is not negative.&quot;}
+    if not _is_whole(p) or p &lt; 0:
+        return {&quot;error&quot;: &quot;The property count must be a whole number that is not negative.&quot;}
+    if not _is_whole(passed) or passed &lt; 0:
+        return {&quot;error&quot;: &quot;The passed count must be a whole number that is not negative.&quot;}
+    if passed &gt; p:
+        return {&quot;error&quot;: &quot;The passed count cannot be more than the property count.&quot;}
+    space = 2 ** int(v)
+    reach = min(space, 1 + int(t))
+    rate = 0.0 if p == 0 else _r5(passed / p)
+    return {&quot;variables&quot;: int(v), &quot;transitions&quot;: int(t), &quot;properties&quot;: int(p),
+            &quot;passed&quot;: int(passed), &quot;state_space&quot;: space, &quot;reachable&quot;: reach,
+            &quot;pass_rate&quot;: rate}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, {_fmt(inp.get(&#x27;transitions&#x27;))} transitions, &quot;
+            f&quot;{_fmt(inp.get(&#x27;properties&#x27;))} properties with {_fmt(inp.get(&#x27;passed&#x27;))} passed&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;{_fmt(res[&#x27;state_space&#x27;])} states from two to the power of &quot;
+            f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, with {_fmt(res[&#x27;reachable&#x27;])} reachable.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    return [f&quot;The state space is two to the power of {_fmt(v)}, which is {_fmt(res[&#x27;state_space&#x27;])}.&quot;,
+            f&quot;One start state plus {_fmt(t)} transitions can reach at most {_fmt(1 + t)} states, and the space holds {_fmt(res[&#x27;state_space&#x27;])}, so {_fmt(res[&#x27;reachable&#x27;])} are reachable.&quot;,
+            f&quot;The pass rate is {_fmt(passed)} passed over {_fmt(p)} properties, which is {_fmt(res[&#x27;pass_rate&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it back: {_fmt(res[&#x27;pass_rate&#x27;])} times {_fmt(inp.get(&#x27;properties&#x27;))} properties &quot;
+            f&quot;is {_fmt(_r5(res[&#x27;pass_rate&#x27;] * inp.get(&#x27;properties&#x27;)))} passed.&quot;)
+
+def alt_agrees(inp, res):
+    p = inp.get(&quot;properties&quot;)
+    if p == 0:
+        return res[&quot;pass_rate&quot;] == 0
+    return abs(res[&quot;pass_rate&quot;] * p - inp.get(&quot;passed&quot;)) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;state space {_fmt(res[&#x27;state_space&#x27;])}&quot;,
+            f&quot;reachable states {_fmt(res[&#x27;reachable&#x27;])}&quot;,
+            f&quot;pass rate {_fmt(res[&#x27;pass_rate&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        v = rng.randrange(1, 7)
+        t = rng.randrange(0, 51)
+        p = rng.randrange(1, 9)
+        passed = rng.randrange(0, p + 1)
+        res = calc_compute({&quot;variables&quot;: v, &quot;transitions&quot;: t, &quot;properties&quot;: p, &quot;passed&quot;: passed})
+        if &quot;error&quot; not in res and res[&quot;pass_rate&quot;] &gt; 0.8:
+            over += 1
+    return f&quot;100 seeded model checks: {over} with a pass rate over 0.8 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;variables&#x27;: 4, &#x27;transitions&#x27;: 0, &#x27;properties&#x27;: 2, &#x27;passed&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 4 variables, 0 transitions, 2 properties with 2 passed gives state space 16, reachable states 1, pass rate 1.
+Equation: 16 states from two to the power of 4 variables, with 1 reachable.</pre></li><li><h2>A Decimal-Sized Model</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. 6 variables, 7 transitions, 3 properties with 2 passed gives state space 64, reachable states 8, pass rate 0.66667.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre># model-checking-calculator-signature record 11: A Decimal-Sized Model
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+
+def _binent(p1):
+    # Binary entropy in bits of a chance p1 (and its complement).
+    t = 0.0
+    for p in (p1, 1.0 - p1):
+        if p &gt; 0:
+            t -= p * math.log2(p)
+    return t
+
+def _entropy_list(ps, base):
+    tot = 0.0
+    lb = math.log(base)
+    for p in ps:
+        if p &gt; 0:
+            tot -= p * math.log(p) / lb
+    return tot
+
+def _runs_of(text):
+    # Count maximal runs of identical characters, by code point.
+    chars = list(text)
+    if not chars:
+        return 0
+    runs = 1
+    for i in range(1, len(chars)):
+        if chars[i] != chars[i - 1]:
+            runs += 1
+    return runs
+
+def calc_compute(inp):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    if not _is_whole(v) or v &lt; 0 or v &gt; 10:
+        return {&quot;error&quot;: &quot;The variable count must be a whole number from zero to ten.&quot;}
+    if not _is_whole(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The transition count must be a whole number that is not negative.&quot;}
+    if not _is_whole(p) or p &lt; 0:
+        return {&quot;error&quot;: &quot;The property count must be a whole number that is not negative.&quot;}
+    if not _is_whole(passed) or passed &lt; 0:
+        return {&quot;error&quot;: &quot;The passed count must be a whole number that is not negative.&quot;}
+    if passed &gt; p:
+        return {&quot;error&quot;: &quot;The passed count cannot be more than the property count.&quot;}
+    space = 2 ** int(v)
+    reach = min(space, 1 + int(t))
+    rate = 0.0 if p == 0 else _r5(passed / p)
+    return {&quot;variables&quot;: int(v), &quot;transitions&quot;: int(t), &quot;properties&quot;: int(p),
+            &quot;passed&quot;: int(passed), &quot;state_space&quot;: space, &quot;reachable&quot;: reach,
+            &quot;pass_rate&quot;: rate}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, {_fmt(inp.get(&#x27;transitions&#x27;))} transitions, &quot;
+            f&quot;{_fmt(inp.get(&#x27;properties&#x27;))} properties with {_fmt(inp.get(&#x27;passed&#x27;))} passed&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;{_fmt(res[&#x27;state_space&#x27;])} states from two to the power of &quot;
+            f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, with {_fmt(res[&#x27;reachable&#x27;])} reachable.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    return [f&quot;The state space is two to the power of {_fmt(v)}, which is {_fmt(res[&#x27;state_space&#x27;])}.&quot;,
+            f&quot;One start state plus {_fmt(t)} transitions can reach at most {_fmt(1 + t)} states, and the space holds {_fmt(res[&#x27;state_space&#x27;])}, so {_fmt(res[&#x27;reachable&#x27;])} are reachable.&quot;,
+            f&quot;The pass rate is {_fmt(passed)} passed over {_fmt(p)} properties, which is {_fmt(res[&#x27;pass_rate&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it back: {_fmt(res[&#x27;pass_rate&#x27;])} times {_fmt(inp.get(&#x27;properties&#x27;))} properties &quot;
+            f&quot;is {_fmt(_r5(res[&#x27;pass_rate&#x27;] * inp.get(&#x27;properties&#x27;)))} passed.&quot;)
+
+def alt_agrees(inp, res):
+    p = inp.get(&quot;properties&quot;)
+    if p == 0:
+        return res[&quot;pass_rate&quot;] == 0
+    return abs(res[&quot;pass_rate&quot;] * p - inp.get(&quot;passed&quot;)) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;state space {_fmt(res[&#x27;state_space&#x27;])}&quot;,
+            f&quot;reachable states {_fmt(res[&#x27;reachable&#x27;])}&quot;,
+            f&quot;pass rate {_fmt(res[&#x27;pass_rate&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        v = rng.randrange(1, 7)
+        t = rng.randrange(0, 51)
+        p = rng.randrange(1, 9)
+        passed = rng.randrange(0, p + 1)
+        res = calc_compute({&quot;variables&quot;: v, &quot;transitions&quot;: t, &quot;properties&quot;: p, &quot;passed&quot;: passed})
+        if &quot;error&quot; not in res and res[&quot;pass_rate&quot;] &gt; 0.8:
+            over += 1
+    return f&quot;100 seeded model checks: {over} with a pass rate over 0.8 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;variables&#x27;: 6, &#x27;transitions&#x27;: 7, &#x27;properties&#x27;: 3, &#x27;passed&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 6 variables, 7 transitions, 3 properties with 2 passed gives state space 64, reachable states 8, pass rate 0.66667.
+Equation: 64 states from two to the power of 6 variables, with 8 reachable.</pre></li><li><h2>The State Space, Larger</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the state space, larger of a model checking calculator: the inputs below give the state space, larger step by step. 4 variables, 20 transitions, 8 properties with 6 passed gives state space 16, reachable states 16, pass rate 0.75000. The focus here is the state space, larger: 16.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre># model-checking-calculator-signature record 12: The State Space, Larger
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+
+def _binent(p1):
+    # Binary entropy in bits of a chance p1 (and its complement).
+    t = 0.0
+    for p in (p1, 1.0 - p1):
+        if p &gt; 0:
+            t -= p * math.log2(p)
+    return t
+
+def _entropy_list(ps, base):
+    tot = 0.0
+    lb = math.log(base)
+    for p in ps:
+        if p &gt; 0:
+            tot -= p * math.log(p) / lb
+    return tot
+
+def _runs_of(text):
+    # Count maximal runs of identical characters, by code point.
+    chars = list(text)
+    if not chars:
+        return 0
+    runs = 1
+    for i in range(1, len(chars)):
+        if chars[i] != chars[i - 1]:
+            runs += 1
+    return runs
+
+def calc_compute(inp):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    if not _is_whole(v) or v &lt; 0 or v &gt; 10:
+        return {&quot;error&quot;: &quot;The variable count must be a whole number from zero to ten.&quot;}
+    if not _is_whole(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The transition count must be a whole number that is not negative.&quot;}
+    if not _is_whole(p) or p &lt; 0:
+        return {&quot;error&quot;: &quot;The property count must be a whole number that is not negative.&quot;}
+    if not _is_whole(passed) or passed &lt; 0:
+        return {&quot;error&quot;: &quot;The passed count must be a whole number that is not negative.&quot;}
+    if passed &gt; p:
+        return {&quot;error&quot;: &quot;The passed count cannot be more than the property count.&quot;}
+    space = 2 ** int(v)
+    reach = min(space, 1 + int(t))
+    rate = 0.0 if p == 0 else _r5(passed / p)
+    return {&quot;variables&quot;: int(v), &quot;transitions&quot;: int(t), &quot;properties&quot;: int(p),
+            &quot;passed&quot;: int(passed), &quot;state_space&quot;: space, &quot;reachable&quot;: reach,
+            &quot;pass_rate&quot;: rate}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, {_fmt(inp.get(&#x27;transitions&#x27;))} transitions, &quot;
+            f&quot;{_fmt(inp.get(&#x27;properties&#x27;))} properties with {_fmt(inp.get(&#x27;passed&#x27;))} passed&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;{_fmt(res[&#x27;state_space&#x27;])} states from two to the power of &quot;
+            f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, with {_fmt(res[&#x27;reachable&#x27;])} reachable.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    return [f&quot;The state space is two to the power of {_fmt(v)}, which is {_fmt(res[&#x27;state_space&#x27;])}.&quot;,
+            f&quot;One start state plus {_fmt(t)} transitions can reach at most {_fmt(1 + t)} states, and the space holds {_fmt(res[&#x27;state_space&#x27;])}, so {_fmt(res[&#x27;reachable&#x27;])} are reachable.&quot;,
+            f&quot;The pass rate is {_fmt(passed)} passed over {_fmt(p)} properties, which is {_fmt(res[&#x27;pass_rate&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it back: {_fmt(res[&#x27;pass_rate&#x27;])} times {_fmt(inp.get(&#x27;properties&#x27;))} properties &quot;
+            f&quot;is {_fmt(_r5(res[&#x27;pass_rate&#x27;] * inp.get(&#x27;properties&#x27;)))} passed.&quot;)
+
+def alt_agrees(inp, res):
+    p = inp.get(&quot;properties&quot;)
+    if p == 0:
+        return res[&quot;pass_rate&quot;] == 0
+    return abs(res[&quot;pass_rate&quot;] * p - inp.get(&quot;passed&quot;)) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;state space {_fmt(res[&#x27;state_space&#x27;])}&quot;,
+            f&quot;reachable states {_fmt(res[&#x27;reachable&#x27;])}&quot;,
+            f&quot;pass rate {_fmt(res[&#x27;pass_rate&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        v = rng.randrange(1, 7)
+        t = rng.randrange(0, 51)
+        p = rng.randrange(1, 9)
+        passed = rng.randrange(0, p + 1)
+        res = calc_compute({&quot;variables&quot;: v, &quot;transitions&quot;: t, &quot;properties&quot;: p, &quot;passed&quot;: passed})
+        if &quot;error&quot; not in res and res[&quot;pass_rate&quot;] &gt; 0.8:
+            over += 1
+    return f&quot;100 seeded model checks: {over} with a pass rate over 0.8 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;variables&#x27;: 4, &#x27;transitions&#x27;: 20, &#x27;properties&#x27;: 8, &#x27;passed&#x27;: 6}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;state space, larger&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;state_space&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 4 variables, 20 transitions, 8 properties with 6 passed gives state space 16, reachable states 16, pass rate 0.75000.
+Equation: 16 states from two to the power of 4 variables, with 16 reachable.
+Focus: The focus here is the state space, larger: 16.</pre></li><li><h2>The Reachable States, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the reachable states, again of a model checking calculator: the inputs below give the reachable states, again step by step. 2 variables, 3 transitions, 2 properties with 1 passed gives state space 4, reachable states 4, pass rate 0.50000. The focus here is the reachable states, again: 4.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre># model-checking-calculator-signature record 13: The Reachable States, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+
+def _binent(p1):
+    # Binary entropy in bits of a chance p1 (and its complement).
+    t = 0.0
+    for p in (p1, 1.0 - p1):
+        if p &gt; 0:
+            t -= p * math.log2(p)
+    return t
+
+def _entropy_list(ps, base):
+    tot = 0.0
+    lb = math.log(base)
+    for p in ps:
+        if p &gt; 0:
+            tot -= p * math.log(p) / lb
+    return tot
+
+def _runs_of(text):
+    # Count maximal runs of identical characters, by code point.
+    chars = list(text)
+    if not chars:
+        return 0
+    runs = 1
+    for i in range(1, len(chars)):
+        if chars[i] != chars[i - 1]:
+            runs += 1
+    return runs
+
+def calc_compute(inp):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    if not _is_whole(v) or v &lt; 0 or v &gt; 10:
+        return {&quot;error&quot;: &quot;The variable count must be a whole number from zero to ten.&quot;}
+    if not _is_whole(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The transition count must be a whole number that is not negative.&quot;}
+    if not _is_whole(p) or p &lt; 0:
+        return {&quot;error&quot;: &quot;The property count must be a whole number that is not negative.&quot;}
+    if not _is_whole(passed) or passed &lt; 0:
+        return {&quot;error&quot;: &quot;The passed count must be a whole number that is not negative.&quot;}
+    if passed &gt; p:
+        return {&quot;error&quot;: &quot;The passed count cannot be more than the property count.&quot;}
+    space = 2 ** int(v)
+    reach = min(space, 1 + int(t))
+    rate = 0.0 if p == 0 else _r5(passed / p)
+    return {&quot;variables&quot;: int(v), &quot;transitions&quot;: int(t), &quot;properties&quot;: int(p),
+            &quot;passed&quot;: int(passed), &quot;state_space&quot;: space, &quot;reachable&quot;: reach,
+            &quot;pass_rate&quot;: rate}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, {_fmt(inp.get(&#x27;transitions&#x27;))} transitions, &quot;
+            f&quot;{_fmt(inp.get(&#x27;properties&#x27;))} properties with {_fmt(inp.get(&#x27;passed&#x27;))} passed&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;{_fmt(res[&#x27;state_space&#x27;])} states from two to the power of &quot;
+            f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, with {_fmt(res[&#x27;reachable&#x27;])} reachable.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    return [f&quot;The state space is two to the power of {_fmt(v)}, which is {_fmt(res[&#x27;state_space&#x27;])}.&quot;,
+            f&quot;One start state plus {_fmt(t)} transitions can reach at most {_fmt(1 + t)} states, and the space holds {_fmt(res[&#x27;state_space&#x27;])}, so {_fmt(res[&#x27;reachable&#x27;])} are reachable.&quot;,
+            f&quot;The pass rate is {_fmt(passed)} passed over {_fmt(p)} properties, which is {_fmt(res[&#x27;pass_rate&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it back: {_fmt(res[&#x27;pass_rate&#x27;])} times {_fmt(inp.get(&#x27;properties&#x27;))} properties &quot;
+            f&quot;is {_fmt(_r5(res[&#x27;pass_rate&#x27;] * inp.get(&#x27;properties&#x27;)))} passed.&quot;)
+
+def alt_agrees(inp, res):
+    p = inp.get(&quot;properties&quot;)
+    if p == 0:
+        return res[&quot;pass_rate&quot;] == 0
+    return abs(res[&quot;pass_rate&quot;] * p - inp.get(&quot;passed&quot;)) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;state space {_fmt(res[&#x27;state_space&#x27;])}&quot;,
+            f&quot;reachable states {_fmt(res[&#x27;reachable&#x27;])}&quot;,
+            f&quot;pass rate {_fmt(res[&#x27;pass_rate&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        v = rng.randrange(1, 7)
+        t = rng.randrange(0, 51)
+        p = rng.randrange(1, 9)
+        passed = rng.randrange(0, p + 1)
+        res = calc_compute({&quot;variables&quot;: v, &quot;transitions&quot;: t, &quot;properties&quot;: p, &quot;passed&quot;: passed})
+        if &quot;error&quot; not in res and res[&quot;pass_rate&quot;] &gt; 0.8:
+            over += 1
+    return f&quot;100 seeded model checks: {over} with a pass rate over 0.8 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;variables&#x27;: 2, &#x27;transitions&#x27;: 3, &#x27;properties&#x27;: 2, &#x27;passed&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;reachable states, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;reachable&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 2 variables, 3 transitions, 2 properties with 1 passed gives state space 4, reachable states 4, pass rate 0.50000.
+Equation: 4 states from two to the power of 2 variables, with 4 reachable.
+Focus: The focus here is the reachable states, again: 4.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. 4 variables, 20 transitions, 8 properties with 4 passed gives state space 16, reachable states 16, pass rate 0.50000.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre># model-checking-calculator-signature record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+
+def _binent(p1):
+    # Binary entropy in bits of a chance p1 (and its complement).
+    t = 0.0
+    for p in (p1, 1.0 - p1):
+        if p &gt; 0:
+            t -= p * math.log2(p)
+    return t
+
+def _entropy_list(ps, base):
+    tot = 0.0
+    lb = math.log(base)
+    for p in ps:
+        if p &gt; 0:
+            tot -= p * math.log(p) / lb
+    return tot
+
+def _runs_of(text):
+    # Count maximal runs of identical characters, by code point.
+    chars = list(text)
+    if not chars:
+        return 0
+    runs = 1
+    for i in range(1, len(chars)):
+        if chars[i] != chars[i - 1]:
+            runs += 1
+    return runs
+
+def calc_compute(inp):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    if not _is_whole(v) or v &lt; 0 or v &gt; 10:
+        return {&quot;error&quot;: &quot;The variable count must be a whole number from zero to ten.&quot;}
+    if not _is_whole(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The transition count must be a whole number that is not negative.&quot;}
+    if not _is_whole(p) or p &lt; 0:
+        return {&quot;error&quot;: &quot;The property count must be a whole number that is not negative.&quot;}
+    if not _is_whole(passed) or passed &lt; 0:
+        return {&quot;error&quot;: &quot;The passed count must be a whole number that is not negative.&quot;}
+    if passed &gt; p:
+        return {&quot;error&quot;: &quot;The passed count cannot be more than the property count.&quot;}
+    space = 2 ** int(v)
+    reach = min(space, 1 + int(t))
+    rate = 0.0 if p == 0 else _r5(passed / p)
+    return {&quot;variables&quot;: int(v), &quot;transitions&quot;: int(t), &quot;properties&quot;: int(p),
+            &quot;passed&quot;: int(passed), &quot;state_space&quot;: space, &quot;reachable&quot;: reach,
+            &quot;pass_rate&quot;: rate}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, {_fmt(inp.get(&#x27;transitions&#x27;))} transitions, &quot;
+            f&quot;{_fmt(inp.get(&#x27;properties&#x27;))} properties with {_fmt(inp.get(&#x27;passed&#x27;))} passed&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;{_fmt(res[&#x27;state_space&#x27;])} states from two to the power of &quot;
+            f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, with {_fmt(res[&#x27;reachable&#x27;])} reachable.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    return [f&quot;The state space is two to the power of {_fmt(v)}, which is {_fmt(res[&#x27;state_space&#x27;])}.&quot;,
+            f&quot;One start state plus {_fmt(t)} transitions can reach at most {_fmt(1 + t)} states, and the space holds {_fmt(res[&#x27;state_space&#x27;])}, so {_fmt(res[&#x27;reachable&#x27;])} are reachable.&quot;,
+            f&quot;The pass rate is {_fmt(passed)} passed over {_fmt(p)} properties, which is {_fmt(res[&#x27;pass_rate&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it back: {_fmt(res[&#x27;pass_rate&#x27;])} times {_fmt(inp.get(&#x27;properties&#x27;))} properties &quot;
+            f&quot;is {_fmt(_r5(res[&#x27;pass_rate&#x27;] * inp.get(&#x27;properties&#x27;)))} passed.&quot;)
+
+def alt_agrees(inp, res):
+    p = inp.get(&quot;properties&quot;)
+    if p == 0:
+        return res[&quot;pass_rate&quot;] == 0
+    return abs(res[&quot;pass_rate&quot;] * p - inp.get(&quot;passed&quot;)) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;state space {_fmt(res[&#x27;state_space&#x27;])}&quot;,
+            f&quot;reachable states {_fmt(res[&#x27;reachable&#x27;])}&quot;,
+            f&quot;pass rate {_fmt(res[&#x27;pass_rate&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        v = rng.randrange(1, 7)
+        t = rng.randrange(0, 51)
+        p = rng.randrange(1, 9)
+        passed = rng.randrange(0, p + 1)
+        res = calc_compute({&quot;variables&quot;: v, &quot;transitions&quot;: t, &quot;properties&quot;: p, &quot;passed&quot;: passed})
+        if &quot;error&quot; not in res and res[&quot;pass_rate&quot;] &gt; 0.8:
+            over += 1
+    return f&quot;100 seeded model checks: {over} with a pass rate over 0.8 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;variables&#x27;: 4, &#x27;transitions&#x27;: 20, &#x27;properties&#x27;: 8, &#x27;passed&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: 4 variables, 20 transitions, 8 properties with 4 passed gives state space 16, reachable states 16, pass rate 0.50000.
+Equation: 16 states from two to the power of 4 variables, with 16 reachable.
+Step: The state space is two to the power of 4, which is 16.
+Step: One start state plus 20 transitions can reach at most 21 states, and the space holds 16, so 16 are reachable.
+Step: The pass rate is 4 passed over 8 properties, which is 0.50000.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. 4 variables, 20 transitions, 8 properties with 4 passed gives state space 16, reachable states 16, pass rate 0.50000.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre># model-checking-calculator-signature record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+
+def _binent(p1):
+    # Binary entropy in bits of a chance p1 (and its complement).
+    t = 0.0
+    for p in (p1, 1.0 - p1):
+        if p &gt; 0:
+            t -= p * math.log2(p)
+    return t
+
+def _entropy_list(ps, base):
+    tot = 0.0
+    lb = math.log(base)
+    for p in ps:
+        if p &gt; 0:
+            tot -= p * math.log(p) / lb
+    return tot
+
+def _runs_of(text):
+    # Count maximal runs of identical characters, by code point.
+    chars = list(text)
+    if not chars:
+        return 0
+    runs = 1
+    for i in range(1, len(chars)):
+        if chars[i] != chars[i - 1]:
+            runs += 1
+    return runs
+
+def calc_compute(inp):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    if not _is_whole(v) or v &lt; 0 or v &gt; 10:
+        return {&quot;error&quot;: &quot;The variable count must be a whole number from zero to ten.&quot;}
+    if not _is_whole(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The transition count must be a whole number that is not negative.&quot;}
+    if not _is_whole(p) or p &lt; 0:
+        return {&quot;error&quot;: &quot;The property count must be a whole number that is not negative.&quot;}
+    if not _is_whole(passed) or passed &lt; 0:
+        return {&quot;error&quot;: &quot;The passed count must be a whole number that is not negative.&quot;}
+    if passed &gt; p:
+        return {&quot;error&quot;: &quot;The passed count cannot be more than the property count.&quot;}
+    space = 2 ** int(v)
+    reach = min(space, 1 + int(t))
+    rate = 0.0 if p == 0 else _r5(passed / p)
+    return {&quot;variables&quot;: int(v), &quot;transitions&quot;: int(t), &quot;properties&quot;: int(p),
+            &quot;passed&quot;: int(passed), &quot;state_space&quot;: space, &quot;reachable&quot;: reach,
+            &quot;pass_rate&quot;: rate}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, {_fmt(inp.get(&#x27;transitions&#x27;))} transitions, &quot;
+            f&quot;{_fmt(inp.get(&#x27;properties&#x27;))} properties with {_fmt(inp.get(&#x27;passed&#x27;))} passed&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;{_fmt(res[&#x27;state_space&#x27;])} states from two to the power of &quot;
+            f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, with {_fmt(res[&#x27;reachable&#x27;])} reachable.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    return [f&quot;The state space is two to the power of {_fmt(v)}, which is {_fmt(res[&#x27;state_space&#x27;])}.&quot;,
+            f&quot;One start state plus {_fmt(t)} transitions can reach at most {_fmt(1 + t)} states, and the space holds {_fmt(res[&#x27;state_space&#x27;])}, so {_fmt(res[&#x27;reachable&#x27;])} are reachable.&quot;,
+            f&quot;The pass rate is {_fmt(passed)} passed over {_fmt(p)} properties, which is {_fmt(res[&#x27;pass_rate&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it back: {_fmt(res[&#x27;pass_rate&#x27;])} times {_fmt(inp.get(&#x27;properties&#x27;))} properties &quot;
+            f&quot;is {_fmt(_r5(res[&#x27;pass_rate&#x27;] * inp.get(&#x27;properties&#x27;)))} passed.&quot;)
+
+def alt_agrees(inp, res):
+    p = inp.get(&quot;properties&quot;)
+    if p == 0:
+        return res[&quot;pass_rate&quot;] == 0
+    return abs(res[&quot;pass_rate&quot;] * p - inp.get(&quot;passed&quot;)) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;state space {_fmt(res[&#x27;state_space&#x27;])}&quot;,
+            f&quot;reachable states {_fmt(res[&#x27;reachable&#x27;])}&quot;,
+            f&quot;pass rate {_fmt(res[&#x27;pass_rate&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        v = rng.randrange(1, 7)
+        t = rng.randrange(0, 51)
+        p = rng.randrange(1, 9)
+        passed = rng.randrange(0, p + 1)
+        res = calc_compute({&quot;variables&quot;: v, &quot;transitions&quot;: t, &quot;properties&quot;: p, &quot;passed&quot;: passed})
+        if &quot;error&quot; not in res and res[&quot;pass_rate&quot;] &gt; 0.8:
+            over += 1
+    return f&quot;100 seeded model checks: {over} with a pass rate over 0.8 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;variables&#x27;: 4, &#x27;transitions&#x27;: 20, &#x27;properties&#x27;: 8, &#x27;passed&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 4 variables, 20 transitions, 8 properties with 4 passed gives state space 16, reachable states 16, pass rate 0.50000.
+Equation: 16 states from two to the power of 4 variables, with 16 reachable.
+Second way: Work it back: 0.50000 times 8 properties is 4 passed.
+The two ways agree: True.</pre></li><li><h2>A Model Checking Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A model checking calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. 5 variables, 40 transitions, 12 properties with 10 passed gives state space 32, reachable states 32, pass rate 0.83333.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre># model-checking-calculator-signature record 16: A Model Checking Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+
+def _binent(p1):
+    # Binary entropy in bits of a chance p1 (and its complement).
+    t = 0.0
+    for p in (p1, 1.0 - p1):
+        if p &gt; 0:
+            t -= p * math.log2(p)
+    return t
+
+def _entropy_list(ps, base):
+    tot = 0.0
+    lb = math.log(base)
+    for p in ps:
+        if p &gt; 0:
+            tot -= p * math.log(p) / lb
+    return tot
+
+def _runs_of(text):
+    # Count maximal runs of identical characters, by code point.
+    chars = list(text)
+    if not chars:
+        return 0
+    runs = 1
+    for i in range(1, len(chars)):
+        if chars[i] != chars[i - 1]:
+            runs += 1
+    return runs
+
+def calc_compute(inp):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    if not _is_whole(v) or v &lt; 0 or v &gt; 10:
+        return {&quot;error&quot;: &quot;The variable count must be a whole number from zero to ten.&quot;}
+    if not _is_whole(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The transition count must be a whole number that is not negative.&quot;}
+    if not _is_whole(p) or p &lt; 0:
+        return {&quot;error&quot;: &quot;The property count must be a whole number that is not negative.&quot;}
+    if not _is_whole(passed) or passed &lt; 0:
+        return {&quot;error&quot;: &quot;The passed count must be a whole number that is not negative.&quot;}
+    if passed &gt; p:
+        return {&quot;error&quot;: &quot;The passed count cannot be more than the property count.&quot;}
+    space = 2 ** int(v)
+    reach = min(space, 1 + int(t))
+    rate = 0.0 if p == 0 else _r5(passed / p)
+    return {&quot;variables&quot;: int(v), &quot;transitions&quot;: int(t), &quot;properties&quot;: int(p),
+            &quot;passed&quot;: int(passed), &quot;state_space&quot;: space, &quot;reachable&quot;: reach,
+            &quot;pass_rate&quot;: rate}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, {_fmt(inp.get(&#x27;transitions&#x27;))} transitions, &quot;
+            f&quot;{_fmt(inp.get(&#x27;properties&#x27;))} properties with {_fmt(inp.get(&#x27;passed&#x27;))} passed&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;{_fmt(res[&#x27;state_space&#x27;])} states from two to the power of &quot;
+            f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, with {_fmt(res[&#x27;reachable&#x27;])} reachable.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    return [f&quot;The state space is two to the power of {_fmt(v)}, which is {_fmt(res[&#x27;state_space&#x27;])}.&quot;,
+            f&quot;One start state plus {_fmt(t)} transitions can reach at most {_fmt(1 + t)} states, and the space holds {_fmt(res[&#x27;state_space&#x27;])}, so {_fmt(res[&#x27;reachable&#x27;])} are reachable.&quot;,
+            f&quot;The pass rate is {_fmt(passed)} passed over {_fmt(p)} properties, which is {_fmt(res[&#x27;pass_rate&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it back: {_fmt(res[&#x27;pass_rate&#x27;])} times {_fmt(inp.get(&#x27;properties&#x27;))} properties &quot;
+            f&quot;is {_fmt(_r5(res[&#x27;pass_rate&#x27;] * inp.get(&#x27;properties&#x27;)))} passed.&quot;)
+
+def alt_agrees(inp, res):
+    p = inp.get(&quot;properties&quot;)
+    if p == 0:
+        return res[&quot;pass_rate&quot;] == 0
+    return abs(res[&quot;pass_rate&quot;] * p - inp.get(&quot;passed&quot;)) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;state space {_fmt(res[&#x27;state_space&#x27;])}&quot;,
+            f&quot;reachable states {_fmt(res[&#x27;reachable&#x27;])}&quot;,
+            f&quot;pass rate {_fmt(res[&#x27;pass_rate&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        v = rng.randrange(1, 7)
+        t = rng.randrange(0, 51)
+        p = rng.randrange(1, 9)
+        passed = rng.randrange(0, p + 1)
+        res = calc_compute({&quot;variables&quot;: v, &quot;transitions&quot;: t, &quot;properties&quot;: p, &quot;passed&quot;: passed})
+        if &quot;error&quot; not in res and res[&quot;pass_rate&quot;] &gt; 0.8:
+            over += 1
+    return f&quot;100 seeded model checks: {over} with a pass rate over 0.8 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;variables&#x27;: 5, &#x27;transitions&#x27;: 40, &#x27;properties&#x27;: 12, &#x27;passed&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 5 variables, 40 transitions, 12 properties with 10 passed gives state space 32, reachable states 32, pass rate 0.83333.
+Equation: 32 states from two to the power of 5 variables, with 32 reachable.</pre></li><li><h2>The Pass Rate, Once More</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the pass rate, once more of a model checking calculator: the inputs below give the pass rate, once more step by step. 5 variables, 100 transitions, 10 properties with 9 passed gives state space 32, reachable states 32, pass rate 0.90000. The focus here is the pass rate, once more: 0.90000.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre># model-checking-calculator-signature record 17: The Pass Rate, Once More
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+
+def _binent(p1):
+    # Binary entropy in bits of a chance p1 (and its complement).
+    t = 0.0
+    for p in (p1, 1.0 - p1):
+        if p &gt; 0:
+            t -= p * math.log2(p)
+    return t
+
+def _entropy_list(ps, base):
+    tot = 0.0
+    lb = math.log(base)
+    for p in ps:
+        if p &gt; 0:
+            tot -= p * math.log(p) / lb
+    return tot
+
+def _runs_of(text):
+    # Count maximal runs of identical characters, by code point.
+    chars = list(text)
+    if not chars:
+        return 0
+    runs = 1
+    for i in range(1, len(chars)):
+        if chars[i] != chars[i - 1]:
+            runs += 1
+    return runs
+
+def calc_compute(inp):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    if not _is_whole(v) or v &lt; 0 or v &gt; 10:
+        return {&quot;error&quot;: &quot;The variable count must be a whole number from zero to ten.&quot;}
+    if not _is_whole(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The transition count must be a whole number that is not negative.&quot;}
+    if not _is_whole(p) or p &lt; 0:
+        return {&quot;error&quot;: &quot;The property count must be a whole number that is not negative.&quot;}
+    if not _is_whole(passed) or passed &lt; 0:
+        return {&quot;error&quot;: &quot;The passed count must be a whole number that is not negative.&quot;}
+    if passed &gt; p:
+        return {&quot;error&quot;: &quot;The passed count cannot be more than the property count.&quot;}
+    space = 2 ** int(v)
+    reach = min(space, 1 + int(t))
+    rate = 0.0 if p == 0 else _r5(passed / p)
+    return {&quot;variables&quot;: int(v), &quot;transitions&quot;: int(t), &quot;properties&quot;: int(p),
+            &quot;passed&quot;: int(passed), &quot;state_space&quot;: space, &quot;reachable&quot;: reach,
+            &quot;pass_rate&quot;: rate}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, {_fmt(inp.get(&#x27;transitions&#x27;))} transitions, &quot;
+            f&quot;{_fmt(inp.get(&#x27;properties&#x27;))} properties with {_fmt(inp.get(&#x27;passed&#x27;))} passed&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;{_fmt(res[&#x27;state_space&#x27;])} states from two to the power of &quot;
+            f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, with {_fmt(res[&#x27;reachable&#x27;])} reachable.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    return [f&quot;The state space is two to the power of {_fmt(v)}, which is {_fmt(res[&#x27;state_space&#x27;])}.&quot;,
+            f&quot;One start state plus {_fmt(t)} transitions can reach at most {_fmt(1 + t)} states, and the space holds {_fmt(res[&#x27;state_space&#x27;])}, so {_fmt(res[&#x27;reachable&#x27;])} are reachable.&quot;,
+            f&quot;The pass rate is {_fmt(passed)} passed over {_fmt(p)} properties, which is {_fmt(res[&#x27;pass_rate&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it back: {_fmt(res[&#x27;pass_rate&#x27;])} times {_fmt(inp.get(&#x27;properties&#x27;))} properties &quot;
+            f&quot;is {_fmt(_r5(res[&#x27;pass_rate&#x27;] * inp.get(&#x27;properties&#x27;)))} passed.&quot;)
+
+def alt_agrees(inp, res):
+    p = inp.get(&quot;properties&quot;)
+    if p == 0:
+        return res[&quot;pass_rate&quot;] == 0
+    return abs(res[&quot;pass_rate&quot;] * p - inp.get(&quot;passed&quot;)) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;state space {_fmt(res[&#x27;state_space&#x27;])}&quot;,
+            f&quot;reachable states {_fmt(res[&#x27;reachable&#x27;])}&quot;,
+            f&quot;pass rate {_fmt(res[&#x27;pass_rate&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        v = rng.randrange(1, 7)
+        t = rng.randrange(0, 51)
+        p = rng.randrange(1, 9)
+        passed = rng.randrange(0, p + 1)
+        res = calc_compute({&quot;variables&quot;: v, &quot;transitions&quot;: t, &quot;properties&quot;: p, &quot;passed&quot;: passed})
+        if &quot;error&quot; not in res and res[&quot;pass_rate&quot;] &gt; 0.8:
+            over += 1
+    return f&quot;100 seeded model checks: {over} with a pass rate over 0.8 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;variables&#x27;: 5, &#x27;transitions&#x27;: 100, &#x27;properties&#x27;: 10, &#x27;passed&#x27;: 9}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;pass rate, once more&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;pass_rate&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 5 variables, 100 transitions, 10 properties with 9 passed gives state space 32, reachable states 32, pass rate 0.90000.
+Equation: 32 states from two to the power of 5 variables, with 32 reachable.
+Focus: The focus here is the pass rate, once more: 0.90000.</pre></li><li><h2>A Long Model Check</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. 8 variables, 200 transitions, 16 properties with 15 passed gives state space 256, reachable states 201, pass rate 0.93750.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre># model-checking-calculator-signature record 18: A Long Model Check
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+
+def _binent(p1):
+    # Binary entropy in bits of a chance p1 (and its complement).
+    t = 0.0
+    for p in (p1, 1.0 - p1):
+        if p &gt; 0:
+            t -= p * math.log2(p)
+    return t
+
+def _entropy_list(ps, base):
+    tot = 0.0
+    lb = math.log(base)
+    for p in ps:
+        if p &gt; 0:
+            tot -= p * math.log(p) / lb
+    return tot
+
+def _runs_of(text):
+    # Count maximal runs of identical characters, by code point.
+    chars = list(text)
+    if not chars:
+        return 0
+    runs = 1
+    for i in range(1, len(chars)):
+        if chars[i] != chars[i - 1]:
+            runs += 1
+    return runs
+
+def calc_compute(inp):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    if not _is_whole(v) or v &lt; 0 or v &gt; 10:
+        return {&quot;error&quot;: &quot;The variable count must be a whole number from zero to ten.&quot;}
+    if not _is_whole(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The transition count must be a whole number that is not negative.&quot;}
+    if not _is_whole(p) or p &lt; 0:
+        return {&quot;error&quot;: &quot;The property count must be a whole number that is not negative.&quot;}
+    if not _is_whole(passed) or passed &lt; 0:
+        return {&quot;error&quot;: &quot;The passed count must be a whole number that is not negative.&quot;}
+    if passed &gt; p:
+        return {&quot;error&quot;: &quot;The passed count cannot be more than the property count.&quot;}
+    space = 2 ** int(v)
+    reach = min(space, 1 + int(t))
+    rate = 0.0 if p == 0 else _r5(passed / p)
+    return {&quot;variables&quot;: int(v), &quot;transitions&quot;: int(t), &quot;properties&quot;: int(p),
+            &quot;passed&quot;: int(passed), &quot;state_space&quot;: space, &quot;reachable&quot;: reach,
+            &quot;pass_rate&quot;: rate}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, {_fmt(inp.get(&#x27;transitions&#x27;))} transitions, &quot;
+            f&quot;{_fmt(inp.get(&#x27;properties&#x27;))} properties with {_fmt(inp.get(&#x27;passed&#x27;))} passed&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;{_fmt(res[&#x27;state_space&#x27;])} states from two to the power of &quot;
+            f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, with {_fmt(res[&#x27;reachable&#x27;])} reachable.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    return [f&quot;The state space is two to the power of {_fmt(v)}, which is {_fmt(res[&#x27;state_space&#x27;])}.&quot;,
+            f&quot;One start state plus {_fmt(t)} transitions can reach at most {_fmt(1 + t)} states, and the space holds {_fmt(res[&#x27;state_space&#x27;])}, so {_fmt(res[&#x27;reachable&#x27;])} are reachable.&quot;,
+            f&quot;The pass rate is {_fmt(passed)} passed over {_fmt(p)} properties, which is {_fmt(res[&#x27;pass_rate&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it back: {_fmt(res[&#x27;pass_rate&#x27;])} times {_fmt(inp.get(&#x27;properties&#x27;))} properties &quot;
+            f&quot;is {_fmt(_r5(res[&#x27;pass_rate&#x27;] * inp.get(&#x27;properties&#x27;)))} passed.&quot;)
+
+def alt_agrees(inp, res):
+    p = inp.get(&quot;properties&quot;)
+    if p == 0:
+        return res[&quot;pass_rate&quot;] == 0
+    return abs(res[&quot;pass_rate&quot;] * p - inp.get(&quot;passed&quot;)) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;state space {_fmt(res[&#x27;state_space&#x27;])}&quot;,
+            f&quot;reachable states {_fmt(res[&#x27;reachable&#x27;])}&quot;,
+            f&quot;pass rate {_fmt(res[&#x27;pass_rate&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        v = rng.randrange(1, 7)
+        t = rng.randrange(0, 51)
+        p = rng.randrange(1, 9)
+        passed = rng.randrange(0, p + 1)
+        res = calc_compute({&quot;variables&quot;: v, &quot;transitions&quot;: t, &quot;properties&quot;: p, &quot;passed&quot;: passed})
+        if &quot;error&quot; not in res and res[&quot;pass_rate&quot;] &gt; 0.8:
+            over += 1
+    return f&quot;100 seeded model checks: {over} with a pass rate over 0.8 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;variables&#x27;: 8, &#x27;transitions&#x27;: 200, &#x27;properties&#x27;: 16, &#x27;passed&#x27;: 15}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 8 variables, 200 transitions, 16 properties with 15 passed gives state space 256, reachable states 201, pass rate 0.93750.
+Equation: 256 states from two to the power of 8 variables, with 201 reachable.</pre></li><li><h2>The Model Check Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. 8 variables, 40 transitions, 16 properties with 8 passed gives state space 256, reachable states 41, pass rate 0.50000. Each input is twice the textbook input.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre># model-checking-calculator-signature record 19: The Model Check Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+
+def _binent(p1):
+    # Binary entropy in bits of a chance p1 (and its complement).
+    t = 0.0
+    for p in (p1, 1.0 - p1):
+        if p &gt; 0:
+            t -= p * math.log2(p)
+    return t
+
+def _entropy_list(ps, base):
+    tot = 0.0
+    lb = math.log(base)
+    for p in ps:
+        if p &gt; 0:
+            tot -= p * math.log(p) / lb
+    return tot
+
+def _runs_of(text):
+    # Count maximal runs of identical characters, by code point.
+    chars = list(text)
+    if not chars:
+        return 0
+    runs = 1
+    for i in range(1, len(chars)):
+        if chars[i] != chars[i - 1]:
+            runs += 1
+    return runs
+
+def calc_compute(inp):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    if not _is_whole(v) or v &lt; 0 or v &gt; 10:
+        return {&quot;error&quot;: &quot;The variable count must be a whole number from zero to ten.&quot;}
+    if not _is_whole(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The transition count must be a whole number that is not negative.&quot;}
+    if not _is_whole(p) or p &lt; 0:
+        return {&quot;error&quot;: &quot;The property count must be a whole number that is not negative.&quot;}
+    if not _is_whole(passed) or passed &lt; 0:
+        return {&quot;error&quot;: &quot;The passed count must be a whole number that is not negative.&quot;}
+    if passed &gt; p:
+        return {&quot;error&quot;: &quot;The passed count cannot be more than the property count.&quot;}
+    space = 2 ** int(v)
+    reach = min(space, 1 + int(t))
+    rate = 0.0 if p == 0 else _r5(passed / p)
+    return {&quot;variables&quot;: int(v), &quot;transitions&quot;: int(t), &quot;properties&quot;: int(p),
+            &quot;passed&quot;: int(passed), &quot;state_space&quot;: space, &quot;reachable&quot;: reach,
+            &quot;pass_rate&quot;: rate}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, {_fmt(inp.get(&#x27;transitions&#x27;))} transitions, &quot;
+            f&quot;{_fmt(inp.get(&#x27;properties&#x27;))} properties with {_fmt(inp.get(&#x27;passed&#x27;))} passed&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;{_fmt(res[&#x27;state_space&#x27;])} states from two to the power of &quot;
+            f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, with {_fmt(res[&#x27;reachable&#x27;])} reachable.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    return [f&quot;The state space is two to the power of {_fmt(v)}, which is {_fmt(res[&#x27;state_space&#x27;])}.&quot;,
+            f&quot;One start state plus {_fmt(t)} transitions can reach at most {_fmt(1 + t)} states, and the space holds {_fmt(res[&#x27;state_space&#x27;])}, so {_fmt(res[&#x27;reachable&#x27;])} are reachable.&quot;,
+            f&quot;The pass rate is {_fmt(passed)} passed over {_fmt(p)} properties, which is {_fmt(res[&#x27;pass_rate&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it back: {_fmt(res[&#x27;pass_rate&#x27;])} times {_fmt(inp.get(&#x27;properties&#x27;))} properties &quot;
+            f&quot;is {_fmt(_r5(res[&#x27;pass_rate&#x27;] * inp.get(&#x27;properties&#x27;)))} passed.&quot;)
+
+def alt_agrees(inp, res):
+    p = inp.get(&quot;properties&quot;)
+    if p == 0:
+        return res[&quot;pass_rate&quot;] == 0
+    return abs(res[&quot;pass_rate&quot;] * p - inp.get(&quot;passed&quot;)) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;state space {_fmt(res[&#x27;state_space&#x27;])}&quot;,
+            f&quot;reachable states {_fmt(res[&#x27;reachable&#x27;])}&quot;,
+            f&quot;pass rate {_fmt(res[&#x27;pass_rate&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        v = rng.randrange(1, 7)
+        t = rng.randrange(0, 51)
+        p = rng.randrange(1, 9)
+        passed = rng.randrange(0, p + 1)
+        res = calc_compute({&quot;variables&quot;: v, &quot;transitions&quot;: t, &quot;properties&quot;: p, &quot;passed&quot;: passed})
+        if &quot;error&quot; not in res and res[&quot;pass_rate&quot;] &gt; 0.8:
+            over += 1
+    return f&quot;100 seeded model checks: {over} with a pass rate over 0.8 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;variables&#x27;: 8, &#x27;transitions&#x27;: 40, &#x27;properties&#x27;: 16, &#x27;passed&#x27;: 8}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 8 variables, 40 transitions, 16 properties with 8 passed gives state space 256, reachable states 41, pass rate 0.50000.
+Equation: 256 states from two to the power of 8 variables, with 41 reachable.
+Each input is twice the textbook input.</pre></li><li><h2>The Model Check Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. 2 variables, 10 transitions, 4 properties with 2 passed gives state space 4, reachable states 4, pass rate 0.50000. Each input is half the textbook input.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre># model-checking-calculator-signature record 20: The Model Check Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+
+def _binent(p1):
+    # Binary entropy in bits of a chance p1 (and its complement).
+    t = 0.0
+    for p in (p1, 1.0 - p1):
+        if p &gt; 0:
+            t -= p * math.log2(p)
+    return t
+
+def _entropy_list(ps, base):
+    tot = 0.0
+    lb = math.log(base)
+    for p in ps:
+        if p &gt; 0:
+            tot -= p * math.log(p) / lb
+    return tot
+
+def _runs_of(text):
+    # Count maximal runs of identical characters, by code point.
+    chars = list(text)
+    if not chars:
+        return 0
+    runs = 1
+    for i in range(1, len(chars)):
+        if chars[i] != chars[i - 1]:
+            runs += 1
+    return runs
+
+def calc_compute(inp):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    if not _is_whole(v) or v &lt; 0 or v &gt; 10:
+        return {&quot;error&quot;: &quot;The variable count must be a whole number from zero to ten.&quot;}
+    if not _is_whole(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The transition count must be a whole number that is not negative.&quot;}
+    if not _is_whole(p) or p &lt; 0:
+        return {&quot;error&quot;: &quot;The property count must be a whole number that is not negative.&quot;}
+    if not _is_whole(passed) or passed &lt; 0:
+        return {&quot;error&quot;: &quot;The passed count must be a whole number that is not negative.&quot;}
+    if passed &gt; p:
+        return {&quot;error&quot;: &quot;The passed count cannot be more than the property count.&quot;}
+    space = 2 ** int(v)
+    reach = min(space, 1 + int(t))
+    rate = 0.0 if p == 0 else _r5(passed / p)
+    return {&quot;variables&quot;: int(v), &quot;transitions&quot;: int(t), &quot;properties&quot;: int(p),
+            &quot;passed&quot;: int(passed), &quot;state_space&quot;: space, &quot;reachable&quot;: reach,
+            &quot;pass_rate&quot;: rate}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, {_fmt(inp.get(&#x27;transitions&#x27;))} transitions, &quot;
+            f&quot;{_fmt(inp.get(&#x27;properties&#x27;))} properties with {_fmt(inp.get(&#x27;passed&#x27;))} passed&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;{_fmt(res[&#x27;state_space&#x27;])} states from two to the power of &quot;
+            f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, with {_fmt(res[&#x27;reachable&#x27;])} reachable.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    return [f&quot;The state space is two to the power of {_fmt(v)}, which is {_fmt(res[&#x27;state_space&#x27;])}.&quot;,
+            f&quot;One start state plus {_fmt(t)} transitions can reach at most {_fmt(1 + t)} states, and the space holds {_fmt(res[&#x27;state_space&#x27;])}, so {_fmt(res[&#x27;reachable&#x27;])} are reachable.&quot;,
+            f&quot;The pass rate is {_fmt(passed)} passed over {_fmt(p)} properties, which is {_fmt(res[&#x27;pass_rate&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it back: {_fmt(res[&#x27;pass_rate&#x27;])} times {_fmt(inp.get(&#x27;properties&#x27;))} properties &quot;
+            f&quot;is {_fmt(_r5(res[&#x27;pass_rate&#x27;] * inp.get(&#x27;properties&#x27;)))} passed.&quot;)
+
+def alt_agrees(inp, res):
+    p = inp.get(&quot;properties&quot;)
+    if p == 0:
+        return res[&quot;pass_rate&quot;] == 0
+    return abs(res[&quot;pass_rate&quot;] * p - inp.get(&quot;passed&quot;)) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;state space {_fmt(res[&#x27;state_space&#x27;])}&quot;,
+            f&quot;reachable states {_fmt(res[&#x27;reachable&#x27;])}&quot;,
+            f&quot;pass rate {_fmt(res[&#x27;pass_rate&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        v = rng.randrange(1, 7)
+        t = rng.randrange(0, 51)
+        p = rng.randrange(1, 9)
+        passed = rng.randrange(0, p + 1)
+        res = calc_compute({&quot;variables&quot;: v, &quot;transitions&quot;: t, &quot;properties&quot;: p, &quot;passed&quot;: passed})
+        if &quot;error&quot; not in res and res[&quot;pass_rate&quot;] &gt; 0.8:
+            over += 1
+    return f&quot;100 seeded model checks: {over} with a pass rate over 0.8 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;variables&#x27;: 2, &#x27;transitions&#x27;: 10, &#x27;properties&#x27;: 4, &#x27;passed&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 2 variables, 10 transitions, 4 properties with 2 passed gives state space 4, reachable states 4, pass rate 0.50000.
+Equation: 4 states from two to the power of 2 variables, with 4 reachable.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Model Checking Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded model checking calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded model checks: 25 with a pass rate over 0.8 and 75 at or under it.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre># model-checking-calculator-signature record 21: A Hundred Model Checking Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+
+def _binent(p1):
+    # Binary entropy in bits of a chance p1 (and its complement).
+    t = 0.0
+    for p in (p1, 1.0 - p1):
+        if p &gt; 0:
+            t -= p * math.log2(p)
+    return t
+
+def _entropy_list(ps, base):
+    tot = 0.0
+    lb = math.log(base)
+    for p in ps:
+        if p &gt; 0:
+            tot -= p * math.log(p) / lb
+    return tot
+
+def _runs_of(text):
+    # Count maximal runs of identical characters, by code point.
+    chars = list(text)
+    if not chars:
+        return 0
+    runs = 1
+    for i in range(1, len(chars)):
+        if chars[i] != chars[i - 1]:
+            runs += 1
+    return runs
+
+def calc_compute(inp):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    if not _is_whole(v) or v &lt; 0 or v &gt; 10:
+        return {&quot;error&quot;: &quot;The variable count must be a whole number from zero to ten.&quot;}
+    if not _is_whole(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The transition count must be a whole number that is not negative.&quot;}
+    if not _is_whole(p) or p &lt; 0:
+        return {&quot;error&quot;: &quot;The property count must be a whole number that is not negative.&quot;}
+    if not _is_whole(passed) or passed &lt; 0:
+        return {&quot;error&quot;: &quot;The passed count must be a whole number that is not negative.&quot;}
+    if passed &gt; p:
+        return {&quot;error&quot;: &quot;The passed count cannot be more than the property count.&quot;}
+    space = 2 ** int(v)
+    reach = min(space, 1 + int(t))
+    rate = 0.0 if p == 0 else _r5(passed / p)
+    return {&quot;variables&quot;: int(v), &quot;transitions&quot;: int(t), &quot;properties&quot;: int(p),
+            &quot;passed&quot;: int(passed), &quot;state_space&quot;: space, &quot;reachable&quot;: reach,
+            &quot;pass_rate&quot;: rate}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, {_fmt(inp.get(&#x27;transitions&#x27;))} transitions, &quot;
+            f&quot;{_fmt(inp.get(&#x27;properties&#x27;))} properties with {_fmt(inp.get(&#x27;passed&#x27;))} passed&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;{_fmt(res[&#x27;state_space&#x27;])} states from two to the power of &quot;
+            f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, with {_fmt(res[&#x27;reachable&#x27;])} reachable.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    return [f&quot;The state space is two to the power of {_fmt(v)}, which is {_fmt(res[&#x27;state_space&#x27;])}.&quot;,
+            f&quot;One start state plus {_fmt(t)} transitions can reach at most {_fmt(1 + t)} states, and the space holds {_fmt(res[&#x27;state_space&#x27;])}, so {_fmt(res[&#x27;reachable&#x27;])} are reachable.&quot;,
+            f&quot;The pass rate is {_fmt(passed)} passed over {_fmt(p)} properties, which is {_fmt(res[&#x27;pass_rate&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it back: {_fmt(res[&#x27;pass_rate&#x27;])} times {_fmt(inp.get(&#x27;properties&#x27;))} properties &quot;
+            f&quot;is {_fmt(_r5(res[&#x27;pass_rate&#x27;] * inp.get(&#x27;properties&#x27;)))} passed.&quot;)
+
+def alt_agrees(inp, res):
+    p = inp.get(&quot;properties&quot;)
+    if p == 0:
+        return res[&quot;pass_rate&quot;] == 0
+    return abs(res[&quot;pass_rate&quot;] * p - inp.get(&quot;passed&quot;)) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;state space {_fmt(res[&#x27;state_space&#x27;])}&quot;,
+            f&quot;reachable states {_fmt(res[&#x27;reachable&#x27;])}&quot;,
+            f&quot;pass rate {_fmt(res[&#x27;pass_rate&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        v = rng.randrange(1, 7)
+        t = rng.randrange(0, 51)
+        p = rng.randrange(1, 9)
+        passed = rng.randrange(0, p + 1)
+        res = calc_compute({&quot;variables&quot;: v, &quot;transitions&quot;: t, &quot;properties&quot;: p, &quot;passed&quot;: passed})
+        if &quot;error&quot; not in res and res[&quot;pass_rate&quot;] &gt; 0.8:
+            over += 1
+    return f&quot;100 seeded model checks: {over} with a pass rate over 0.8 and {100 - over} at or under it.&quot;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded model checks: 25 with a pass rate over 0.8 and 75 at or under it.</pre></li><li><h2>A Final Model Checking Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final model checking calculator gathers every measure at once, so the whole calculator can be seen in one worked example. 4 variables, 20 transitions, 8 properties with 4 passed gives state space 16, reachable states 16, pass rate 0.50000. All measures above come from the same inputs.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre># model-checking-calculator-signature record 22: A Final Model Checking Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+
+def _binent(p1):
+    # Binary entropy in bits of a chance p1 (and its complement).
+    t = 0.0
+    for p in (p1, 1.0 - p1):
+        if p &gt; 0:
+            t -= p * math.log2(p)
+    return t
+
+def _entropy_list(ps, base):
+    tot = 0.0
+    lb = math.log(base)
+    for p in ps:
+        if p &gt; 0:
+            tot -= p * math.log(p) / lb
+    return tot
+
+def _runs_of(text):
+    # Count maximal runs of identical characters, by code point.
+    chars = list(text)
+    if not chars:
+        return 0
+    runs = 1
+    for i in range(1, len(chars)):
+        if chars[i] != chars[i - 1]:
+            runs += 1
+    return runs
+
+def calc_compute(inp):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    if not _is_whole(v) or v &lt; 0 or v &gt; 10:
+        return {&quot;error&quot;: &quot;The variable count must be a whole number from zero to ten.&quot;}
+    if not _is_whole(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The transition count must be a whole number that is not negative.&quot;}
+    if not _is_whole(p) or p &lt; 0:
+        return {&quot;error&quot;: &quot;The property count must be a whole number that is not negative.&quot;}
+    if not _is_whole(passed) or passed &lt; 0:
+        return {&quot;error&quot;: &quot;The passed count must be a whole number that is not negative.&quot;}
+    if passed &gt; p:
+        return {&quot;error&quot;: &quot;The passed count cannot be more than the property count.&quot;}
+    space = 2 ** int(v)
+    reach = min(space, 1 + int(t))
+    rate = 0.0 if p == 0 else _r5(passed / p)
+    return {&quot;variables&quot;: int(v), &quot;transitions&quot;: int(t), &quot;properties&quot;: int(p),
+            &quot;passed&quot;: int(passed), &quot;state_space&quot;: space, &quot;reachable&quot;: reach,
+            &quot;pass_rate&quot;: rate}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, {_fmt(inp.get(&#x27;transitions&#x27;))} transitions, &quot;
+            f&quot;{_fmt(inp.get(&#x27;properties&#x27;))} properties with {_fmt(inp.get(&#x27;passed&#x27;))} passed&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;{_fmt(res[&#x27;state_space&#x27;])} states from two to the power of &quot;
+            f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, with {_fmt(res[&#x27;reachable&#x27;])} reachable.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    return [f&quot;The state space is two to the power of {_fmt(v)}, which is {_fmt(res[&#x27;state_space&#x27;])}.&quot;,
+            f&quot;One start state plus {_fmt(t)} transitions can reach at most {_fmt(1 + t)} states, and the space holds {_fmt(res[&#x27;state_space&#x27;])}, so {_fmt(res[&#x27;reachable&#x27;])} are reachable.&quot;,
+            f&quot;The pass rate is {_fmt(passed)} passed over {_fmt(p)} properties, which is {_fmt(res[&#x27;pass_rate&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it back: {_fmt(res[&#x27;pass_rate&#x27;])} times {_fmt(inp.get(&#x27;properties&#x27;))} properties &quot;
+            f&quot;is {_fmt(_r5(res[&#x27;pass_rate&#x27;] * inp.get(&#x27;properties&#x27;)))} passed.&quot;)
+
+def alt_agrees(inp, res):
+    p = inp.get(&quot;properties&quot;)
+    if p == 0:
+        return res[&quot;pass_rate&quot;] == 0
+    return abs(res[&quot;pass_rate&quot;] * p - inp.get(&quot;passed&quot;)) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;state space {_fmt(res[&#x27;state_space&#x27;])}&quot;,
+            f&quot;reachable states {_fmt(res[&#x27;reachable&#x27;])}&quot;,
+            f&quot;pass rate {_fmt(res[&#x27;pass_rate&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        v = rng.randrange(1, 7)
+        t = rng.randrange(0, 51)
+        p = rng.randrange(1, 9)
+        passed = rng.randrange(0, p + 1)
+        res = calc_compute({&quot;variables&quot;: v, &quot;transitions&quot;: t, &quot;properties&quot;: p, &quot;passed&quot;: passed})
+        if &quot;error&quot; not in res and res[&quot;pass_rate&quot;] &gt; 0.8:
+            over += 1
+    return f&quot;100 seeded model checks: {over} with a pass rate over 0.8 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;variables&#x27;: 4, &#x27;transitions&#x27;: 20, &#x27;properties&#x27;: 8, &#x27;passed&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 4 variables, 20 transitions, 8 properties with 4 passed gives state space 16, reachable states 16, pass rate 0.50000.
+Equation: 16 states from two to the power of 4 variables, with 16 reachable.
+All measures above come from the same inputs.</pre></li><li><h2>The Model Checking Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. 4 variables, 20 transitions, 8 properties with 4 passed gives state space 16, reachable states 16, pass rate 0.50000. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre># model-checking-calculator-signature record 23: The Model Checking Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+
+def _binent(p1):
+    # Binary entropy in bits of a chance p1 (and its complement).
+    t = 0.0
+    for p in (p1, 1.0 - p1):
+        if p &gt; 0:
+            t -= p * math.log2(p)
+    return t
+
+def _entropy_list(ps, base):
+    tot = 0.0
+    lb = math.log(base)
+    for p in ps:
+        if p &gt; 0:
+            tot -= p * math.log(p) / lb
+    return tot
+
+def _runs_of(text):
+    # Count maximal runs of identical characters, by code point.
+    chars = list(text)
+    if not chars:
+        return 0
+    runs = 1
+    for i in range(1, len(chars)):
+        if chars[i] != chars[i - 1]:
+            runs += 1
+    return runs
+
+def calc_compute(inp):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    if not _is_whole(v) or v &lt; 0 or v &gt; 10:
+        return {&quot;error&quot;: &quot;The variable count must be a whole number from zero to ten.&quot;}
+    if not _is_whole(t) or t &lt; 0:
+        return {&quot;error&quot;: &quot;The transition count must be a whole number that is not negative.&quot;}
+    if not _is_whole(p) or p &lt; 0:
+        return {&quot;error&quot;: &quot;The property count must be a whole number that is not negative.&quot;}
+    if not _is_whole(passed) or passed &lt; 0:
+        return {&quot;error&quot;: &quot;The passed count must be a whole number that is not negative.&quot;}
+    if passed &gt; p:
+        return {&quot;error&quot;: &quot;The passed count cannot be more than the property count.&quot;}
+    space = 2 ** int(v)
+    reach = min(space, 1 + int(t))
+    rate = 0.0 if p == 0 else _r5(passed / p)
+    return {&quot;variables&quot;: int(v), &quot;transitions&quot;: int(t), &quot;properties&quot;: int(p),
+            &quot;passed&quot;: int(passed), &quot;state_space&quot;: space, &quot;reachable&quot;: reach,
+            &quot;pass_rate&quot;: rate}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, {_fmt(inp.get(&#x27;transitions&#x27;))} transitions, &quot;
+            f&quot;{_fmt(inp.get(&#x27;properties&#x27;))} properties with {_fmt(inp.get(&#x27;passed&#x27;))} passed&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;{_fmt(res[&#x27;state_space&#x27;])} states from two to the power of &quot;
+            f&quot;{_fmt(inp.get(&#x27;variables&#x27;))} variables, with {_fmt(res[&#x27;reachable&#x27;])} reachable.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    v = inp.get(&quot;variables&quot;)
+    t = inp.get(&quot;transitions&quot;)
+    p = inp.get(&quot;properties&quot;)
+    passed = inp.get(&quot;passed&quot;)
+    return [f&quot;The state space is two to the power of {_fmt(v)}, which is {_fmt(res[&#x27;state_space&#x27;])}.&quot;,
+            f&quot;One start state plus {_fmt(t)} transitions can reach at most {_fmt(1 + t)} states, and the space holds {_fmt(res[&#x27;state_space&#x27;])}, so {_fmt(res[&#x27;reachable&#x27;])} are reachable.&quot;,
+            f&quot;The pass rate is {_fmt(passed)} passed over {_fmt(p)} properties, which is {_fmt(res[&#x27;pass_rate&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (f&quot;Work it back: {_fmt(res[&#x27;pass_rate&#x27;])} times {_fmt(inp.get(&#x27;properties&#x27;))} properties &quot;
+            f&quot;is {_fmt(_r5(res[&#x27;pass_rate&#x27;] * inp.get(&#x27;properties&#x27;)))} passed.&quot;)
+
+def alt_agrees(inp, res):
+    p = inp.get(&quot;properties&quot;)
+    if p == 0:
+        return res[&quot;pass_rate&quot;] == 0
+    return abs(res[&quot;pass_rate&quot;] * p - inp.get(&quot;passed&quot;)) &lt;= 0.00001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;state space {_fmt(res[&#x27;state_space&#x27;])}&quot;,
+            f&quot;reachable states {_fmt(res[&#x27;reachable&#x27;])}&quot;,
+            f&quot;pass rate {_fmt(res[&#x27;pass_rate&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        v = rng.randrange(1, 7)
+        t = rng.randrange(0, 51)
+        p = rng.randrange(1, 9)
+        passed = rng.randrange(0, p + 1)
+        res = calc_compute({&quot;variables&quot;: v, &quot;transitions&quot;: t, &quot;properties&quot;: p, &quot;passed&quot;: passed})
+        if &quot;error&quot; not in res and res[&quot;pass_rate&quot;] &gt; 0.8:
+            over += 1
+    return f&quot;100 seeded model checks: {over} with a pass rate over 0.8 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;variables&#x27;: 4, &#x27;transitions&#x27;: 20, &#x27;properties&#x27;: 8, &#x27;passed&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 4 variables, 20 transitions, 8 properties with 4 passed gives state space 16, reachable states 16, pass rate 0.50000.
+Equation: 16 states from two to the power of 4 variables, with 16 reachable.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Model Checking Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole model checking calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A Model Checking Calculator Is; The State Space; The Reachable States; The Pass Rate; No Variables at All; A Rejected Input; A Single Variable; A Large Model Checking Calculator; A Small Model Checking Calculator; A Whole-Number Model Checking Calculator; A Decimal-Sized Model; The State Space, Larger; The Reachable States, Again; Checking by Hand; Two Ways to the Same Answer; A Model Checking Calculator in the Workshop; The Pass Rate, Once More; A Long Model Check; The Model Check Doubled; The Model Check Halved; A Hundred Model Checking Calculators; A Final Model Checking Calculator; The Model Checking Calculator&#x27;s Limit.</p><p><b>Math proof:</b> Each variable can take two values, so the state space is two to the power of the variable count. From one start state, each transition can reach at most one new state, so the reachable states are the smaller of the state space and one more than the transition count. The pass rate is the passed count over the property count, and it is zero when no property is checked. Working the pass rate back over the property count returns the passed count, which is how the calculator is checked against itself.</p><p><b>Science proof:</b> Model checking tests a design by exploring its states instead of trusting a single run. A small state space can be explored in full, while a large one needs sampling or abstraction, which is why the calculator reports the space size first. The reachable count shows how much of the space the transitions can actually touch, and the pass rate shows how much of the checked behaviour holds.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A Model Checking Calculator Is; last: The Model Checking Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A Model Checking Calculator Is; last: The Model Checking Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

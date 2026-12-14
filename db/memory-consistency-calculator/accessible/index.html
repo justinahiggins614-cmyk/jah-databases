@@ -1,0 +1,2819 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Memory Consistency Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The Memory Consistency Calculator Database (Public)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. A memory consistency calculator takes the cores, the operations, and the constraints of a machine, and returns the operations per core, the constraint ratio, the orderings, and the consistency score. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/memory-consistency-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What A Memory Consistency Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One memory consistency calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. a machine with 8 cores, 10000 operations, and 500 constraints gives operations per core 1250, constraint ratio 5, orderings 28, consistency score 95.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre># memory-consistency-calculator record 1: What A Memory Consistency Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    cores = inp.get(&quot;cores&quot;)
+    ops = inp.get(&quot;operations&quot;)
+    cons = inp.get(&quot;constraints&quot;)
+    if not _is_whole(cores) or cores &lt; 1 or cores &gt; 1024:
+        return {&quot;error&quot;: &quot;The cores must be a whole number from one to one thousand and twenty-four.&quot;}
+    if not _is_whole(ops) or ops &lt; 100 or ops &gt; 1000000:
+        return {&quot;error&quot;: &quot;The operations must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(cons) or cons &lt; 0 or cons &gt; 10000:
+        return {&quot;error&quot;: &quot;The constraints must be a whole number from zero to ten thousand.&quot;}
+    per_core = _r5(ops / cores)
+    ratio = _r5(cons / ops * 100)
+    orderings = _r5(cores * (cores - 1) / 2)
+    score = _r5(100 - ratio)
+    return {&quot;cores&quot;: cores, &quot;operations&quot;: ops, &quot;constraints&quot;: cons,
+            &quot;ops_per_core&quot;: per_core, &quot;constraint_ratio&quot;: ratio,
+            &quot;orderings&quot;: orderings, &quot;consistency_score&quot;: score}
+def _inputs_phrase(inp):
+    return f&quot;a machine with {_fmt(inp.get(&#x27;cores&#x27;))} cores, {_fmt(inp.get(&#x27;operations&#x27;))} operations, and {_fmt(inp.get(&#x27;constraints&#x27;))} constraints&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; , f&quot;The constraint ratio is {_fmt(inp.get(&#x27;constraints&#x27;))} over {_fmt(inp.get(&#x27;operations&#x27;))} times one hundred, which is {_fmt(res[&#x27;constraint_ratio&#x27;])}.&quot; , f&quot;The orderings are {_fmt(inp.get(&#x27;cores&#x27;))} times {_fmt(inp.get(&#x27;cores&#x27;))} minus one over two, which is {_fmt(res[&#x27;orderings&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the consistency score the other way: one hundred minus the constraint ratio is {_fmt(_r5(100 - res[&#x27;constraint_ratio&#x27;]))}, which is the consistency score.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;consistency_score&quot;] - (100 - res[&quot;constraint_ratio&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;operations per core {_fmt(res[&#x27;ops_per_core&#x27;])}&quot;, f&quot;constraint ratio {_fmt(res[&#x27;constraint_ratio&#x27;])}&quot;, f&quot;orderings {_fmt(res[&#x27;orderings&#x27;])}&quot;, f&quot;consistency score {_fmt(res[&#x27;consistency_score&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;cores&quot;: rng.randrange(1, 1025), &quot;operations&quot;: rng.randrange(100, 1000001), &quot;constraints&quot;: rng.randrange(0, 10001)}
+        res = calc_compute(inp)
+        if res[&quot;orderings&quot;] &gt; 10000:
+            over += 1
+    return f&#x27;100 seeded memory consistency calculators: {over} over ten thousand orderings and {100 - over} at or under ten thousand orderings.&#x27;
+
+inputs = {&#x27;cores&#x27;: 8, &#x27;operations&#x27;: 10000, &#x27;constraints&#x27;: 500}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a machine with 8 cores, 10000 operations, and 500 constraints gives operations per core 1250, constraint ratio 5, orderings 28, consistency score 95.
+Equation: The operations per core are 10000 over 8, which is 1250.</pre></li><li><h2>The Operations Per Core</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the operations per core of a memory consistency calculator: the inputs below give the operations per core step by step. a machine with 16 cores, 20000 operations, and 1000 constraints gives operations per core 1250, constraint ratio 5, orderings 120, consistency score 95. The focus here is the operations per core: 1250.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre># memory-consistency-calculator record 2: The Operations Per Core
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    cores = inp.get(&quot;cores&quot;)
+    ops = inp.get(&quot;operations&quot;)
+    cons = inp.get(&quot;constraints&quot;)
+    if not _is_whole(cores) or cores &lt; 1 or cores &gt; 1024:
+        return {&quot;error&quot;: &quot;The cores must be a whole number from one to one thousand and twenty-four.&quot;}
+    if not _is_whole(ops) or ops &lt; 100 or ops &gt; 1000000:
+        return {&quot;error&quot;: &quot;The operations must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(cons) or cons &lt; 0 or cons &gt; 10000:
+        return {&quot;error&quot;: &quot;The constraints must be a whole number from zero to ten thousand.&quot;}
+    per_core = _r5(ops / cores)
+    ratio = _r5(cons / ops * 100)
+    orderings = _r5(cores * (cores - 1) / 2)
+    score = _r5(100 - ratio)
+    return {&quot;cores&quot;: cores, &quot;operations&quot;: ops, &quot;constraints&quot;: cons,
+            &quot;ops_per_core&quot;: per_core, &quot;constraint_ratio&quot;: ratio,
+            &quot;orderings&quot;: orderings, &quot;consistency_score&quot;: score}
+def _inputs_phrase(inp):
+    return f&quot;a machine with {_fmt(inp.get(&#x27;cores&#x27;))} cores, {_fmt(inp.get(&#x27;operations&#x27;))} operations, and {_fmt(inp.get(&#x27;constraints&#x27;))} constraints&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; , f&quot;The constraint ratio is {_fmt(inp.get(&#x27;constraints&#x27;))} over {_fmt(inp.get(&#x27;operations&#x27;))} times one hundred, which is {_fmt(res[&#x27;constraint_ratio&#x27;])}.&quot; , f&quot;The orderings are {_fmt(inp.get(&#x27;cores&#x27;))} times {_fmt(inp.get(&#x27;cores&#x27;))} minus one over two, which is {_fmt(res[&#x27;orderings&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the consistency score the other way: one hundred minus the constraint ratio is {_fmt(_r5(100 - res[&#x27;constraint_ratio&#x27;]))}, which is the consistency score.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;consistency_score&quot;] - (100 - res[&quot;constraint_ratio&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;operations per core {_fmt(res[&#x27;ops_per_core&#x27;])}&quot;, f&quot;constraint ratio {_fmt(res[&#x27;constraint_ratio&#x27;])}&quot;, f&quot;orderings {_fmt(res[&#x27;orderings&#x27;])}&quot;, f&quot;consistency score {_fmt(res[&#x27;consistency_score&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;cores&quot;: rng.randrange(1, 1025), &quot;operations&quot;: rng.randrange(100, 1000001), &quot;constraints&quot;: rng.randrange(0, 10001)}
+        res = calc_compute(inp)
+        if res[&quot;orderings&quot;] &gt; 10000:
+            over += 1
+    return f&#x27;100 seeded memory consistency calculators: {over} over ten thousand orderings and {100 - over} at or under ten thousand orderings.&#x27;
+
+inputs = {&#x27;cores&#x27;: 16, &#x27;operations&#x27;: 20000, &#x27;constraints&#x27;: 1000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;operations per core&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;ops_per_core&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a machine with 16 cores, 20000 operations, and 1000 constraints gives operations per core 1250, constraint ratio 5, orderings 120, consistency score 95.
+Equation: The operations per core are 20000 over 16, which is 1250.
+Focus: The focus here is the operations per core: 1250.</pre></li><li><h2>The Constraint Ratio</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the constraint ratio of a memory consistency calculator: the inputs below give the constraint ratio step by step. a machine with 4 cores, 5000 operations, and 250 constraints gives operations per core 1250, constraint ratio 5, orderings 6, consistency score 95. The focus here is the constraint ratio: 5.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre># memory-consistency-calculator record 3: The Constraint Ratio
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    cores = inp.get(&quot;cores&quot;)
+    ops = inp.get(&quot;operations&quot;)
+    cons = inp.get(&quot;constraints&quot;)
+    if not _is_whole(cores) or cores &lt; 1 or cores &gt; 1024:
+        return {&quot;error&quot;: &quot;The cores must be a whole number from one to one thousand and twenty-four.&quot;}
+    if not _is_whole(ops) or ops &lt; 100 or ops &gt; 1000000:
+        return {&quot;error&quot;: &quot;The operations must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(cons) or cons &lt; 0 or cons &gt; 10000:
+        return {&quot;error&quot;: &quot;The constraints must be a whole number from zero to ten thousand.&quot;}
+    per_core = _r5(ops / cores)
+    ratio = _r5(cons / ops * 100)
+    orderings = _r5(cores * (cores - 1) / 2)
+    score = _r5(100 - ratio)
+    return {&quot;cores&quot;: cores, &quot;operations&quot;: ops, &quot;constraints&quot;: cons,
+            &quot;ops_per_core&quot;: per_core, &quot;constraint_ratio&quot;: ratio,
+            &quot;orderings&quot;: orderings, &quot;consistency_score&quot;: score}
+def _inputs_phrase(inp):
+    return f&quot;a machine with {_fmt(inp.get(&#x27;cores&#x27;))} cores, {_fmt(inp.get(&#x27;operations&#x27;))} operations, and {_fmt(inp.get(&#x27;constraints&#x27;))} constraints&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; , f&quot;The constraint ratio is {_fmt(inp.get(&#x27;constraints&#x27;))} over {_fmt(inp.get(&#x27;operations&#x27;))} times one hundred, which is {_fmt(res[&#x27;constraint_ratio&#x27;])}.&quot; , f&quot;The orderings are {_fmt(inp.get(&#x27;cores&#x27;))} times {_fmt(inp.get(&#x27;cores&#x27;))} minus one over two, which is {_fmt(res[&#x27;orderings&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the consistency score the other way: one hundred minus the constraint ratio is {_fmt(_r5(100 - res[&#x27;constraint_ratio&#x27;]))}, which is the consistency score.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;consistency_score&quot;] - (100 - res[&quot;constraint_ratio&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;operations per core {_fmt(res[&#x27;ops_per_core&#x27;])}&quot;, f&quot;constraint ratio {_fmt(res[&#x27;constraint_ratio&#x27;])}&quot;, f&quot;orderings {_fmt(res[&#x27;orderings&#x27;])}&quot;, f&quot;consistency score {_fmt(res[&#x27;consistency_score&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;cores&quot;: rng.randrange(1, 1025), &quot;operations&quot;: rng.randrange(100, 1000001), &quot;constraints&quot;: rng.randrange(0, 10001)}
+        res = calc_compute(inp)
+        if res[&quot;orderings&quot;] &gt; 10000:
+            over += 1
+    return f&#x27;100 seeded memory consistency calculators: {over} over ten thousand orderings and {100 - over} at or under ten thousand orderings.&#x27;
+
+inputs = {&#x27;cores&#x27;: 4.0, &#x27;operations&#x27;: 5000.0, &#x27;constraints&#x27;: 250.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;constraint ratio&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;constraint_ratio&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a machine with 4 cores, 5000 operations, and 250 constraints gives operations per core 1250, constraint ratio 5, orderings 6, consistency score 95.
+Equation: The operations per core are 5000 over 4, which is 1250.
+Focus: The focus here is the constraint ratio: 5.</pre></li><li><h2>The Orderings</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the orderings of a memory consistency calculator: the inputs below give the orderings step by step. a machine with 12 cores, 15000 operations, and 750 constraints gives operations per core 1250, constraint ratio 5, orderings 66, consistency score 95. The focus here is the orderings: 66.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre># memory-consistency-calculator record 4: The Orderings
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    cores = inp.get(&quot;cores&quot;)
+    ops = inp.get(&quot;operations&quot;)
+    cons = inp.get(&quot;constraints&quot;)
+    if not _is_whole(cores) or cores &lt; 1 or cores &gt; 1024:
+        return {&quot;error&quot;: &quot;The cores must be a whole number from one to one thousand and twenty-four.&quot;}
+    if not _is_whole(ops) or ops &lt; 100 or ops &gt; 1000000:
+        return {&quot;error&quot;: &quot;The operations must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(cons) or cons &lt; 0 or cons &gt; 10000:
+        return {&quot;error&quot;: &quot;The constraints must be a whole number from zero to ten thousand.&quot;}
+    per_core = _r5(ops / cores)
+    ratio = _r5(cons / ops * 100)
+    orderings = _r5(cores * (cores - 1) / 2)
+    score = _r5(100 - ratio)
+    return {&quot;cores&quot;: cores, &quot;operations&quot;: ops, &quot;constraints&quot;: cons,
+            &quot;ops_per_core&quot;: per_core, &quot;constraint_ratio&quot;: ratio,
+            &quot;orderings&quot;: orderings, &quot;consistency_score&quot;: score}
+def _inputs_phrase(inp):
+    return f&quot;a machine with {_fmt(inp.get(&#x27;cores&#x27;))} cores, {_fmt(inp.get(&#x27;operations&#x27;))} operations, and {_fmt(inp.get(&#x27;constraints&#x27;))} constraints&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; , f&quot;The constraint ratio is {_fmt(inp.get(&#x27;constraints&#x27;))} over {_fmt(inp.get(&#x27;operations&#x27;))} times one hundred, which is {_fmt(res[&#x27;constraint_ratio&#x27;])}.&quot; , f&quot;The orderings are {_fmt(inp.get(&#x27;cores&#x27;))} times {_fmt(inp.get(&#x27;cores&#x27;))} minus one over two, which is {_fmt(res[&#x27;orderings&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the consistency score the other way: one hundred minus the constraint ratio is {_fmt(_r5(100 - res[&#x27;constraint_ratio&#x27;]))}, which is the consistency score.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;consistency_score&quot;] - (100 - res[&quot;constraint_ratio&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;operations per core {_fmt(res[&#x27;ops_per_core&#x27;])}&quot;, f&quot;constraint ratio {_fmt(res[&#x27;constraint_ratio&#x27;])}&quot;, f&quot;orderings {_fmt(res[&#x27;orderings&#x27;])}&quot;, f&quot;consistency score {_fmt(res[&#x27;consistency_score&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;cores&quot;: rng.randrange(1, 1025), &quot;operations&quot;: rng.randrange(100, 1000001), &quot;constraints&quot;: rng.randrange(0, 10001)}
+        res = calc_compute(inp)
+        if res[&quot;orderings&quot;] &gt; 10000:
+            over += 1
+    return f&#x27;100 seeded memory consistency calculators: {over} over ten thousand orderings and {100 - over} at or under ten thousand orderings.&#x27;
+
+inputs = {&#x27;cores&#x27;: 12, &#x27;operations&#x27;: 15000, &#x27;constraints&#x27;: 750}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;orderings&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;orderings&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a machine with 12 cores, 15000 operations, and 750 constraints gives operations per core 1250, constraint ratio 5, orderings 66, consistency score 95.
+Equation: The operations per core are 15000 over 12, which is 1250.
+Focus: The focus here is the orderings: 66.</pre></li><li><h2>A Quiet Machine</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. a machine with 1 cores, 100 operations, and 0 constraints gives operations per core 100, constraint ratio 0, orderings 0, consistency score 100.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre># memory-consistency-calculator record 5: A Quiet Machine
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    cores = inp.get(&quot;cores&quot;)
+    ops = inp.get(&quot;operations&quot;)
+    cons = inp.get(&quot;constraints&quot;)
+    if not _is_whole(cores) or cores &lt; 1 or cores &gt; 1024:
+        return {&quot;error&quot;: &quot;The cores must be a whole number from one to one thousand and twenty-four.&quot;}
+    if not _is_whole(ops) or ops &lt; 100 or ops &gt; 1000000:
+        return {&quot;error&quot;: &quot;The operations must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(cons) or cons &lt; 0 or cons &gt; 10000:
+        return {&quot;error&quot;: &quot;The constraints must be a whole number from zero to ten thousand.&quot;}
+    per_core = _r5(ops / cores)
+    ratio = _r5(cons / ops * 100)
+    orderings = _r5(cores * (cores - 1) / 2)
+    score = _r5(100 - ratio)
+    return {&quot;cores&quot;: cores, &quot;operations&quot;: ops, &quot;constraints&quot;: cons,
+            &quot;ops_per_core&quot;: per_core, &quot;constraint_ratio&quot;: ratio,
+            &quot;orderings&quot;: orderings, &quot;consistency_score&quot;: score}
+def _inputs_phrase(inp):
+    return f&quot;a machine with {_fmt(inp.get(&#x27;cores&#x27;))} cores, {_fmt(inp.get(&#x27;operations&#x27;))} operations, and {_fmt(inp.get(&#x27;constraints&#x27;))} constraints&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; , f&quot;The constraint ratio is {_fmt(inp.get(&#x27;constraints&#x27;))} over {_fmt(inp.get(&#x27;operations&#x27;))} times one hundred, which is {_fmt(res[&#x27;constraint_ratio&#x27;])}.&quot; , f&quot;The orderings are {_fmt(inp.get(&#x27;cores&#x27;))} times {_fmt(inp.get(&#x27;cores&#x27;))} minus one over two, which is {_fmt(res[&#x27;orderings&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the consistency score the other way: one hundred minus the constraint ratio is {_fmt(_r5(100 - res[&#x27;constraint_ratio&#x27;]))}, which is the consistency score.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;consistency_score&quot;] - (100 - res[&quot;constraint_ratio&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;operations per core {_fmt(res[&#x27;ops_per_core&#x27;])}&quot;, f&quot;constraint ratio {_fmt(res[&#x27;constraint_ratio&#x27;])}&quot;, f&quot;orderings {_fmt(res[&#x27;orderings&#x27;])}&quot;, f&quot;consistency score {_fmt(res[&#x27;consistency_score&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;cores&quot;: rng.randrange(1, 1025), &quot;operations&quot;: rng.randrange(100, 1000001), &quot;constraints&quot;: rng.randrange(0, 10001)}
+        res = calc_compute(inp)
+        if res[&quot;orderings&quot;] &gt; 10000:
+            over += 1
+    return f&#x27;100 seeded memory consistency calculators: {over} over ten thousand orderings and {100 - over} at or under ten thousand orderings.&#x27;
+
+inputs = {&#x27;cores&#x27;: 1, &#x27;operations&#x27;: 100, &#x27;constraints&#x27;: 0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a machine with 1 cores, 100 operations, and 0 constraints gives operations per core 100, constraint ratio 0, orderings 0, consistency score 100.
+Equation: The operations per core are 100 over 1, which is 100.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. a machine with 0 cores, 10000 operations, and 500 constraints is rejected: The cores must be a whole number from one to one thousand and twenty-four.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre># memory-consistency-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    cores = inp.get(&quot;cores&quot;)
+    ops = inp.get(&quot;operations&quot;)
+    cons = inp.get(&quot;constraints&quot;)
+    if not _is_whole(cores) or cores &lt; 1 or cores &gt; 1024:
+        return {&quot;error&quot;: &quot;The cores must be a whole number from one to one thousand and twenty-four.&quot;}
+    if not _is_whole(ops) or ops &lt; 100 or ops &gt; 1000000:
+        return {&quot;error&quot;: &quot;The operations must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(cons) or cons &lt; 0 or cons &gt; 10000:
+        return {&quot;error&quot;: &quot;The constraints must be a whole number from zero to ten thousand.&quot;}
+    per_core = _r5(ops / cores)
+    ratio = _r5(cons / ops * 100)
+    orderings = _r5(cores * (cores - 1) / 2)
+    score = _r5(100 - ratio)
+    return {&quot;cores&quot;: cores, &quot;operations&quot;: ops, &quot;constraints&quot;: cons,
+            &quot;ops_per_core&quot;: per_core, &quot;constraint_ratio&quot;: ratio,
+            &quot;orderings&quot;: orderings, &quot;consistency_score&quot;: score}
+def _inputs_phrase(inp):
+    return f&quot;a machine with {_fmt(inp.get(&#x27;cores&#x27;))} cores, {_fmt(inp.get(&#x27;operations&#x27;))} operations, and {_fmt(inp.get(&#x27;constraints&#x27;))} constraints&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; , f&quot;The constraint ratio is {_fmt(inp.get(&#x27;constraints&#x27;))} over {_fmt(inp.get(&#x27;operations&#x27;))} times one hundred, which is {_fmt(res[&#x27;constraint_ratio&#x27;])}.&quot; , f&quot;The orderings are {_fmt(inp.get(&#x27;cores&#x27;))} times {_fmt(inp.get(&#x27;cores&#x27;))} minus one over two, which is {_fmt(res[&#x27;orderings&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the consistency score the other way: one hundred minus the constraint ratio is {_fmt(_r5(100 - res[&#x27;constraint_ratio&#x27;]))}, which is the consistency score.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;consistency_score&quot;] - (100 - res[&quot;constraint_ratio&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;operations per core {_fmt(res[&#x27;ops_per_core&#x27;])}&quot;, f&quot;constraint ratio {_fmt(res[&#x27;constraint_ratio&#x27;])}&quot;, f&quot;orderings {_fmt(res[&#x27;orderings&#x27;])}&quot;, f&quot;consistency score {_fmt(res[&#x27;consistency_score&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;cores&quot;: rng.randrange(1, 1025), &quot;operations&quot;: rng.randrange(100, 1000001), &quot;constraints&quot;: rng.randrange(0, 10001)}
+        res = calc_compute(inp)
+        if res[&quot;orderings&quot;] &gt; 10000:
+            over += 1
+    return f&#x27;100 seeded memory consistency calculators: {over} over ten thousand orderings and {100 - over} at or under ten thousand orderings.&#x27;
+
+inputs = {&#x27;cores&#x27;: 0, &#x27;operations&#x27;: 10000, &#x27;constraints&#x27;: 500}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a machine with 0 cores, 10000 operations, and 500 constraints is rejected: The cores must be a whole number from one to one thousand and twenty-four.</pre></li><li><h2>The Largest Machine</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. a machine with 1024 cores, 1000000 operations, and 10000 constraints gives operations per core 976.56250, constraint ratio 1, orderings 523776, consistency score 99.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre># memory-consistency-calculator record 7: The Largest Machine
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    cores = inp.get(&quot;cores&quot;)
+    ops = inp.get(&quot;operations&quot;)
+    cons = inp.get(&quot;constraints&quot;)
+    if not _is_whole(cores) or cores &lt; 1 or cores &gt; 1024:
+        return {&quot;error&quot;: &quot;The cores must be a whole number from one to one thousand and twenty-four.&quot;}
+    if not _is_whole(ops) or ops &lt; 100 or ops &gt; 1000000:
+        return {&quot;error&quot;: &quot;The operations must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(cons) or cons &lt; 0 or cons &gt; 10000:
+        return {&quot;error&quot;: &quot;The constraints must be a whole number from zero to ten thousand.&quot;}
+    per_core = _r5(ops / cores)
+    ratio = _r5(cons / ops * 100)
+    orderings = _r5(cores * (cores - 1) / 2)
+    score = _r5(100 - ratio)
+    return {&quot;cores&quot;: cores, &quot;operations&quot;: ops, &quot;constraints&quot;: cons,
+            &quot;ops_per_core&quot;: per_core, &quot;constraint_ratio&quot;: ratio,
+            &quot;orderings&quot;: orderings, &quot;consistency_score&quot;: score}
+def _inputs_phrase(inp):
+    return f&quot;a machine with {_fmt(inp.get(&#x27;cores&#x27;))} cores, {_fmt(inp.get(&#x27;operations&#x27;))} operations, and {_fmt(inp.get(&#x27;constraints&#x27;))} constraints&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; , f&quot;The constraint ratio is {_fmt(inp.get(&#x27;constraints&#x27;))} over {_fmt(inp.get(&#x27;operations&#x27;))} times one hundred, which is {_fmt(res[&#x27;constraint_ratio&#x27;])}.&quot; , f&quot;The orderings are {_fmt(inp.get(&#x27;cores&#x27;))} times {_fmt(inp.get(&#x27;cores&#x27;))} minus one over two, which is {_fmt(res[&#x27;orderings&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the consistency score the other way: one hundred minus the constraint ratio is {_fmt(_r5(100 - res[&#x27;constraint_ratio&#x27;]))}, which is the consistency score.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;consistency_score&quot;] - (100 - res[&quot;constraint_ratio&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;operations per core {_fmt(res[&#x27;ops_per_core&#x27;])}&quot;, f&quot;constraint ratio {_fmt(res[&#x27;constraint_ratio&#x27;])}&quot;, f&quot;orderings {_fmt(res[&#x27;orderings&#x27;])}&quot;, f&quot;consistency score {_fmt(res[&#x27;consistency_score&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;cores&quot;: rng.randrange(1, 1025), &quot;operations&quot;: rng.randrange(100, 1000001), &quot;constraints&quot;: rng.randrange(0, 10001)}
+        res = calc_compute(inp)
+        if res[&quot;orderings&quot;] &gt; 10000:
+            over += 1
+    return f&#x27;100 seeded memory consistency calculators: {over} over ten thousand orderings and {100 - over} at or under ten thousand orderings.&#x27;
+
+inputs = {&#x27;cores&#x27;: 1024, &#x27;operations&#x27;: 1000000, &#x27;constraints&#x27;: 10000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a machine with 1024 cores, 1000000 operations, and 10000 constraints gives operations per core 976.56250, constraint ratio 1, orderings 523776, consistency score 99.
+Equation: The operations per core are 1000000 over 1024, which is 976.56250.</pre></li><li><h2>A Large Memory Consistency Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large memory consistency calculator follows the same rules as a small one: only the size changes. a machine with 512 cores, 500000 operations, and 5000 constraints gives operations per core 976.56250, constraint ratio 1, orderings 130816, consistency score 99.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre># memory-consistency-calculator record 8: A Large Memory Consistency Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    cores = inp.get(&quot;cores&quot;)
+    ops = inp.get(&quot;operations&quot;)
+    cons = inp.get(&quot;constraints&quot;)
+    if not _is_whole(cores) or cores &lt; 1 or cores &gt; 1024:
+        return {&quot;error&quot;: &quot;The cores must be a whole number from one to one thousand and twenty-four.&quot;}
+    if not _is_whole(ops) or ops &lt; 100 or ops &gt; 1000000:
+        return {&quot;error&quot;: &quot;The operations must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(cons) or cons &lt; 0 or cons &gt; 10000:
+        return {&quot;error&quot;: &quot;The constraints must be a whole number from zero to ten thousand.&quot;}
+    per_core = _r5(ops / cores)
+    ratio = _r5(cons / ops * 100)
+    orderings = _r5(cores * (cores - 1) / 2)
+    score = _r5(100 - ratio)
+    return {&quot;cores&quot;: cores, &quot;operations&quot;: ops, &quot;constraints&quot;: cons,
+            &quot;ops_per_core&quot;: per_core, &quot;constraint_ratio&quot;: ratio,
+            &quot;orderings&quot;: orderings, &quot;consistency_score&quot;: score}
+def _inputs_phrase(inp):
+    return f&quot;a machine with {_fmt(inp.get(&#x27;cores&#x27;))} cores, {_fmt(inp.get(&#x27;operations&#x27;))} operations, and {_fmt(inp.get(&#x27;constraints&#x27;))} constraints&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; , f&quot;The constraint ratio is {_fmt(inp.get(&#x27;constraints&#x27;))} over {_fmt(inp.get(&#x27;operations&#x27;))} times one hundred, which is {_fmt(res[&#x27;constraint_ratio&#x27;])}.&quot; , f&quot;The orderings are {_fmt(inp.get(&#x27;cores&#x27;))} times {_fmt(inp.get(&#x27;cores&#x27;))} minus one over two, which is {_fmt(res[&#x27;orderings&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the consistency score the other way: one hundred minus the constraint ratio is {_fmt(_r5(100 - res[&#x27;constraint_ratio&#x27;]))}, which is the consistency score.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;consistency_score&quot;] - (100 - res[&quot;constraint_ratio&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;operations per core {_fmt(res[&#x27;ops_per_core&#x27;])}&quot;, f&quot;constraint ratio {_fmt(res[&#x27;constraint_ratio&#x27;])}&quot;, f&quot;orderings {_fmt(res[&#x27;orderings&#x27;])}&quot;, f&quot;consistency score {_fmt(res[&#x27;consistency_score&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;cores&quot;: rng.randrange(1, 1025), &quot;operations&quot;: rng.randrange(100, 1000001), &quot;constraints&quot;: rng.randrange(0, 10001)}
+        res = calc_compute(inp)
+        if res[&quot;orderings&quot;] &gt; 10000:
+            over += 1
+    return f&#x27;100 seeded memory consistency calculators: {over} over ten thousand orderings and {100 - over} at or under ten thousand orderings.&#x27;
+
+inputs = {&#x27;cores&#x27;: 512, &#x27;operations&#x27;: 500000, &#x27;constraints&#x27;: 5000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a machine with 512 cores, 500000 operations, and 5000 constraints gives operations per core 976.56250, constraint ratio 1, orderings 130816, consistency score 99.
+Equation: The operations per core are 500000 over 512, which is 976.56250.</pre></li><li><h2>A Small Memory Consistency Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small memory consistency calculator follows the same rules as a large one: only the size changes. a machine with 2 cores, 200 operations, and 10 constraints gives operations per core 100, constraint ratio 5, orderings 1, consistency score 95.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre># memory-consistency-calculator record 9: A Small Memory Consistency Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    cores = inp.get(&quot;cores&quot;)
+    ops = inp.get(&quot;operations&quot;)
+    cons = inp.get(&quot;constraints&quot;)
+    if not _is_whole(cores) or cores &lt; 1 or cores &gt; 1024:
+        return {&quot;error&quot;: &quot;The cores must be a whole number from one to one thousand and twenty-four.&quot;}
+    if not _is_whole(ops) or ops &lt; 100 or ops &gt; 1000000:
+        return {&quot;error&quot;: &quot;The operations must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(cons) or cons &lt; 0 or cons &gt; 10000:
+        return {&quot;error&quot;: &quot;The constraints must be a whole number from zero to ten thousand.&quot;}
+    per_core = _r5(ops / cores)
+    ratio = _r5(cons / ops * 100)
+    orderings = _r5(cores * (cores - 1) / 2)
+    score = _r5(100 - ratio)
+    return {&quot;cores&quot;: cores, &quot;operations&quot;: ops, &quot;constraints&quot;: cons,
+            &quot;ops_per_core&quot;: per_core, &quot;constraint_ratio&quot;: ratio,
+            &quot;orderings&quot;: orderings, &quot;consistency_score&quot;: score}
+def _inputs_phrase(inp):
+    return f&quot;a machine with {_fmt(inp.get(&#x27;cores&#x27;))} cores, {_fmt(inp.get(&#x27;operations&#x27;))} operations, and {_fmt(inp.get(&#x27;constraints&#x27;))} constraints&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; , f&quot;The constraint ratio is {_fmt(inp.get(&#x27;constraints&#x27;))} over {_fmt(inp.get(&#x27;operations&#x27;))} times one hundred, which is {_fmt(res[&#x27;constraint_ratio&#x27;])}.&quot; , f&quot;The orderings are {_fmt(inp.get(&#x27;cores&#x27;))} times {_fmt(inp.get(&#x27;cores&#x27;))} minus one over two, which is {_fmt(res[&#x27;orderings&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the consistency score the other way: one hundred minus the constraint ratio is {_fmt(_r5(100 - res[&#x27;constraint_ratio&#x27;]))}, which is the consistency score.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;consistency_score&quot;] - (100 - res[&quot;constraint_ratio&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;operations per core {_fmt(res[&#x27;ops_per_core&#x27;])}&quot;, f&quot;constraint ratio {_fmt(res[&#x27;constraint_ratio&#x27;])}&quot;, f&quot;orderings {_fmt(res[&#x27;orderings&#x27;])}&quot;, f&quot;consistency score {_fmt(res[&#x27;consistency_score&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;cores&quot;: rng.randrange(1, 1025), &quot;operations&quot;: rng.randrange(100, 1000001), &quot;constraints&quot;: rng.randrange(0, 10001)}
+        res = calc_compute(inp)
+        if res[&quot;orderings&quot;] &gt; 10000:
+            over += 1
+    return f&#x27;100 seeded memory consistency calculators: {over} over ten thousand orderings and {100 - over} at or under ten thousand orderings.&#x27;
+
+inputs = {&#x27;cores&#x27;: 2, &#x27;operations&#x27;: 200, &#x27;constraints&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a machine with 2 cores, 200 operations, and 10 constraints gives operations per core 100, constraint ratio 5, orderings 1, consistency score 95.
+Equation: The operations per core are 200 over 2, which is 100.</pre></li><li><h2>A Whole-Number Memory Consistency Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. a machine with 32 cores, 32000 operations, and 1600 constraints gives operations per core 1000, constraint ratio 5, orderings 496, consistency score 95.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre># memory-consistency-calculator record 10: A Whole-Number Memory Consistency Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    cores = inp.get(&quot;cores&quot;)
+    ops = inp.get(&quot;operations&quot;)
+    cons = inp.get(&quot;constraints&quot;)
+    if not _is_whole(cores) or cores &lt; 1 or cores &gt; 1024:
+        return {&quot;error&quot;: &quot;The cores must be a whole number from one to one thousand and twenty-four.&quot;}
+    if not _is_whole(ops) or ops &lt; 100 or ops &gt; 1000000:
+        return {&quot;error&quot;: &quot;The operations must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(cons) or cons &lt; 0 or cons &gt; 10000:
+        return {&quot;error&quot;: &quot;The constraints must be a whole number from zero to ten thousand.&quot;}
+    per_core = _r5(ops / cores)
+    ratio = _r5(cons / ops * 100)
+    orderings = _r5(cores * (cores - 1) / 2)
+    score = _r5(100 - ratio)
+    return {&quot;cores&quot;: cores, &quot;operations&quot;: ops, &quot;constraints&quot;: cons,
+            &quot;ops_per_core&quot;: per_core, &quot;constraint_ratio&quot;: ratio,
+            &quot;orderings&quot;: orderings, &quot;consistency_score&quot;: score}
+def _inputs_phrase(inp):
+    return f&quot;a machine with {_fmt(inp.get(&#x27;cores&#x27;))} cores, {_fmt(inp.get(&#x27;operations&#x27;))} operations, and {_fmt(inp.get(&#x27;constraints&#x27;))} constraints&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; , f&quot;The constraint ratio is {_fmt(inp.get(&#x27;constraints&#x27;))} over {_fmt(inp.get(&#x27;operations&#x27;))} times one hundred, which is {_fmt(res[&#x27;constraint_ratio&#x27;])}.&quot; , f&quot;The orderings are {_fmt(inp.get(&#x27;cores&#x27;))} times {_fmt(inp.get(&#x27;cores&#x27;))} minus one over two, which is {_fmt(res[&#x27;orderings&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the consistency score the other way: one hundred minus the constraint ratio is {_fmt(_r5(100 - res[&#x27;constraint_ratio&#x27;]))}, which is the consistency score.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;consistency_score&quot;] - (100 - res[&quot;constraint_ratio&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;operations per core {_fmt(res[&#x27;ops_per_core&#x27;])}&quot;, f&quot;constraint ratio {_fmt(res[&#x27;constraint_ratio&#x27;])}&quot;, f&quot;orderings {_fmt(res[&#x27;orderings&#x27;])}&quot;, f&quot;consistency score {_fmt(res[&#x27;consistency_score&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;cores&quot;: rng.randrange(1, 1025), &quot;operations&quot;: rng.randrange(100, 1000001), &quot;constraints&quot;: rng.randrange(0, 10001)}
+        res = calc_compute(inp)
+        if res[&quot;orderings&quot;] &gt; 10000:
+            over += 1
+    return f&#x27;100 seeded memory consistency calculators: {over} over ten thousand orderings and {100 - over} at or under ten thousand orderings.&#x27;
+
+inputs = {&#x27;cores&#x27;: 32, &#x27;operations&#x27;: 32000, &#x27;constraints&#x27;: 1600}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a machine with 32 cores, 32000 operations, and 1600 constraints gives operations per core 1000, constraint ratio 5, orderings 496, consistency score 95.
+Equation: The operations per core are 32000 over 32, which is 1000.</pre></li><li><h2>A Decimal Machine</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. a machine with 24 cores, 24000 operations, and 1200 constraints gives operations per core 1000, constraint ratio 5, orderings 276, consistency score 95.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre># memory-consistency-calculator record 11: A Decimal Machine
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    cores = inp.get(&quot;cores&quot;)
+    ops = inp.get(&quot;operations&quot;)
+    cons = inp.get(&quot;constraints&quot;)
+    if not _is_whole(cores) or cores &lt; 1 or cores &gt; 1024:
+        return {&quot;error&quot;: &quot;The cores must be a whole number from one to one thousand and twenty-four.&quot;}
+    if not _is_whole(ops) or ops &lt; 100 or ops &gt; 1000000:
+        return {&quot;error&quot;: &quot;The operations must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(cons) or cons &lt; 0 or cons &gt; 10000:
+        return {&quot;error&quot;: &quot;The constraints must be a whole number from zero to ten thousand.&quot;}
+    per_core = _r5(ops / cores)
+    ratio = _r5(cons / ops * 100)
+    orderings = _r5(cores * (cores - 1) / 2)
+    score = _r5(100 - ratio)
+    return {&quot;cores&quot;: cores, &quot;operations&quot;: ops, &quot;constraints&quot;: cons,
+            &quot;ops_per_core&quot;: per_core, &quot;constraint_ratio&quot;: ratio,
+            &quot;orderings&quot;: orderings, &quot;consistency_score&quot;: score}
+def _inputs_phrase(inp):
+    return f&quot;a machine with {_fmt(inp.get(&#x27;cores&#x27;))} cores, {_fmt(inp.get(&#x27;operations&#x27;))} operations, and {_fmt(inp.get(&#x27;constraints&#x27;))} constraints&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; , f&quot;The constraint ratio is {_fmt(inp.get(&#x27;constraints&#x27;))} over {_fmt(inp.get(&#x27;operations&#x27;))} times one hundred, which is {_fmt(res[&#x27;constraint_ratio&#x27;])}.&quot; , f&quot;The orderings are {_fmt(inp.get(&#x27;cores&#x27;))} times {_fmt(inp.get(&#x27;cores&#x27;))} minus one over two, which is {_fmt(res[&#x27;orderings&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the consistency score the other way: one hundred minus the constraint ratio is {_fmt(_r5(100 - res[&#x27;constraint_ratio&#x27;]))}, which is the consistency score.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;consistency_score&quot;] - (100 - res[&quot;constraint_ratio&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;operations per core {_fmt(res[&#x27;ops_per_core&#x27;])}&quot;, f&quot;constraint ratio {_fmt(res[&#x27;constraint_ratio&#x27;])}&quot;, f&quot;orderings {_fmt(res[&#x27;orderings&#x27;])}&quot;, f&quot;consistency score {_fmt(res[&#x27;consistency_score&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;cores&quot;: rng.randrange(1, 1025), &quot;operations&quot;: rng.randrange(100, 1000001), &quot;constraints&quot;: rng.randrange(0, 10001)}
+        res = calc_compute(inp)
+        if res[&quot;orderings&quot;] &gt; 10000:
+            over += 1
+    return f&#x27;100 seeded memory consistency calculators: {over} over ten thousand orderings and {100 - over} at or under ten thousand orderings.&#x27;
+
+inputs = {&#x27;cores&#x27;: 24, &#x27;operations&#x27;: 24000, &#x27;constraints&#x27;: 1200}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a machine with 24 cores, 24000 operations, and 1200 constraints gives operations per core 1000, constraint ratio 5, orderings 276, consistency score 95.
+Equation: The operations per core are 24000 over 24, which is 1000.</pre></li><li><h2>The Consistency Score</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the consistency score of a memory consistency calculator: the inputs below give the consistency score step by step. a machine with 16 cores, 20000 operations, and 1000 constraints gives operations per core 1250, constraint ratio 5, orderings 120, consistency score 95. The focus here is the consistency score: 95.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre># memory-consistency-calculator record 12: The Consistency Score
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    cores = inp.get(&quot;cores&quot;)
+    ops = inp.get(&quot;operations&quot;)
+    cons = inp.get(&quot;constraints&quot;)
+    if not _is_whole(cores) or cores &lt; 1 or cores &gt; 1024:
+        return {&quot;error&quot;: &quot;The cores must be a whole number from one to one thousand and twenty-four.&quot;}
+    if not _is_whole(ops) or ops &lt; 100 or ops &gt; 1000000:
+        return {&quot;error&quot;: &quot;The operations must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(cons) or cons &lt; 0 or cons &gt; 10000:
+        return {&quot;error&quot;: &quot;The constraints must be a whole number from zero to ten thousand.&quot;}
+    per_core = _r5(ops / cores)
+    ratio = _r5(cons / ops * 100)
+    orderings = _r5(cores * (cores - 1) / 2)
+    score = _r5(100 - ratio)
+    return {&quot;cores&quot;: cores, &quot;operations&quot;: ops, &quot;constraints&quot;: cons,
+            &quot;ops_per_core&quot;: per_core, &quot;constraint_ratio&quot;: ratio,
+            &quot;orderings&quot;: orderings, &quot;consistency_score&quot;: score}
+def _inputs_phrase(inp):
+    return f&quot;a machine with {_fmt(inp.get(&#x27;cores&#x27;))} cores, {_fmt(inp.get(&#x27;operations&#x27;))} operations, and {_fmt(inp.get(&#x27;constraints&#x27;))} constraints&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; , f&quot;The constraint ratio is {_fmt(inp.get(&#x27;constraints&#x27;))} over {_fmt(inp.get(&#x27;operations&#x27;))} times one hundred, which is {_fmt(res[&#x27;constraint_ratio&#x27;])}.&quot; , f&quot;The orderings are {_fmt(inp.get(&#x27;cores&#x27;))} times {_fmt(inp.get(&#x27;cores&#x27;))} minus one over two, which is {_fmt(res[&#x27;orderings&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the consistency score the other way: one hundred minus the constraint ratio is {_fmt(_r5(100 - res[&#x27;constraint_ratio&#x27;]))}, which is the consistency score.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;consistency_score&quot;] - (100 - res[&quot;constraint_ratio&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;operations per core {_fmt(res[&#x27;ops_per_core&#x27;])}&quot;, f&quot;constraint ratio {_fmt(res[&#x27;constraint_ratio&#x27;])}&quot;, f&quot;orderings {_fmt(res[&#x27;orderings&#x27;])}&quot;, f&quot;consistency score {_fmt(res[&#x27;consistency_score&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;cores&quot;: rng.randrange(1, 1025), &quot;operations&quot;: rng.randrange(100, 1000001), &quot;constraints&quot;: rng.randrange(0, 10001)}
+        res = calc_compute(inp)
+        if res[&quot;orderings&quot;] &gt; 10000:
+            over += 1
+    return f&#x27;100 seeded memory consistency calculators: {over} over ten thousand orderings and {100 - over} at or under ten thousand orderings.&#x27;
+
+inputs = {&#x27;cores&#x27;: 16, &#x27;operations&#x27;: 20000, &#x27;constraints&#x27;: 1000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;consistency score&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;consistency_score&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a machine with 16 cores, 20000 operations, and 1000 constraints gives operations per core 1250, constraint ratio 5, orderings 120, consistency score 95.
+Equation: The operations per core are 20000 over 16, which is 1250.
+Focus: The focus here is the consistency score: 95.</pre></li><li><h2>The Operations Per Core, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the operations per core, again of a memory consistency calculator: the inputs below give the operations per core, again step by step. a machine with 4 cores, 5000 operations, and 250 constraints gives operations per core 1250, constraint ratio 5, orderings 6, consistency score 95. The focus here is the operations per core, again: 1250.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre># memory-consistency-calculator record 13: The Operations Per Core, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    cores = inp.get(&quot;cores&quot;)
+    ops = inp.get(&quot;operations&quot;)
+    cons = inp.get(&quot;constraints&quot;)
+    if not _is_whole(cores) or cores &lt; 1 or cores &gt; 1024:
+        return {&quot;error&quot;: &quot;The cores must be a whole number from one to one thousand and twenty-four.&quot;}
+    if not _is_whole(ops) or ops &lt; 100 or ops &gt; 1000000:
+        return {&quot;error&quot;: &quot;The operations must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(cons) or cons &lt; 0 or cons &gt; 10000:
+        return {&quot;error&quot;: &quot;The constraints must be a whole number from zero to ten thousand.&quot;}
+    per_core = _r5(ops / cores)
+    ratio = _r5(cons / ops * 100)
+    orderings = _r5(cores * (cores - 1) / 2)
+    score = _r5(100 - ratio)
+    return {&quot;cores&quot;: cores, &quot;operations&quot;: ops, &quot;constraints&quot;: cons,
+            &quot;ops_per_core&quot;: per_core, &quot;constraint_ratio&quot;: ratio,
+            &quot;orderings&quot;: orderings, &quot;consistency_score&quot;: score}
+def _inputs_phrase(inp):
+    return f&quot;a machine with {_fmt(inp.get(&#x27;cores&#x27;))} cores, {_fmt(inp.get(&#x27;operations&#x27;))} operations, and {_fmt(inp.get(&#x27;constraints&#x27;))} constraints&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; , f&quot;The constraint ratio is {_fmt(inp.get(&#x27;constraints&#x27;))} over {_fmt(inp.get(&#x27;operations&#x27;))} times one hundred, which is {_fmt(res[&#x27;constraint_ratio&#x27;])}.&quot; , f&quot;The orderings are {_fmt(inp.get(&#x27;cores&#x27;))} times {_fmt(inp.get(&#x27;cores&#x27;))} minus one over two, which is {_fmt(res[&#x27;orderings&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the consistency score the other way: one hundred minus the constraint ratio is {_fmt(_r5(100 - res[&#x27;constraint_ratio&#x27;]))}, which is the consistency score.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;consistency_score&quot;] - (100 - res[&quot;constraint_ratio&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;operations per core {_fmt(res[&#x27;ops_per_core&#x27;])}&quot;, f&quot;constraint ratio {_fmt(res[&#x27;constraint_ratio&#x27;])}&quot;, f&quot;orderings {_fmt(res[&#x27;orderings&#x27;])}&quot;, f&quot;consistency score {_fmt(res[&#x27;consistency_score&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;cores&quot;: rng.randrange(1, 1025), &quot;operations&quot;: rng.randrange(100, 1000001), &quot;constraints&quot;: rng.randrange(0, 10001)}
+        res = calc_compute(inp)
+        if res[&quot;orderings&quot;] &gt; 10000:
+            over += 1
+    return f&#x27;100 seeded memory consistency calculators: {over} over ten thousand orderings and {100 - over} at or under ten thousand orderings.&#x27;
+
+inputs = {&#x27;cores&#x27;: 4.0, &#x27;operations&#x27;: 5000.0, &#x27;constraints&#x27;: 250.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;operations per core, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;ops_per_core&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a machine with 4 cores, 5000 operations, and 250 constraints gives operations per core 1250, constraint ratio 5, orderings 6, consistency score 95.
+Equation: The operations per core are 5000 over 4, which is 1250.
+Focus: The focus here is the operations per core, again: 1250.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. a machine with 8 cores, 10000 operations, and 500 constraints gives operations per core 1250, constraint ratio 5, orderings 28, consistency score 95.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre># memory-consistency-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    cores = inp.get(&quot;cores&quot;)
+    ops = inp.get(&quot;operations&quot;)
+    cons = inp.get(&quot;constraints&quot;)
+    if not _is_whole(cores) or cores &lt; 1 or cores &gt; 1024:
+        return {&quot;error&quot;: &quot;The cores must be a whole number from one to one thousand and twenty-four.&quot;}
+    if not _is_whole(ops) or ops &lt; 100 or ops &gt; 1000000:
+        return {&quot;error&quot;: &quot;The operations must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(cons) or cons &lt; 0 or cons &gt; 10000:
+        return {&quot;error&quot;: &quot;The constraints must be a whole number from zero to ten thousand.&quot;}
+    per_core = _r5(ops / cores)
+    ratio = _r5(cons / ops * 100)
+    orderings = _r5(cores * (cores - 1) / 2)
+    score = _r5(100 - ratio)
+    return {&quot;cores&quot;: cores, &quot;operations&quot;: ops, &quot;constraints&quot;: cons,
+            &quot;ops_per_core&quot;: per_core, &quot;constraint_ratio&quot;: ratio,
+            &quot;orderings&quot;: orderings, &quot;consistency_score&quot;: score}
+def _inputs_phrase(inp):
+    return f&quot;a machine with {_fmt(inp.get(&#x27;cores&#x27;))} cores, {_fmt(inp.get(&#x27;operations&#x27;))} operations, and {_fmt(inp.get(&#x27;constraints&#x27;))} constraints&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; , f&quot;The constraint ratio is {_fmt(inp.get(&#x27;constraints&#x27;))} over {_fmt(inp.get(&#x27;operations&#x27;))} times one hundred, which is {_fmt(res[&#x27;constraint_ratio&#x27;])}.&quot; , f&quot;The orderings are {_fmt(inp.get(&#x27;cores&#x27;))} times {_fmt(inp.get(&#x27;cores&#x27;))} minus one over two, which is {_fmt(res[&#x27;orderings&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the consistency score the other way: one hundred minus the constraint ratio is {_fmt(_r5(100 - res[&#x27;constraint_ratio&#x27;]))}, which is the consistency score.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;consistency_score&quot;] - (100 - res[&quot;constraint_ratio&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;operations per core {_fmt(res[&#x27;ops_per_core&#x27;])}&quot;, f&quot;constraint ratio {_fmt(res[&#x27;constraint_ratio&#x27;])}&quot;, f&quot;orderings {_fmt(res[&#x27;orderings&#x27;])}&quot;, f&quot;consistency score {_fmt(res[&#x27;consistency_score&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;cores&quot;: rng.randrange(1, 1025), &quot;operations&quot;: rng.randrange(100, 1000001), &quot;constraints&quot;: rng.randrange(0, 10001)}
+        res = calc_compute(inp)
+        if res[&quot;orderings&quot;] &gt; 10000:
+            over += 1
+    return f&#x27;100 seeded memory consistency calculators: {over} over ten thousand orderings and {100 - over} at or under ten thousand orderings.&#x27;
+
+inputs = {&#x27;cores&#x27;: 8, &#x27;operations&#x27;: 10000, &#x27;constraints&#x27;: 500}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: a machine with 8 cores, 10000 operations, and 500 constraints gives operations per core 1250, constraint ratio 5, orderings 28, consistency score 95.
+Equation: The operations per core are 10000 over 8, which is 1250.
+Step: The operations per core are 10000 over 8, which is 1250.
+Step: The constraint ratio is 500 over 10000 times one hundred, which is 5.
+Step: The orderings are 8 times 8 minus one over two, which is 28.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. a machine with 8 cores, 10000 operations, and 500 constraints gives operations per core 1250, constraint ratio 5, orderings 28, consistency score 95.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre># memory-consistency-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    cores = inp.get(&quot;cores&quot;)
+    ops = inp.get(&quot;operations&quot;)
+    cons = inp.get(&quot;constraints&quot;)
+    if not _is_whole(cores) or cores &lt; 1 or cores &gt; 1024:
+        return {&quot;error&quot;: &quot;The cores must be a whole number from one to one thousand and twenty-four.&quot;}
+    if not _is_whole(ops) or ops &lt; 100 or ops &gt; 1000000:
+        return {&quot;error&quot;: &quot;The operations must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(cons) or cons &lt; 0 or cons &gt; 10000:
+        return {&quot;error&quot;: &quot;The constraints must be a whole number from zero to ten thousand.&quot;}
+    per_core = _r5(ops / cores)
+    ratio = _r5(cons / ops * 100)
+    orderings = _r5(cores * (cores - 1) / 2)
+    score = _r5(100 - ratio)
+    return {&quot;cores&quot;: cores, &quot;operations&quot;: ops, &quot;constraints&quot;: cons,
+            &quot;ops_per_core&quot;: per_core, &quot;constraint_ratio&quot;: ratio,
+            &quot;orderings&quot;: orderings, &quot;consistency_score&quot;: score}
+def _inputs_phrase(inp):
+    return f&quot;a machine with {_fmt(inp.get(&#x27;cores&#x27;))} cores, {_fmt(inp.get(&#x27;operations&#x27;))} operations, and {_fmt(inp.get(&#x27;constraints&#x27;))} constraints&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; , f&quot;The constraint ratio is {_fmt(inp.get(&#x27;constraints&#x27;))} over {_fmt(inp.get(&#x27;operations&#x27;))} times one hundred, which is {_fmt(res[&#x27;constraint_ratio&#x27;])}.&quot; , f&quot;The orderings are {_fmt(inp.get(&#x27;cores&#x27;))} times {_fmt(inp.get(&#x27;cores&#x27;))} minus one over two, which is {_fmt(res[&#x27;orderings&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the consistency score the other way: one hundred minus the constraint ratio is {_fmt(_r5(100 - res[&#x27;constraint_ratio&#x27;]))}, which is the consistency score.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;consistency_score&quot;] - (100 - res[&quot;constraint_ratio&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;operations per core {_fmt(res[&#x27;ops_per_core&#x27;])}&quot;, f&quot;constraint ratio {_fmt(res[&#x27;constraint_ratio&#x27;])}&quot;, f&quot;orderings {_fmt(res[&#x27;orderings&#x27;])}&quot;, f&quot;consistency score {_fmt(res[&#x27;consistency_score&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;cores&quot;: rng.randrange(1, 1025), &quot;operations&quot;: rng.randrange(100, 1000001), &quot;constraints&quot;: rng.randrange(0, 10001)}
+        res = calc_compute(inp)
+        if res[&quot;orderings&quot;] &gt; 10000:
+            over += 1
+    return f&#x27;100 seeded memory consistency calculators: {over} over ten thousand orderings and {100 - over} at or under ten thousand orderings.&#x27;
+
+inputs = {&#x27;cores&#x27;: 8, &#x27;operations&#x27;: 10000, &#x27;constraints&#x27;: 500}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a machine with 8 cores, 10000 operations, and 500 constraints gives operations per core 1250, constraint ratio 5, orderings 28, consistency score 95.
+Equation: The operations per core are 10000 over 8, which is 1250.
+Second way: Check the consistency score the other way: one hundred minus the constraint ratio is 95, which is the consistency score.
+The two ways agree: True.</pre></li><li><h2>A Memory Consistency Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A memory consistency calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. a machine with 64 cores, 64000 operations, and 3200 constraints gives operations per core 1000, constraint ratio 5, orderings 2016, consistency score 95.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre># memory-consistency-calculator record 16: A Memory Consistency Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    cores = inp.get(&quot;cores&quot;)
+    ops = inp.get(&quot;operations&quot;)
+    cons = inp.get(&quot;constraints&quot;)
+    if not _is_whole(cores) or cores &lt; 1 or cores &gt; 1024:
+        return {&quot;error&quot;: &quot;The cores must be a whole number from one to one thousand and twenty-four.&quot;}
+    if not _is_whole(ops) or ops &lt; 100 or ops &gt; 1000000:
+        return {&quot;error&quot;: &quot;The operations must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(cons) or cons &lt; 0 or cons &gt; 10000:
+        return {&quot;error&quot;: &quot;The constraints must be a whole number from zero to ten thousand.&quot;}
+    per_core = _r5(ops / cores)
+    ratio = _r5(cons / ops * 100)
+    orderings = _r5(cores * (cores - 1) / 2)
+    score = _r5(100 - ratio)
+    return {&quot;cores&quot;: cores, &quot;operations&quot;: ops, &quot;constraints&quot;: cons,
+            &quot;ops_per_core&quot;: per_core, &quot;constraint_ratio&quot;: ratio,
+            &quot;orderings&quot;: orderings, &quot;consistency_score&quot;: score}
+def _inputs_phrase(inp):
+    return f&quot;a machine with {_fmt(inp.get(&#x27;cores&#x27;))} cores, {_fmt(inp.get(&#x27;operations&#x27;))} operations, and {_fmt(inp.get(&#x27;constraints&#x27;))} constraints&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; , f&quot;The constraint ratio is {_fmt(inp.get(&#x27;constraints&#x27;))} over {_fmt(inp.get(&#x27;operations&#x27;))} times one hundred, which is {_fmt(res[&#x27;constraint_ratio&#x27;])}.&quot; , f&quot;The orderings are {_fmt(inp.get(&#x27;cores&#x27;))} times {_fmt(inp.get(&#x27;cores&#x27;))} minus one over two, which is {_fmt(res[&#x27;orderings&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the consistency score the other way: one hundred minus the constraint ratio is {_fmt(_r5(100 - res[&#x27;constraint_ratio&#x27;]))}, which is the consistency score.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;consistency_score&quot;] - (100 - res[&quot;constraint_ratio&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;operations per core {_fmt(res[&#x27;ops_per_core&#x27;])}&quot;, f&quot;constraint ratio {_fmt(res[&#x27;constraint_ratio&#x27;])}&quot;, f&quot;orderings {_fmt(res[&#x27;orderings&#x27;])}&quot;, f&quot;consistency score {_fmt(res[&#x27;consistency_score&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;cores&quot;: rng.randrange(1, 1025), &quot;operations&quot;: rng.randrange(100, 1000001), &quot;constraints&quot;: rng.randrange(0, 10001)}
+        res = calc_compute(inp)
+        if res[&quot;orderings&quot;] &gt; 10000:
+            over += 1
+    return f&#x27;100 seeded memory consistency calculators: {over} over ten thousand orderings and {100 - over} at or under ten thousand orderings.&#x27;
+
+inputs = {&#x27;cores&#x27;: 64, &#x27;operations&#x27;: 64000, &#x27;constraints&#x27;: 3200}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a machine with 64 cores, 64000 operations, and 3200 constraints gives operations per core 1000, constraint ratio 5, orderings 2016, consistency score 95.
+Equation: The operations per core are 64000 over 64, which is 1000.</pre></li><li><h2>The Consistency Score, Once More</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the consistency score, once more of a memory consistency calculator: the inputs below give the consistency score, once more step by step. a machine with 12 cores, 15000 operations, and 750 constraints gives operations per core 1250, constraint ratio 5, orderings 66, consistency score 95. The focus here is the consistency score, once more: 95.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre># memory-consistency-calculator record 17: The Consistency Score, Once More
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    cores = inp.get(&quot;cores&quot;)
+    ops = inp.get(&quot;operations&quot;)
+    cons = inp.get(&quot;constraints&quot;)
+    if not _is_whole(cores) or cores &lt; 1 or cores &gt; 1024:
+        return {&quot;error&quot;: &quot;The cores must be a whole number from one to one thousand and twenty-four.&quot;}
+    if not _is_whole(ops) or ops &lt; 100 or ops &gt; 1000000:
+        return {&quot;error&quot;: &quot;The operations must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(cons) or cons &lt; 0 or cons &gt; 10000:
+        return {&quot;error&quot;: &quot;The constraints must be a whole number from zero to ten thousand.&quot;}
+    per_core = _r5(ops / cores)
+    ratio = _r5(cons / ops * 100)
+    orderings = _r5(cores * (cores - 1) / 2)
+    score = _r5(100 - ratio)
+    return {&quot;cores&quot;: cores, &quot;operations&quot;: ops, &quot;constraints&quot;: cons,
+            &quot;ops_per_core&quot;: per_core, &quot;constraint_ratio&quot;: ratio,
+            &quot;orderings&quot;: orderings, &quot;consistency_score&quot;: score}
+def _inputs_phrase(inp):
+    return f&quot;a machine with {_fmt(inp.get(&#x27;cores&#x27;))} cores, {_fmt(inp.get(&#x27;operations&#x27;))} operations, and {_fmt(inp.get(&#x27;constraints&#x27;))} constraints&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; , f&quot;The constraint ratio is {_fmt(inp.get(&#x27;constraints&#x27;))} over {_fmt(inp.get(&#x27;operations&#x27;))} times one hundred, which is {_fmt(res[&#x27;constraint_ratio&#x27;])}.&quot; , f&quot;The orderings are {_fmt(inp.get(&#x27;cores&#x27;))} times {_fmt(inp.get(&#x27;cores&#x27;))} minus one over two, which is {_fmt(res[&#x27;orderings&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the consistency score the other way: one hundred minus the constraint ratio is {_fmt(_r5(100 - res[&#x27;constraint_ratio&#x27;]))}, which is the consistency score.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;consistency_score&quot;] - (100 - res[&quot;constraint_ratio&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;operations per core {_fmt(res[&#x27;ops_per_core&#x27;])}&quot;, f&quot;constraint ratio {_fmt(res[&#x27;constraint_ratio&#x27;])}&quot;, f&quot;orderings {_fmt(res[&#x27;orderings&#x27;])}&quot;, f&quot;consistency score {_fmt(res[&#x27;consistency_score&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;cores&quot;: rng.randrange(1, 1025), &quot;operations&quot;: rng.randrange(100, 1000001), &quot;constraints&quot;: rng.randrange(0, 10001)}
+        res = calc_compute(inp)
+        if res[&quot;orderings&quot;] &gt; 10000:
+            over += 1
+    return f&#x27;100 seeded memory consistency calculators: {over} over ten thousand orderings and {100 - over} at or under ten thousand orderings.&#x27;
+
+inputs = {&#x27;cores&#x27;: 12, &#x27;operations&#x27;: 15000, &#x27;constraints&#x27;: 750}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;consistency score, once more&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;consistency_score&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a machine with 12 cores, 15000 operations, and 750 constraints gives operations per core 1250, constraint ratio 5, orderings 66, consistency score 95.
+Equation: The operations per core are 15000 over 12, which is 1250.
+Focus: The focus here is the consistency score, once more: 95.</pre></li><li><h2>A Longer Machine</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. a machine with 128 cores, 128000 operations, and 6400 constraints gives operations per core 1000, constraint ratio 5, orderings 8128, consistency score 95.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre># memory-consistency-calculator record 18: A Longer Machine
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    cores = inp.get(&quot;cores&quot;)
+    ops = inp.get(&quot;operations&quot;)
+    cons = inp.get(&quot;constraints&quot;)
+    if not _is_whole(cores) or cores &lt; 1 or cores &gt; 1024:
+        return {&quot;error&quot;: &quot;The cores must be a whole number from one to one thousand and twenty-four.&quot;}
+    if not _is_whole(ops) or ops &lt; 100 or ops &gt; 1000000:
+        return {&quot;error&quot;: &quot;The operations must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(cons) or cons &lt; 0 or cons &gt; 10000:
+        return {&quot;error&quot;: &quot;The constraints must be a whole number from zero to ten thousand.&quot;}
+    per_core = _r5(ops / cores)
+    ratio = _r5(cons / ops * 100)
+    orderings = _r5(cores * (cores - 1) / 2)
+    score = _r5(100 - ratio)
+    return {&quot;cores&quot;: cores, &quot;operations&quot;: ops, &quot;constraints&quot;: cons,
+            &quot;ops_per_core&quot;: per_core, &quot;constraint_ratio&quot;: ratio,
+            &quot;orderings&quot;: orderings, &quot;consistency_score&quot;: score}
+def _inputs_phrase(inp):
+    return f&quot;a machine with {_fmt(inp.get(&#x27;cores&#x27;))} cores, {_fmt(inp.get(&#x27;operations&#x27;))} operations, and {_fmt(inp.get(&#x27;constraints&#x27;))} constraints&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; , f&quot;The constraint ratio is {_fmt(inp.get(&#x27;constraints&#x27;))} over {_fmt(inp.get(&#x27;operations&#x27;))} times one hundred, which is {_fmt(res[&#x27;constraint_ratio&#x27;])}.&quot; , f&quot;The orderings are {_fmt(inp.get(&#x27;cores&#x27;))} times {_fmt(inp.get(&#x27;cores&#x27;))} minus one over two, which is {_fmt(res[&#x27;orderings&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the consistency score the other way: one hundred minus the constraint ratio is {_fmt(_r5(100 - res[&#x27;constraint_ratio&#x27;]))}, which is the consistency score.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;consistency_score&quot;] - (100 - res[&quot;constraint_ratio&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;operations per core {_fmt(res[&#x27;ops_per_core&#x27;])}&quot;, f&quot;constraint ratio {_fmt(res[&#x27;constraint_ratio&#x27;])}&quot;, f&quot;orderings {_fmt(res[&#x27;orderings&#x27;])}&quot;, f&quot;consistency score {_fmt(res[&#x27;consistency_score&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;cores&quot;: rng.randrange(1, 1025), &quot;operations&quot;: rng.randrange(100, 1000001), &quot;constraints&quot;: rng.randrange(0, 10001)}
+        res = calc_compute(inp)
+        if res[&quot;orderings&quot;] &gt; 10000:
+            over += 1
+    return f&#x27;100 seeded memory consistency calculators: {over} over ten thousand orderings and {100 - over} at or under ten thousand orderings.&#x27;
+
+inputs = {&#x27;cores&#x27;: 128, &#x27;operations&#x27;: 128000, &#x27;constraints&#x27;: 6400}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a machine with 128 cores, 128000 operations, and 6400 constraints gives operations per core 1000, constraint ratio 5, orderings 8128, consistency score 95.
+Equation: The operations per core are 128000 over 128, which is 1000.</pre></li><li><h2>The Machine Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. a machine with 16 cores, 20000 operations, and 1000 constraints gives operations per core 1250, constraint ratio 5, orderings 120, consistency score 95. Each input is twice the textbook input.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre># memory-consistency-calculator record 19: The Machine Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    cores = inp.get(&quot;cores&quot;)
+    ops = inp.get(&quot;operations&quot;)
+    cons = inp.get(&quot;constraints&quot;)
+    if not _is_whole(cores) or cores &lt; 1 or cores &gt; 1024:
+        return {&quot;error&quot;: &quot;The cores must be a whole number from one to one thousand and twenty-four.&quot;}
+    if not _is_whole(ops) or ops &lt; 100 or ops &gt; 1000000:
+        return {&quot;error&quot;: &quot;The operations must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(cons) or cons &lt; 0 or cons &gt; 10000:
+        return {&quot;error&quot;: &quot;The constraints must be a whole number from zero to ten thousand.&quot;}
+    per_core = _r5(ops / cores)
+    ratio = _r5(cons / ops * 100)
+    orderings = _r5(cores * (cores - 1) / 2)
+    score = _r5(100 - ratio)
+    return {&quot;cores&quot;: cores, &quot;operations&quot;: ops, &quot;constraints&quot;: cons,
+            &quot;ops_per_core&quot;: per_core, &quot;constraint_ratio&quot;: ratio,
+            &quot;orderings&quot;: orderings, &quot;consistency_score&quot;: score}
+def _inputs_phrase(inp):
+    return f&quot;a machine with {_fmt(inp.get(&#x27;cores&#x27;))} cores, {_fmt(inp.get(&#x27;operations&#x27;))} operations, and {_fmt(inp.get(&#x27;constraints&#x27;))} constraints&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; , f&quot;The constraint ratio is {_fmt(inp.get(&#x27;constraints&#x27;))} over {_fmt(inp.get(&#x27;operations&#x27;))} times one hundred, which is {_fmt(res[&#x27;constraint_ratio&#x27;])}.&quot; , f&quot;The orderings are {_fmt(inp.get(&#x27;cores&#x27;))} times {_fmt(inp.get(&#x27;cores&#x27;))} minus one over two, which is {_fmt(res[&#x27;orderings&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the consistency score the other way: one hundred minus the constraint ratio is {_fmt(_r5(100 - res[&#x27;constraint_ratio&#x27;]))}, which is the consistency score.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;consistency_score&quot;] - (100 - res[&quot;constraint_ratio&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;operations per core {_fmt(res[&#x27;ops_per_core&#x27;])}&quot;, f&quot;constraint ratio {_fmt(res[&#x27;constraint_ratio&#x27;])}&quot;, f&quot;orderings {_fmt(res[&#x27;orderings&#x27;])}&quot;, f&quot;consistency score {_fmt(res[&#x27;consistency_score&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;cores&quot;: rng.randrange(1, 1025), &quot;operations&quot;: rng.randrange(100, 1000001), &quot;constraints&quot;: rng.randrange(0, 10001)}
+        res = calc_compute(inp)
+        if res[&quot;orderings&quot;] &gt; 10000:
+            over += 1
+    return f&#x27;100 seeded memory consistency calculators: {over} over ten thousand orderings and {100 - over} at or under ten thousand orderings.&#x27;
+
+inputs = {&#x27;cores&#x27;: 16, &#x27;operations&#x27;: 20000, &#x27;constraints&#x27;: 1000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a machine with 16 cores, 20000 operations, and 1000 constraints gives operations per core 1250, constraint ratio 5, orderings 120, consistency score 95.
+Equation: The operations per core are 20000 over 16, which is 1250.
+Each input is twice the textbook input.</pre></li><li><h2>The Machine Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. a machine with 4 cores, 5000 operations, and 250 constraints gives operations per core 1250, constraint ratio 5, orderings 6, consistency score 95. Each input is half the textbook input.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre># memory-consistency-calculator record 20: The Machine Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    cores = inp.get(&quot;cores&quot;)
+    ops = inp.get(&quot;operations&quot;)
+    cons = inp.get(&quot;constraints&quot;)
+    if not _is_whole(cores) or cores &lt; 1 or cores &gt; 1024:
+        return {&quot;error&quot;: &quot;The cores must be a whole number from one to one thousand and twenty-four.&quot;}
+    if not _is_whole(ops) or ops &lt; 100 or ops &gt; 1000000:
+        return {&quot;error&quot;: &quot;The operations must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(cons) or cons &lt; 0 or cons &gt; 10000:
+        return {&quot;error&quot;: &quot;The constraints must be a whole number from zero to ten thousand.&quot;}
+    per_core = _r5(ops / cores)
+    ratio = _r5(cons / ops * 100)
+    orderings = _r5(cores * (cores - 1) / 2)
+    score = _r5(100 - ratio)
+    return {&quot;cores&quot;: cores, &quot;operations&quot;: ops, &quot;constraints&quot;: cons,
+            &quot;ops_per_core&quot;: per_core, &quot;constraint_ratio&quot;: ratio,
+            &quot;orderings&quot;: orderings, &quot;consistency_score&quot;: score}
+def _inputs_phrase(inp):
+    return f&quot;a machine with {_fmt(inp.get(&#x27;cores&#x27;))} cores, {_fmt(inp.get(&#x27;operations&#x27;))} operations, and {_fmt(inp.get(&#x27;constraints&#x27;))} constraints&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; , f&quot;The constraint ratio is {_fmt(inp.get(&#x27;constraints&#x27;))} over {_fmt(inp.get(&#x27;operations&#x27;))} times one hundred, which is {_fmt(res[&#x27;constraint_ratio&#x27;])}.&quot; , f&quot;The orderings are {_fmt(inp.get(&#x27;cores&#x27;))} times {_fmt(inp.get(&#x27;cores&#x27;))} minus one over two, which is {_fmt(res[&#x27;orderings&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the consistency score the other way: one hundred minus the constraint ratio is {_fmt(_r5(100 - res[&#x27;constraint_ratio&#x27;]))}, which is the consistency score.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;consistency_score&quot;] - (100 - res[&quot;constraint_ratio&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;operations per core {_fmt(res[&#x27;ops_per_core&#x27;])}&quot;, f&quot;constraint ratio {_fmt(res[&#x27;constraint_ratio&#x27;])}&quot;, f&quot;orderings {_fmt(res[&#x27;orderings&#x27;])}&quot;, f&quot;consistency score {_fmt(res[&#x27;consistency_score&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;cores&quot;: rng.randrange(1, 1025), &quot;operations&quot;: rng.randrange(100, 1000001), &quot;constraints&quot;: rng.randrange(0, 10001)}
+        res = calc_compute(inp)
+        if res[&quot;orderings&quot;] &gt; 10000:
+            over += 1
+    return f&#x27;100 seeded memory consistency calculators: {over} over ten thousand orderings and {100 - over} at or under ten thousand orderings.&#x27;
+
+inputs = {&#x27;cores&#x27;: 4.0, &#x27;operations&#x27;: 5000.0, &#x27;constraints&#x27;: 250.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a machine with 4 cores, 5000 operations, and 250 constraints gives operations per core 1250, constraint ratio 5, orderings 6, consistency score 95.
+Equation: The operations per core are 5000 over 4, which is 1250.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Memory Consistency Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded memory consistency calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded memory consistency calculators: 85 over ten thousand orderings and 15 at or under ten thousand orderings.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre># memory-consistency-calculator record 21: A Hundred Memory Consistency Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    cores = inp.get(&quot;cores&quot;)
+    ops = inp.get(&quot;operations&quot;)
+    cons = inp.get(&quot;constraints&quot;)
+    if not _is_whole(cores) or cores &lt; 1 or cores &gt; 1024:
+        return {&quot;error&quot;: &quot;The cores must be a whole number from one to one thousand and twenty-four.&quot;}
+    if not _is_whole(ops) or ops &lt; 100 or ops &gt; 1000000:
+        return {&quot;error&quot;: &quot;The operations must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(cons) or cons &lt; 0 or cons &gt; 10000:
+        return {&quot;error&quot;: &quot;The constraints must be a whole number from zero to ten thousand.&quot;}
+    per_core = _r5(ops / cores)
+    ratio = _r5(cons / ops * 100)
+    orderings = _r5(cores * (cores - 1) / 2)
+    score = _r5(100 - ratio)
+    return {&quot;cores&quot;: cores, &quot;operations&quot;: ops, &quot;constraints&quot;: cons,
+            &quot;ops_per_core&quot;: per_core, &quot;constraint_ratio&quot;: ratio,
+            &quot;orderings&quot;: orderings, &quot;consistency_score&quot;: score}
+def _inputs_phrase(inp):
+    return f&quot;a machine with {_fmt(inp.get(&#x27;cores&#x27;))} cores, {_fmt(inp.get(&#x27;operations&#x27;))} operations, and {_fmt(inp.get(&#x27;constraints&#x27;))} constraints&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; , f&quot;The constraint ratio is {_fmt(inp.get(&#x27;constraints&#x27;))} over {_fmt(inp.get(&#x27;operations&#x27;))} times one hundred, which is {_fmt(res[&#x27;constraint_ratio&#x27;])}.&quot; , f&quot;The orderings are {_fmt(inp.get(&#x27;cores&#x27;))} times {_fmt(inp.get(&#x27;cores&#x27;))} minus one over two, which is {_fmt(res[&#x27;orderings&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the consistency score the other way: one hundred minus the constraint ratio is {_fmt(_r5(100 - res[&#x27;constraint_ratio&#x27;]))}, which is the consistency score.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;consistency_score&quot;] - (100 - res[&quot;constraint_ratio&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;operations per core {_fmt(res[&#x27;ops_per_core&#x27;])}&quot;, f&quot;constraint ratio {_fmt(res[&#x27;constraint_ratio&#x27;])}&quot;, f&quot;orderings {_fmt(res[&#x27;orderings&#x27;])}&quot;, f&quot;consistency score {_fmt(res[&#x27;consistency_score&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;cores&quot;: rng.randrange(1, 1025), &quot;operations&quot;: rng.randrange(100, 1000001), &quot;constraints&quot;: rng.randrange(0, 10001)}
+        res = calc_compute(inp)
+        if res[&quot;orderings&quot;] &gt; 10000:
+            over += 1
+    return f&#x27;100 seeded memory consistency calculators: {over} over ten thousand orderings and {100 - over} at or under ten thousand orderings.&#x27;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded memory consistency calculators: 85 over ten thousand orderings and 15 at or under ten thousand orderings.</pre></li><li><h2>A Final Memory Consistency Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final memory consistency calculator gathers every measure at once, so the whole calculator can be seen in one worked example. a machine with 8 cores, 10000 operations, and 500 constraints gives operations per core 1250, constraint ratio 5, orderings 28, consistency score 95. All measures above come from the same inputs.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre># memory-consistency-calculator record 22: A Final Memory Consistency Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    cores = inp.get(&quot;cores&quot;)
+    ops = inp.get(&quot;operations&quot;)
+    cons = inp.get(&quot;constraints&quot;)
+    if not _is_whole(cores) or cores &lt; 1 or cores &gt; 1024:
+        return {&quot;error&quot;: &quot;The cores must be a whole number from one to one thousand and twenty-four.&quot;}
+    if not _is_whole(ops) or ops &lt; 100 or ops &gt; 1000000:
+        return {&quot;error&quot;: &quot;The operations must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(cons) or cons &lt; 0 or cons &gt; 10000:
+        return {&quot;error&quot;: &quot;The constraints must be a whole number from zero to ten thousand.&quot;}
+    per_core = _r5(ops / cores)
+    ratio = _r5(cons / ops * 100)
+    orderings = _r5(cores * (cores - 1) / 2)
+    score = _r5(100 - ratio)
+    return {&quot;cores&quot;: cores, &quot;operations&quot;: ops, &quot;constraints&quot;: cons,
+            &quot;ops_per_core&quot;: per_core, &quot;constraint_ratio&quot;: ratio,
+            &quot;orderings&quot;: orderings, &quot;consistency_score&quot;: score}
+def _inputs_phrase(inp):
+    return f&quot;a machine with {_fmt(inp.get(&#x27;cores&#x27;))} cores, {_fmt(inp.get(&#x27;operations&#x27;))} operations, and {_fmt(inp.get(&#x27;constraints&#x27;))} constraints&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; , f&quot;The constraint ratio is {_fmt(inp.get(&#x27;constraints&#x27;))} over {_fmt(inp.get(&#x27;operations&#x27;))} times one hundred, which is {_fmt(res[&#x27;constraint_ratio&#x27;])}.&quot; , f&quot;The orderings are {_fmt(inp.get(&#x27;cores&#x27;))} times {_fmt(inp.get(&#x27;cores&#x27;))} minus one over two, which is {_fmt(res[&#x27;orderings&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the consistency score the other way: one hundred minus the constraint ratio is {_fmt(_r5(100 - res[&#x27;constraint_ratio&#x27;]))}, which is the consistency score.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;consistency_score&quot;] - (100 - res[&quot;constraint_ratio&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;operations per core {_fmt(res[&#x27;ops_per_core&#x27;])}&quot;, f&quot;constraint ratio {_fmt(res[&#x27;constraint_ratio&#x27;])}&quot;, f&quot;orderings {_fmt(res[&#x27;orderings&#x27;])}&quot;, f&quot;consistency score {_fmt(res[&#x27;consistency_score&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;cores&quot;: rng.randrange(1, 1025), &quot;operations&quot;: rng.randrange(100, 1000001), &quot;constraints&quot;: rng.randrange(0, 10001)}
+        res = calc_compute(inp)
+        if res[&quot;orderings&quot;] &gt; 10000:
+            over += 1
+    return f&#x27;100 seeded memory consistency calculators: {over} over ten thousand orderings and {100 - over} at or under ten thousand orderings.&#x27;
+
+inputs = {&#x27;cores&#x27;: 8, &#x27;operations&#x27;: 10000, &#x27;constraints&#x27;: 500}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a machine with 8 cores, 10000 operations, and 500 constraints gives operations per core 1250, constraint ratio 5, orderings 28, consistency score 95.
+Equation: The operations per core are 10000 over 8, which is 1250.
+All measures above come from the same inputs.</pre></li><li><h2>The Memory Consistency Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. a machine with 8 cores, 10000 operations, and 500 constraints gives operations per core 1250, constraint ratio 5, orderings 28, consistency score 95. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre># memory-consistency-calculator record 23: The Memory Consistency Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    cores = inp.get(&quot;cores&quot;)
+    ops = inp.get(&quot;operations&quot;)
+    cons = inp.get(&quot;constraints&quot;)
+    if not _is_whole(cores) or cores &lt; 1 or cores &gt; 1024:
+        return {&quot;error&quot;: &quot;The cores must be a whole number from one to one thousand and twenty-four.&quot;}
+    if not _is_whole(ops) or ops &lt; 100 or ops &gt; 1000000:
+        return {&quot;error&quot;: &quot;The operations must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(cons) or cons &lt; 0 or cons &gt; 10000:
+        return {&quot;error&quot;: &quot;The constraints must be a whole number from zero to ten thousand.&quot;}
+    per_core = _r5(ops / cores)
+    ratio = _r5(cons / ops * 100)
+    orderings = _r5(cores * (cores - 1) / 2)
+    score = _r5(100 - ratio)
+    return {&quot;cores&quot;: cores, &quot;operations&quot;: ops, &quot;constraints&quot;: cons,
+            &quot;ops_per_core&quot;: per_core, &quot;constraint_ratio&quot;: ratio,
+            &quot;orderings&quot;: orderings, &quot;consistency_score&quot;: score}
+def _inputs_phrase(inp):
+    return f&quot;a machine with {_fmt(inp.get(&#x27;cores&#x27;))} cores, {_fmt(inp.get(&#x27;operations&#x27;))} operations, and {_fmt(inp.get(&#x27;constraints&#x27;))} constraints&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The operations per core are {_fmt(inp.get(&#x27;operations&#x27;))} over {_fmt(inp.get(&#x27;cores&#x27;))}, which is {_fmt(res[&#x27;ops_per_core&#x27;])}.&quot; , f&quot;The constraint ratio is {_fmt(inp.get(&#x27;constraints&#x27;))} over {_fmt(inp.get(&#x27;operations&#x27;))} times one hundred, which is {_fmt(res[&#x27;constraint_ratio&#x27;])}.&quot; , f&quot;The orderings are {_fmt(inp.get(&#x27;cores&#x27;))} times {_fmt(inp.get(&#x27;cores&#x27;))} minus one over two, which is {_fmt(res[&#x27;orderings&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the consistency score the other way: one hundred minus the constraint ratio is {_fmt(_r5(100 - res[&#x27;constraint_ratio&#x27;]))}, which is the consistency score.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;consistency_score&quot;] - (100 - res[&quot;constraint_ratio&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;operations per core {_fmt(res[&#x27;ops_per_core&#x27;])}&quot;, f&quot;constraint ratio {_fmt(res[&#x27;constraint_ratio&#x27;])}&quot;, f&quot;orderings {_fmt(res[&#x27;orderings&#x27;])}&quot;, f&quot;consistency score {_fmt(res[&#x27;consistency_score&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;cores&quot;: rng.randrange(1, 1025), &quot;operations&quot;: rng.randrange(100, 1000001), &quot;constraints&quot;: rng.randrange(0, 10001)}
+        res = calc_compute(inp)
+        if res[&quot;orderings&quot;] &gt; 10000:
+            over += 1
+    return f&#x27;100 seeded memory consistency calculators: {over} over ten thousand orderings and {100 - over} at or under ten thousand orderings.&#x27;
+
+inputs = {&#x27;cores&#x27;: 8, &#x27;operations&#x27;: 10000, &#x27;constraints&#x27;: 500}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a machine with 8 cores, 10000 operations, and 500 constraints gives operations per core 1250, constraint ratio 5, orderings 28, consistency score 95.
+Equation: The operations per core are 10000 over 8, which is 1250.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Memory Consistency Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole memory consistency calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A Memory Consistency Calculator Is; The Operations Per Core; The Constraint Ratio; The Orderings; A Quiet Machine; A Rejected Input; The Largest Machine; A Large Memory Consistency Calculator; A Small Memory Consistency Calculator; A Whole-Number Memory Consistency Calculator; A Decimal Machine; The Consistency Score; The Operations Per Core, Again; Checking by Hand; Two Ways to the Same Answer; A Memory Consistency Calculator in the Workshop; The Consistency Score, Once More; A Longer Machine; The Machine Doubled; The Machine Halved; A Hundred Memory Consistency Calculators; A Final Memory Consistency Calculator; The Memory Consistency Calculator&#x27;s Limit.</p><p><b>Math proof:</b> The operations per core are the operations over the cores. The constraint ratio is the constraints over the operations times one hundred. The orderings are the cores times the cores minus one over two. The consistency score is one hundred minus the constraint ratio. One hundred minus the constraint ratio returns the consistency score, which is how the answers are checked.</p><p><b>Science proof:</b> A machine with many cores is a room full of clerks sharing one ledger: each writes in turn, and the order of the writing decides what the ledger says. The orderings count how many pairs of clerks could disagree, and the constraints are the rules that keep them honest.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A Memory Consistency Calculator Is; last: The Memory Consistency Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A Memory Consistency Calculator Is; last: The Memory Consistency Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

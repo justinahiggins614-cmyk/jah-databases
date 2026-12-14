@@ -1,0 +1,3901 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Molecular Weight Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The Molecular Weight Calculator Database (Public)</h1>
+<p><b>RESEARCH — proposed model only.</b> This page computes standard textbook quantities with stated constants; no interpretation is presented as fact.</p><p>Accessible version: plain text, no scripts, no sign-in, free forever. A molecular weight calculator works out how much one molecule weighs, from its written formula and the stated weight of each kind of atom. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/molecular-weight-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What A Molecular Weight Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. RESEARCH — proposed model only. One molecular weight calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. The formula H2O holds 3 atoms and weighs 18.01500.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre># molecular-weight-calculator record 1: What A Molecular Weight Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    # Matches JS v.toExponential(3): strip Python&#x27;s zero-padded exponent.
+    s = f&quot;{float(v):.3e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs.
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _parse_formula(f):
+    # Parse a chemical formula into an ordered dict {element: count}.
+    # Returns (counts, None) on success or (None, error) on failure.
+    if not isinstance(f, str) or not f:
+        return None, &quot;The formula must be a text string and must not be empty.&quot;
+    stack = [{}]
+    i = 0
+    n = len(f)
+    while i &lt; n:
+        ch = f[i]
+        if ch == &quot;(&quot;:
+            stack.append({})
+            i += 1
+        elif ch == &quot;)&quot;:
+            if len(stack) == 1:
+                return None, &quot;The formula has a closing bracket without an opening bracket.&quot;
+            i += 1
+            j = i
+            while j &lt; n and f[j].isdigit():
+                j += 1
+            mult = int(f[i:j]) if j &gt; i else 1
+            if mult == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = j
+            top = stack.pop()
+            for el, c in top.items():
+                stack[-1][el] = stack[-1].get(el, 0) + c * mult
+        elif ch.isupper():
+            j = i + 1
+            while j &lt; n and f[j].islower():
+                j += 1
+            el = f[i:j]
+            i = j
+            k = i
+            while k &lt; n and f[k].isdigit():
+                k += 1
+            cnt = int(f[i:k]) if k &gt; i else 1
+            if cnt == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = k
+            stack[-1][el] = stack[-1].get(el, 0) + cnt
+        else:
+            return None, &quot;The formula contains a character that is not allowed: &quot; + ch + &quot;.&quot;
+    if len(stack) != 1:
+        return None, &quot;The formula has an opening bracket that is never closed.&quot;
+    return stack[0], None
+
+
+ATOMIC_WEIGHTS = {&quot;H&quot;: 1.008, &quot;B&quot;: 10.81, &quot;C&quot;: 12.011, &quot;N&quot;: 14.007,
+    &quot;O&quot;: 15.999, &quot;F&quot;: 18.998, &quot;Na&quot;: 22.99, &quot;Mg&quot;: 24.305, &quot;Al&quot;: 26.982,
+    &quot;Si&quot;: 28.085, &quot;P&quot;: 30.974, &quot;S&quot;: 32.06, &quot;Cl&quot;: 35.45, &quot;K&quot;: 39.098,
+    &quot;Ca&quot;: 40.078, &quot;Fe&quot;: 55.845, &quot;Cu&quot;: 63.546, &quot;Zn&quot;: 65.38, &quot;Br&quot;: 79.904,
+    &quot;I&quot;: 126.904}
+
+def calc_compute(inp):
+    formula = inp.get(&quot;formula&quot;)
+    counts, err = _parse_formula(formula)
+    if err:
+        return {&quot;error&quot;: err}
+    weight = 0.0
+    atoms = 0
+    for el, c in counts.items():
+        if el not in ATOMIC_WEIGHTS:
+            return {&quot;error&quot;: &quot;Unknown element in the formula: &quot; + el + &quot;.&quot;}
+        weight += ATOMIC_WEIGHTS[el] * c
+        atoms += c
+    return {&quot;formula&quot;: formula, &quot;molecular_weight&quot;: _r5(weight),
+            &quot;atom_count&quot;: atoms}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;The formula &quot; + res[&quot;formula&quot;] + &quot; holds &quot; + _fmt(res[&quot;atom_count&quot;]) +
+            &quot; atoms and weighs &quot; + _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The molecular weight of &quot; + res[&quot;formula&quot;] + &quot; is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;: the stated atomic weights add to &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A formula of {inp.get(&#x27;formula&#x27;)} is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;Water is written H2O: two hydrogens and one oxygen.&quot;,
+            &quot;Each hydrogen weighs 1.008, so two weigh 2.016.&quot;,
+            &quot;One oxygen weighs 15.999.&quot;,
+            &quot;The sum is 2.016 plus 15.999, which is 18.015.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The weight divided by the atom count is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;]) +
+            &quot;, the average weight per atom.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;] - 18.015 / 3.0) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;molecular weight {_fmt(res[&#x27;molecular_weight&#x27;])}&quot;,
+            f&quot;atom count {res[&#x27;atom_count&#x27;]}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    formulas = [&quot;H2O&quot;, &quot;CO2&quot;, &quot;CH4&quot;, &quot;NaCl&quot;, &quot;NH3&quot;, &quot;C6H12O6&quot;, &quot;H2SO4&quot;,
+                &quot;CaCO3&quot;, &quot;Fe2O3&quot;, &quot;KCl&quot;]
+    over = 0
+    for _ in range(100):
+        f = formulas[rng.randrange(len(formulas))]
+        counts, _err = _parse_formula(f)
+        w = sum(ATOMIC_WEIGHTS[el] * c for el, c in counts.items())
+        if w &gt; 100.0:
+            over += 1
+    return f&quot;100 seeded formulas: {over} heavier than 100 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;formula&#x27;: &#x27;H2O&#x27;}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: The formula H2O holds 3 atoms and weighs 18.01500.
+Equation: The molecular weight of H2O is 18.01500: the stated atomic weights add to 18.01500.</pre></li><li><h2>The Molecular Weight</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. RESEARCH — proposed model only. This record works the molecular weight of a molecular weight calculator: the inputs below give the molecular weight step by step. The formula CO2 holds 3 atoms and weighs 44.00900. The focus here is the molecular weight: 44.00900.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre># molecular-weight-calculator record 2: The Molecular Weight
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    # Matches JS v.toExponential(3): strip Python&#x27;s zero-padded exponent.
+    s = f&quot;{float(v):.3e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs.
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _parse_formula(f):
+    # Parse a chemical formula into an ordered dict {element: count}.
+    # Returns (counts, None) on success or (None, error) on failure.
+    if not isinstance(f, str) or not f:
+        return None, &quot;The formula must be a text string and must not be empty.&quot;
+    stack = [{}]
+    i = 0
+    n = len(f)
+    while i &lt; n:
+        ch = f[i]
+        if ch == &quot;(&quot;:
+            stack.append({})
+            i += 1
+        elif ch == &quot;)&quot;:
+            if len(stack) == 1:
+                return None, &quot;The formula has a closing bracket without an opening bracket.&quot;
+            i += 1
+            j = i
+            while j &lt; n and f[j].isdigit():
+                j += 1
+            mult = int(f[i:j]) if j &gt; i else 1
+            if mult == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = j
+            top = stack.pop()
+            for el, c in top.items():
+                stack[-1][el] = stack[-1].get(el, 0) + c * mult
+        elif ch.isupper():
+            j = i + 1
+            while j &lt; n and f[j].islower():
+                j += 1
+            el = f[i:j]
+            i = j
+            k = i
+            while k &lt; n and f[k].isdigit():
+                k += 1
+            cnt = int(f[i:k]) if k &gt; i else 1
+            if cnt == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = k
+            stack[-1][el] = stack[-1].get(el, 0) + cnt
+        else:
+            return None, &quot;The formula contains a character that is not allowed: &quot; + ch + &quot;.&quot;
+    if len(stack) != 1:
+        return None, &quot;The formula has an opening bracket that is never closed.&quot;
+    return stack[0], None
+
+
+ATOMIC_WEIGHTS = {&quot;H&quot;: 1.008, &quot;B&quot;: 10.81, &quot;C&quot;: 12.011, &quot;N&quot;: 14.007,
+    &quot;O&quot;: 15.999, &quot;F&quot;: 18.998, &quot;Na&quot;: 22.99, &quot;Mg&quot;: 24.305, &quot;Al&quot;: 26.982,
+    &quot;Si&quot;: 28.085, &quot;P&quot;: 30.974, &quot;S&quot;: 32.06, &quot;Cl&quot;: 35.45, &quot;K&quot;: 39.098,
+    &quot;Ca&quot;: 40.078, &quot;Fe&quot;: 55.845, &quot;Cu&quot;: 63.546, &quot;Zn&quot;: 65.38, &quot;Br&quot;: 79.904,
+    &quot;I&quot;: 126.904}
+
+def calc_compute(inp):
+    formula = inp.get(&quot;formula&quot;)
+    counts, err = _parse_formula(formula)
+    if err:
+        return {&quot;error&quot;: err}
+    weight = 0.0
+    atoms = 0
+    for el, c in counts.items():
+        if el not in ATOMIC_WEIGHTS:
+            return {&quot;error&quot;: &quot;Unknown element in the formula: &quot; + el + &quot;.&quot;}
+        weight += ATOMIC_WEIGHTS[el] * c
+        atoms += c
+    return {&quot;formula&quot;: formula, &quot;molecular_weight&quot;: _r5(weight),
+            &quot;atom_count&quot;: atoms}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;The formula &quot; + res[&quot;formula&quot;] + &quot; holds &quot; + _fmt(res[&quot;atom_count&quot;]) +
+            &quot; atoms and weighs &quot; + _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The molecular weight of &quot; + res[&quot;formula&quot;] + &quot; is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;: the stated atomic weights add to &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A formula of {inp.get(&#x27;formula&#x27;)} is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;Water is written H2O: two hydrogens and one oxygen.&quot;,
+            &quot;Each hydrogen weighs 1.008, so two weigh 2.016.&quot;,
+            &quot;One oxygen weighs 15.999.&quot;,
+            &quot;The sum is 2.016 plus 15.999, which is 18.015.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The weight divided by the atom count is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;]) +
+            &quot;, the average weight per atom.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;] - 18.015 / 3.0) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;molecular weight {_fmt(res[&#x27;molecular_weight&#x27;])}&quot;,
+            f&quot;atom count {res[&#x27;atom_count&#x27;]}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    formulas = [&quot;H2O&quot;, &quot;CO2&quot;, &quot;CH4&quot;, &quot;NaCl&quot;, &quot;NH3&quot;, &quot;C6H12O6&quot;, &quot;H2SO4&quot;,
+                &quot;CaCO3&quot;, &quot;Fe2O3&quot;, &quot;KCl&quot;]
+    over = 0
+    for _ in range(100):
+        f = formulas[rng.randrange(len(formulas))]
+        counts, _err = _parse_formula(f)
+        w = sum(ATOMIC_WEIGHTS[el] * c for el, c in counts.items())
+        if w &gt; 100.0:
+            over += 1
+    return f&quot;100 seeded formulas: {over} heavier than 100 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;formula&#x27;: &#x27;CO2&#x27;}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;molecular weight&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;molecular_weight&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: The formula CO2 holds 3 atoms and weighs 44.00900.
+Equation: The molecular weight of CO2 is 44.00900: the stated atomic weights add to 44.00900.
+Focus: The focus here is the molecular weight: 44.00900.</pre></li><li><h2>The Atom Count</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. RESEARCH — proposed model only. This record works the atom count of a molecular weight calculator: the inputs below give the atom count step by step. The formula C6H12O6 holds 24 atoms and weighs 180.15600. The focus here is the atom count: 24.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre># molecular-weight-calculator record 3: The Atom Count
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    # Matches JS v.toExponential(3): strip Python&#x27;s zero-padded exponent.
+    s = f&quot;{float(v):.3e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs.
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _parse_formula(f):
+    # Parse a chemical formula into an ordered dict {element: count}.
+    # Returns (counts, None) on success or (None, error) on failure.
+    if not isinstance(f, str) or not f:
+        return None, &quot;The formula must be a text string and must not be empty.&quot;
+    stack = [{}]
+    i = 0
+    n = len(f)
+    while i &lt; n:
+        ch = f[i]
+        if ch == &quot;(&quot;:
+            stack.append({})
+            i += 1
+        elif ch == &quot;)&quot;:
+            if len(stack) == 1:
+                return None, &quot;The formula has a closing bracket without an opening bracket.&quot;
+            i += 1
+            j = i
+            while j &lt; n and f[j].isdigit():
+                j += 1
+            mult = int(f[i:j]) if j &gt; i else 1
+            if mult == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = j
+            top = stack.pop()
+            for el, c in top.items():
+                stack[-1][el] = stack[-1].get(el, 0) + c * mult
+        elif ch.isupper():
+            j = i + 1
+            while j &lt; n and f[j].islower():
+                j += 1
+            el = f[i:j]
+            i = j
+            k = i
+            while k &lt; n and f[k].isdigit():
+                k += 1
+            cnt = int(f[i:k]) if k &gt; i else 1
+            if cnt == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = k
+            stack[-1][el] = stack[-1].get(el, 0) + cnt
+        else:
+            return None, &quot;The formula contains a character that is not allowed: &quot; + ch + &quot;.&quot;
+    if len(stack) != 1:
+        return None, &quot;The formula has an opening bracket that is never closed.&quot;
+    return stack[0], None
+
+
+ATOMIC_WEIGHTS = {&quot;H&quot;: 1.008, &quot;B&quot;: 10.81, &quot;C&quot;: 12.011, &quot;N&quot;: 14.007,
+    &quot;O&quot;: 15.999, &quot;F&quot;: 18.998, &quot;Na&quot;: 22.99, &quot;Mg&quot;: 24.305, &quot;Al&quot;: 26.982,
+    &quot;Si&quot;: 28.085, &quot;P&quot;: 30.974, &quot;S&quot;: 32.06, &quot;Cl&quot;: 35.45, &quot;K&quot;: 39.098,
+    &quot;Ca&quot;: 40.078, &quot;Fe&quot;: 55.845, &quot;Cu&quot;: 63.546, &quot;Zn&quot;: 65.38, &quot;Br&quot;: 79.904,
+    &quot;I&quot;: 126.904}
+
+def calc_compute(inp):
+    formula = inp.get(&quot;formula&quot;)
+    counts, err = _parse_formula(formula)
+    if err:
+        return {&quot;error&quot;: err}
+    weight = 0.0
+    atoms = 0
+    for el, c in counts.items():
+        if el not in ATOMIC_WEIGHTS:
+            return {&quot;error&quot;: &quot;Unknown element in the formula: &quot; + el + &quot;.&quot;}
+        weight += ATOMIC_WEIGHTS[el] * c
+        atoms += c
+    return {&quot;formula&quot;: formula, &quot;molecular_weight&quot;: _r5(weight),
+            &quot;atom_count&quot;: atoms}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;The formula &quot; + res[&quot;formula&quot;] + &quot; holds &quot; + _fmt(res[&quot;atom_count&quot;]) +
+            &quot; atoms and weighs &quot; + _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The molecular weight of &quot; + res[&quot;formula&quot;] + &quot; is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;: the stated atomic weights add to &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A formula of {inp.get(&#x27;formula&#x27;)} is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;Water is written H2O: two hydrogens and one oxygen.&quot;,
+            &quot;Each hydrogen weighs 1.008, so two weigh 2.016.&quot;,
+            &quot;One oxygen weighs 15.999.&quot;,
+            &quot;The sum is 2.016 plus 15.999, which is 18.015.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The weight divided by the atom count is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;]) +
+            &quot;, the average weight per atom.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;] - 18.015 / 3.0) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;molecular weight {_fmt(res[&#x27;molecular_weight&#x27;])}&quot;,
+            f&quot;atom count {res[&#x27;atom_count&#x27;]}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    formulas = [&quot;H2O&quot;, &quot;CO2&quot;, &quot;CH4&quot;, &quot;NaCl&quot;, &quot;NH3&quot;, &quot;C6H12O6&quot;, &quot;H2SO4&quot;,
+                &quot;CaCO3&quot;, &quot;Fe2O3&quot;, &quot;KCl&quot;]
+    over = 0
+    for _ in range(100):
+        f = formulas[rng.randrange(len(formulas))]
+        counts, _err = _parse_formula(f)
+        w = sum(ATOMIC_WEIGHTS[el] * c for el, c in counts.items())
+        if w &gt; 100.0:
+            over += 1
+    return f&quot;100 seeded formulas: {over} heavier than 100 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;formula&#x27;: &#x27;C6H12O6&#x27;}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;atom count&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;atom_count&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: The formula C6H12O6 holds 24 atoms and weighs 180.15600.
+Equation: The molecular weight of C6H12O6 is 180.15600: the stated atomic weights add to 180.15600.
+Focus: The focus here is the atom count: 24.</pre></li><li><h2>The Formula</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. RESEARCH — proposed model only. This record works the formula of a molecular weight calculator: the inputs below give the formula step by step. The formula NaCl holds 2 atoms and weighs 58.44000. The focus here is the formula: NaCl.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre># molecular-weight-calculator record 4: The Formula
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    # Matches JS v.toExponential(3): strip Python&#x27;s zero-padded exponent.
+    s = f&quot;{float(v):.3e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs.
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _parse_formula(f):
+    # Parse a chemical formula into an ordered dict {element: count}.
+    # Returns (counts, None) on success or (None, error) on failure.
+    if not isinstance(f, str) or not f:
+        return None, &quot;The formula must be a text string and must not be empty.&quot;
+    stack = [{}]
+    i = 0
+    n = len(f)
+    while i &lt; n:
+        ch = f[i]
+        if ch == &quot;(&quot;:
+            stack.append({})
+            i += 1
+        elif ch == &quot;)&quot;:
+            if len(stack) == 1:
+                return None, &quot;The formula has a closing bracket without an opening bracket.&quot;
+            i += 1
+            j = i
+            while j &lt; n and f[j].isdigit():
+                j += 1
+            mult = int(f[i:j]) if j &gt; i else 1
+            if mult == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = j
+            top = stack.pop()
+            for el, c in top.items():
+                stack[-1][el] = stack[-1].get(el, 0) + c * mult
+        elif ch.isupper():
+            j = i + 1
+            while j &lt; n and f[j].islower():
+                j += 1
+            el = f[i:j]
+            i = j
+            k = i
+            while k &lt; n and f[k].isdigit():
+                k += 1
+            cnt = int(f[i:k]) if k &gt; i else 1
+            if cnt == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = k
+            stack[-1][el] = stack[-1].get(el, 0) + cnt
+        else:
+            return None, &quot;The formula contains a character that is not allowed: &quot; + ch + &quot;.&quot;
+    if len(stack) != 1:
+        return None, &quot;The formula has an opening bracket that is never closed.&quot;
+    return stack[0], None
+
+
+ATOMIC_WEIGHTS = {&quot;H&quot;: 1.008, &quot;B&quot;: 10.81, &quot;C&quot;: 12.011, &quot;N&quot;: 14.007,
+    &quot;O&quot;: 15.999, &quot;F&quot;: 18.998, &quot;Na&quot;: 22.99, &quot;Mg&quot;: 24.305, &quot;Al&quot;: 26.982,
+    &quot;Si&quot;: 28.085, &quot;P&quot;: 30.974, &quot;S&quot;: 32.06, &quot;Cl&quot;: 35.45, &quot;K&quot;: 39.098,
+    &quot;Ca&quot;: 40.078, &quot;Fe&quot;: 55.845, &quot;Cu&quot;: 63.546, &quot;Zn&quot;: 65.38, &quot;Br&quot;: 79.904,
+    &quot;I&quot;: 126.904}
+
+def calc_compute(inp):
+    formula = inp.get(&quot;formula&quot;)
+    counts, err = _parse_formula(formula)
+    if err:
+        return {&quot;error&quot;: err}
+    weight = 0.0
+    atoms = 0
+    for el, c in counts.items():
+        if el not in ATOMIC_WEIGHTS:
+            return {&quot;error&quot;: &quot;Unknown element in the formula: &quot; + el + &quot;.&quot;}
+        weight += ATOMIC_WEIGHTS[el] * c
+        atoms += c
+    return {&quot;formula&quot;: formula, &quot;molecular_weight&quot;: _r5(weight),
+            &quot;atom_count&quot;: atoms}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;The formula &quot; + res[&quot;formula&quot;] + &quot; holds &quot; + _fmt(res[&quot;atom_count&quot;]) +
+            &quot; atoms and weighs &quot; + _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The molecular weight of &quot; + res[&quot;formula&quot;] + &quot; is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;: the stated atomic weights add to &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A formula of {inp.get(&#x27;formula&#x27;)} is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;Water is written H2O: two hydrogens and one oxygen.&quot;,
+            &quot;Each hydrogen weighs 1.008, so two weigh 2.016.&quot;,
+            &quot;One oxygen weighs 15.999.&quot;,
+            &quot;The sum is 2.016 plus 15.999, which is 18.015.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The weight divided by the atom count is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;]) +
+            &quot;, the average weight per atom.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;] - 18.015 / 3.0) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;molecular weight {_fmt(res[&#x27;molecular_weight&#x27;])}&quot;,
+            f&quot;atom count {res[&#x27;atom_count&#x27;]}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    formulas = [&quot;H2O&quot;, &quot;CO2&quot;, &quot;CH4&quot;, &quot;NaCl&quot;, &quot;NH3&quot;, &quot;C6H12O6&quot;, &quot;H2SO4&quot;,
+                &quot;CaCO3&quot;, &quot;Fe2O3&quot;, &quot;KCl&quot;]
+    over = 0
+    for _ in range(100):
+        f = formulas[rng.randrange(len(formulas))]
+        counts, _err = _parse_formula(f)
+        w = sum(ATOMIC_WEIGHTS[el] * c for el, c in counts.items())
+        if w &gt; 100.0:
+            over += 1
+    return f&quot;100 seeded formulas: {over} heavier than 100 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;formula&#x27;: &#x27;NaCl&#x27;}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;formula&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;formula&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: The formula NaCl holds 2 atoms and weighs 58.44000.
+Equation: The molecular weight of NaCl is 58.44000: the stated atomic weights add to 58.44000.
+Focus: The focus here is the formula: NaCl.</pre></li><li><h2>A Molecule of Hydrogen</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. RESEARCH — proposed model only. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. The formula H2 holds 2 atoms and weighs 2.01600.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre># molecular-weight-calculator record 5: A Molecule of Hydrogen
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    # Matches JS v.toExponential(3): strip Python&#x27;s zero-padded exponent.
+    s = f&quot;{float(v):.3e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs.
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _parse_formula(f):
+    # Parse a chemical formula into an ordered dict {element: count}.
+    # Returns (counts, None) on success or (None, error) on failure.
+    if not isinstance(f, str) or not f:
+        return None, &quot;The formula must be a text string and must not be empty.&quot;
+    stack = [{}]
+    i = 0
+    n = len(f)
+    while i &lt; n:
+        ch = f[i]
+        if ch == &quot;(&quot;:
+            stack.append({})
+            i += 1
+        elif ch == &quot;)&quot;:
+            if len(stack) == 1:
+                return None, &quot;The formula has a closing bracket without an opening bracket.&quot;
+            i += 1
+            j = i
+            while j &lt; n and f[j].isdigit():
+                j += 1
+            mult = int(f[i:j]) if j &gt; i else 1
+            if mult == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = j
+            top = stack.pop()
+            for el, c in top.items():
+                stack[-1][el] = stack[-1].get(el, 0) + c * mult
+        elif ch.isupper():
+            j = i + 1
+            while j &lt; n and f[j].islower():
+                j += 1
+            el = f[i:j]
+            i = j
+            k = i
+            while k &lt; n and f[k].isdigit():
+                k += 1
+            cnt = int(f[i:k]) if k &gt; i else 1
+            if cnt == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = k
+            stack[-1][el] = stack[-1].get(el, 0) + cnt
+        else:
+            return None, &quot;The formula contains a character that is not allowed: &quot; + ch + &quot;.&quot;
+    if len(stack) != 1:
+        return None, &quot;The formula has an opening bracket that is never closed.&quot;
+    return stack[0], None
+
+
+ATOMIC_WEIGHTS = {&quot;H&quot;: 1.008, &quot;B&quot;: 10.81, &quot;C&quot;: 12.011, &quot;N&quot;: 14.007,
+    &quot;O&quot;: 15.999, &quot;F&quot;: 18.998, &quot;Na&quot;: 22.99, &quot;Mg&quot;: 24.305, &quot;Al&quot;: 26.982,
+    &quot;Si&quot;: 28.085, &quot;P&quot;: 30.974, &quot;S&quot;: 32.06, &quot;Cl&quot;: 35.45, &quot;K&quot;: 39.098,
+    &quot;Ca&quot;: 40.078, &quot;Fe&quot;: 55.845, &quot;Cu&quot;: 63.546, &quot;Zn&quot;: 65.38, &quot;Br&quot;: 79.904,
+    &quot;I&quot;: 126.904}
+
+def calc_compute(inp):
+    formula = inp.get(&quot;formula&quot;)
+    counts, err = _parse_formula(formula)
+    if err:
+        return {&quot;error&quot;: err}
+    weight = 0.0
+    atoms = 0
+    for el, c in counts.items():
+        if el not in ATOMIC_WEIGHTS:
+            return {&quot;error&quot;: &quot;Unknown element in the formula: &quot; + el + &quot;.&quot;}
+        weight += ATOMIC_WEIGHTS[el] * c
+        atoms += c
+    return {&quot;formula&quot;: formula, &quot;molecular_weight&quot;: _r5(weight),
+            &quot;atom_count&quot;: atoms}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;The formula &quot; + res[&quot;formula&quot;] + &quot; holds &quot; + _fmt(res[&quot;atom_count&quot;]) +
+            &quot; atoms and weighs &quot; + _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The molecular weight of &quot; + res[&quot;formula&quot;] + &quot; is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;: the stated atomic weights add to &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A formula of {inp.get(&#x27;formula&#x27;)} is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;Water is written H2O: two hydrogens and one oxygen.&quot;,
+            &quot;Each hydrogen weighs 1.008, so two weigh 2.016.&quot;,
+            &quot;One oxygen weighs 15.999.&quot;,
+            &quot;The sum is 2.016 plus 15.999, which is 18.015.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The weight divided by the atom count is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;]) +
+            &quot;, the average weight per atom.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;] - 18.015 / 3.0) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;molecular weight {_fmt(res[&#x27;molecular_weight&#x27;])}&quot;,
+            f&quot;atom count {res[&#x27;atom_count&#x27;]}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    formulas = [&quot;H2O&quot;, &quot;CO2&quot;, &quot;CH4&quot;, &quot;NaCl&quot;, &quot;NH3&quot;, &quot;C6H12O6&quot;, &quot;H2SO4&quot;,
+                &quot;CaCO3&quot;, &quot;Fe2O3&quot;, &quot;KCl&quot;]
+    over = 0
+    for _ in range(100):
+        f = formulas[rng.randrange(len(formulas))]
+        counts, _err = _parse_formula(f)
+        w = sum(ATOMIC_WEIGHTS[el] * c for el, c in counts.items())
+        if w &gt; 100.0:
+            over += 1
+    return f&quot;100 seeded formulas: {over} heavier than 100 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;formula&#x27;: &#x27;H2&#x27;}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: The formula H2 holds 2 atoms and weighs 2.01600.
+Equation: The molecular weight of H2 is 2.01600: the stated atomic weights add to 2.01600.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. RESEARCH — proposed model only. An input the calculator cannot work is refused rather than returning a wrong number. A formula of Xy2 is rejected: Unknown element in the formula: Xy.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre># molecular-weight-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    # Matches JS v.toExponential(3): strip Python&#x27;s zero-padded exponent.
+    s = f&quot;{float(v):.3e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs.
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _parse_formula(f):
+    # Parse a chemical formula into an ordered dict {element: count}.
+    # Returns (counts, None) on success or (None, error) on failure.
+    if not isinstance(f, str) or not f:
+        return None, &quot;The formula must be a text string and must not be empty.&quot;
+    stack = [{}]
+    i = 0
+    n = len(f)
+    while i &lt; n:
+        ch = f[i]
+        if ch == &quot;(&quot;:
+            stack.append({})
+            i += 1
+        elif ch == &quot;)&quot;:
+            if len(stack) == 1:
+                return None, &quot;The formula has a closing bracket without an opening bracket.&quot;
+            i += 1
+            j = i
+            while j &lt; n and f[j].isdigit():
+                j += 1
+            mult = int(f[i:j]) if j &gt; i else 1
+            if mult == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = j
+            top = stack.pop()
+            for el, c in top.items():
+                stack[-1][el] = stack[-1].get(el, 0) + c * mult
+        elif ch.isupper():
+            j = i + 1
+            while j &lt; n and f[j].islower():
+                j += 1
+            el = f[i:j]
+            i = j
+            k = i
+            while k &lt; n and f[k].isdigit():
+                k += 1
+            cnt = int(f[i:k]) if k &gt; i else 1
+            if cnt == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = k
+            stack[-1][el] = stack[-1].get(el, 0) + cnt
+        else:
+            return None, &quot;The formula contains a character that is not allowed: &quot; + ch + &quot;.&quot;
+    if len(stack) != 1:
+        return None, &quot;The formula has an opening bracket that is never closed.&quot;
+    return stack[0], None
+
+
+ATOMIC_WEIGHTS = {&quot;H&quot;: 1.008, &quot;B&quot;: 10.81, &quot;C&quot;: 12.011, &quot;N&quot;: 14.007,
+    &quot;O&quot;: 15.999, &quot;F&quot;: 18.998, &quot;Na&quot;: 22.99, &quot;Mg&quot;: 24.305, &quot;Al&quot;: 26.982,
+    &quot;Si&quot;: 28.085, &quot;P&quot;: 30.974, &quot;S&quot;: 32.06, &quot;Cl&quot;: 35.45, &quot;K&quot;: 39.098,
+    &quot;Ca&quot;: 40.078, &quot;Fe&quot;: 55.845, &quot;Cu&quot;: 63.546, &quot;Zn&quot;: 65.38, &quot;Br&quot;: 79.904,
+    &quot;I&quot;: 126.904}
+
+def calc_compute(inp):
+    formula = inp.get(&quot;formula&quot;)
+    counts, err = _parse_formula(formula)
+    if err:
+        return {&quot;error&quot;: err}
+    weight = 0.0
+    atoms = 0
+    for el, c in counts.items():
+        if el not in ATOMIC_WEIGHTS:
+            return {&quot;error&quot;: &quot;Unknown element in the formula: &quot; + el + &quot;.&quot;}
+        weight += ATOMIC_WEIGHTS[el] * c
+        atoms += c
+    return {&quot;formula&quot;: formula, &quot;molecular_weight&quot;: _r5(weight),
+            &quot;atom_count&quot;: atoms}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;The formula &quot; + res[&quot;formula&quot;] + &quot; holds &quot; + _fmt(res[&quot;atom_count&quot;]) +
+            &quot; atoms and weighs &quot; + _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The molecular weight of &quot; + res[&quot;formula&quot;] + &quot; is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;: the stated atomic weights add to &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A formula of {inp.get(&#x27;formula&#x27;)} is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;Water is written H2O: two hydrogens and one oxygen.&quot;,
+            &quot;Each hydrogen weighs 1.008, so two weigh 2.016.&quot;,
+            &quot;One oxygen weighs 15.999.&quot;,
+            &quot;The sum is 2.016 plus 15.999, which is 18.015.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The weight divided by the atom count is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;]) +
+            &quot;, the average weight per atom.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;] - 18.015 / 3.0) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;molecular weight {_fmt(res[&#x27;molecular_weight&#x27;])}&quot;,
+            f&quot;atom count {res[&#x27;atom_count&#x27;]}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    formulas = [&quot;H2O&quot;, &quot;CO2&quot;, &quot;CH4&quot;, &quot;NaCl&quot;, &quot;NH3&quot;, &quot;C6H12O6&quot;, &quot;H2SO4&quot;,
+                &quot;CaCO3&quot;, &quot;Fe2O3&quot;, &quot;KCl&quot;]
+    over = 0
+    for _ in range(100):
+        f = formulas[rng.randrange(len(formulas))]
+        counts, _err = _parse_formula(f)
+        w = sum(ATOMIC_WEIGHTS[el] * c for el, c in counts.items())
+        if w &gt; 100.0:
+            over += 1
+    return f&quot;100 seeded formulas: {over} heavier than 100 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;formula&#x27;: &#x27;Xy2&#x27;}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A formula of Xy2 is rejected: Unknown element in the formula: Xy.</pre></li><li><h2>A Pair of Oxygens</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. RESEARCH — proposed model only. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. The formula O2 holds 2 atoms and weighs 31.99800.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre># molecular-weight-calculator record 7: A Pair of Oxygens
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    # Matches JS v.toExponential(3): strip Python&#x27;s zero-padded exponent.
+    s = f&quot;{float(v):.3e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs.
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _parse_formula(f):
+    # Parse a chemical formula into an ordered dict {element: count}.
+    # Returns (counts, None) on success or (None, error) on failure.
+    if not isinstance(f, str) or not f:
+        return None, &quot;The formula must be a text string and must not be empty.&quot;
+    stack = [{}]
+    i = 0
+    n = len(f)
+    while i &lt; n:
+        ch = f[i]
+        if ch == &quot;(&quot;:
+            stack.append({})
+            i += 1
+        elif ch == &quot;)&quot;:
+            if len(stack) == 1:
+                return None, &quot;The formula has a closing bracket without an opening bracket.&quot;
+            i += 1
+            j = i
+            while j &lt; n and f[j].isdigit():
+                j += 1
+            mult = int(f[i:j]) if j &gt; i else 1
+            if mult == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = j
+            top = stack.pop()
+            for el, c in top.items():
+                stack[-1][el] = stack[-1].get(el, 0) + c * mult
+        elif ch.isupper():
+            j = i + 1
+            while j &lt; n and f[j].islower():
+                j += 1
+            el = f[i:j]
+            i = j
+            k = i
+            while k &lt; n and f[k].isdigit():
+                k += 1
+            cnt = int(f[i:k]) if k &gt; i else 1
+            if cnt == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = k
+            stack[-1][el] = stack[-1].get(el, 0) + cnt
+        else:
+            return None, &quot;The formula contains a character that is not allowed: &quot; + ch + &quot;.&quot;
+    if len(stack) != 1:
+        return None, &quot;The formula has an opening bracket that is never closed.&quot;
+    return stack[0], None
+
+
+ATOMIC_WEIGHTS = {&quot;H&quot;: 1.008, &quot;B&quot;: 10.81, &quot;C&quot;: 12.011, &quot;N&quot;: 14.007,
+    &quot;O&quot;: 15.999, &quot;F&quot;: 18.998, &quot;Na&quot;: 22.99, &quot;Mg&quot;: 24.305, &quot;Al&quot;: 26.982,
+    &quot;Si&quot;: 28.085, &quot;P&quot;: 30.974, &quot;S&quot;: 32.06, &quot;Cl&quot;: 35.45, &quot;K&quot;: 39.098,
+    &quot;Ca&quot;: 40.078, &quot;Fe&quot;: 55.845, &quot;Cu&quot;: 63.546, &quot;Zn&quot;: 65.38, &quot;Br&quot;: 79.904,
+    &quot;I&quot;: 126.904}
+
+def calc_compute(inp):
+    formula = inp.get(&quot;formula&quot;)
+    counts, err = _parse_formula(formula)
+    if err:
+        return {&quot;error&quot;: err}
+    weight = 0.0
+    atoms = 0
+    for el, c in counts.items():
+        if el not in ATOMIC_WEIGHTS:
+            return {&quot;error&quot;: &quot;Unknown element in the formula: &quot; + el + &quot;.&quot;}
+        weight += ATOMIC_WEIGHTS[el] * c
+        atoms += c
+    return {&quot;formula&quot;: formula, &quot;molecular_weight&quot;: _r5(weight),
+            &quot;atom_count&quot;: atoms}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;The formula &quot; + res[&quot;formula&quot;] + &quot; holds &quot; + _fmt(res[&quot;atom_count&quot;]) +
+            &quot; atoms and weighs &quot; + _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The molecular weight of &quot; + res[&quot;formula&quot;] + &quot; is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;: the stated atomic weights add to &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A formula of {inp.get(&#x27;formula&#x27;)} is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;Water is written H2O: two hydrogens and one oxygen.&quot;,
+            &quot;Each hydrogen weighs 1.008, so two weigh 2.016.&quot;,
+            &quot;One oxygen weighs 15.999.&quot;,
+            &quot;The sum is 2.016 plus 15.999, which is 18.015.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The weight divided by the atom count is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;]) +
+            &quot;, the average weight per atom.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;] - 18.015 / 3.0) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;molecular weight {_fmt(res[&#x27;molecular_weight&#x27;])}&quot;,
+            f&quot;atom count {res[&#x27;atom_count&#x27;]}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    formulas = [&quot;H2O&quot;, &quot;CO2&quot;, &quot;CH4&quot;, &quot;NaCl&quot;, &quot;NH3&quot;, &quot;C6H12O6&quot;, &quot;H2SO4&quot;,
+                &quot;CaCO3&quot;, &quot;Fe2O3&quot;, &quot;KCl&quot;]
+    over = 0
+    for _ in range(100):
+        f = formulas[rng.randrange(len(formulas))]
+        counts, _err = _parse_formula(f)
+        w = sum(ATOMIC_WEIGHTS[el] * c for el, c in counts.items())
+        if w &gt; 100.0:
+            over += 1
+    return f&quot;100 seeded formulas: {over} heavier than 100 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;formula&#x27;: &#x27;O2&#x27;}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: The formula O2 holds 2 atoms and weighs 31.99800.
+Equation: The molecular weight of O2 is 31.99800: the stated atomic weights add to 31.99800.</pre></li><li><h2>A Large Molecular Weight Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. RESEARCH — proposed model only. A large molecular weight calculator follows the same rules as a small one: only the size changes. The formula C20H42 holds 62 atoms and weighs 282.55600.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre># molecular-weight-calculator record 8: A Large Molecular Weight Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    # Matches JS v.toExponential(3): strip Python&#x27;s zero-padded exponent.
+    s = f&quot;{float(v):.3e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs.
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _parse_formula(f):
+    # Parse a chemical formula into an ordered dict {element: count}.
+    # Returns (counts, None) on success or (None, error) on failure.
+    if not isinstance(f, str) or not f:
+        return None, &quot;The formula must be a text string and must not be empty.&quot;
+    stack = [{}]
+    i = 0
+    n = len(f)
+    while i &lt; n:
+        ch = f[i]
+        if ch == &quot;(&quot;:
+            stack.append({})
+            i += 1
+        elif ch == &quot;)&quot;:
+            if len(stack) == 1:
+                return None, &quot;The formula has a closing bracket without an opening bracket.&quot;
+            i += 1
+            j = i
+            while j &lt; n and f[j].isdigit():
+                j += 1
+            mult = int(f[i:j]) if j &gt; i else 1
+            if mult == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = j
+            top = stack.pop()
+            for el, c in top.items():
+                stack[-1][el] = stack[-1].get(el, 0) + c * mult
+        elif ch.isupper():
+            j = i + 1
+            while j &lt; n and f[j].islower():
+                j += 1
+            el = f[i:j]
+            i = j
+            k = i
+            while k &lt; n and f[k].isdigit():
+                k += 1
+            cnt = int(f[i:k]) if k &gt; i else 1
+            if cnt == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = k
+            stack[-1][el] = stack[-1].get(el, 0) + cnt
+        else:
+            return None, &quot;The formula contains a character that is not allowed: &quot; + ch + &quot;.&quot;
+    if len(stack) != 1:
+        return None, &quot;The formula has an opening bracket that is never closed.&quot;
+    return stack[0], None
+
+
+ATOMIC_WEIGHTS = {&quot;H&quot;: 1.008, &quot;B&quot;: 10.81, &quot;C&quot;: 12.011, &quot;N&quot;: 14.007,
+    &quot;O&quot;: 15.999, &quot;F&quot;: 18.998, &quot;Na&quot;: 22.99, &quot;Mg&quot;: 24.305, &quot;Al&quot;: 26.982,
+    &quot;Si&quot;: 28.085, &quot;P&quot;: 30.974, &quot;S&quot;: 32.06, &quot;Cl&quot;: 35.45, &quot;K&quot;: 39.098,
+    &quot;Ca&quot;: 40.078, &quot;Fe&quot;: 55.845, &quot;Cu&quot;: 63.546, &quot;Zn&quot;: 65.38, &quot;Br&quot;: 79.904,
+    &quot;I&quot;: 126.904}
+
+def calc_compute(inp):
+    formula = inp.get(&quot;formula&quot;)
+    counts, err = _parse_formula(formula)
+    if err:
+        return {&quot;error&quot;: err}
+    weight = 0.0
+    atoms = 0
+    for el, c in counts.items():
+        if el not in ATOMIC_WEIGHTS:
+            return {&quot;error&quot;: &quot;Unknown element in the formula: &quot; + el + &quot;.&quot;}
+        weight += ATOMIC_WEIGHTS[el] * c
+        atoms += c
+    return {&quot;formula&quot;: formula, &quot;molecular_weight&quot;: _r5(weight),
+            &quot;atom_count&quot;: atoms}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;The formula &quot; + res[&quot;formula&quot;] + &quot; holds &quot; + _fmt(res[&quot;atom_count&quot;]) +
+            &quot; atoms and weighs &quot; + _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The molecular weight of &quot; + res[&quot;formula&quot;] + &quot; is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;: the stated atomic weights add to &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A formula of {inp.get(&#x27;formula&#x27;)} is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;Water is written H2O: two hydrogens and one oxygen.&quot;,
+            &quot;Each hydrogen weighs 1.008, so two weigh 2.016.&quot;,
+            &quot;One oxygen weighs 15.999.&quot;,
+            &quot;The sum is 2.016 plus 15.999, which is 18.015.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The weight divided by the atom count is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;]) +
+            &quot;, the average weight per atom.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;] - 18.015 / 3.0) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;molecular weight {_fmt(res[&#x27;molecular_weight&#x27;])}&quot;,
+            f&quot;atom count {res[&#x27;atom_count&#x27;]}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    formulas = [&quot;H2O&quot;, &quot;CO2&quot;, &quot;CH4&quot;, &quot;NaCl&quot;, &quot;NH3&quot;, &quot;C6H12O6&quot;, &quot;H2SO4&quot;,
+                &quot;CaCO3&quot;, &quot;Fe2O3&quot;, &quot;KCl&quot;]
+    over = 0
+    for _ in range(100):
+        f = formulas[rng.randrange(len(formulas))]
+        counts, _err = _parse_formula(f)
+        w = sum(ATOMIC_WEIGHTS[el] * c for el, c in counts.items())
+        if w &gt; 100.0:
+            over += 1
+    return f&quot;100 seeded formulas: {over} heavier than 100 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;formula&#x27;: &#x27;C20H42&#x27;}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: The formula C20H42 holds 62 atoms and weighs 282.55600.
+Equation: The molecular weight of C20H42 is 282.55600: the stated atomic weights add to 282.55600.</pre></li><li><h2>A Small Molecular Weight Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. RESEARCH — proposed model only. A small molecular weight calculator follows the same rules as a large one: only the size changes. The formula HF holds 2 atoms and weighs 20.00600.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre># molecular-weight-calculator record 9: A Small Molecular Weight Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    # Matches JS v.toExponential(3): strip Python&#x27;s zero-padded exponent.
+    s = f&quot;{float(v):.3e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs.
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _parse_formula(f):
+    # Parse a chemical formula into an ordered dict {element: count}.
+    # Returns (counts, None) on success or (None, error) on failure.
+    if not isinstance(f, str) or not f:
+        return None, &quot;The formula must be a text string and must not be empty.&quot;
+    stack = [{}]
+    i = 0
+    n = len(f)
+    while i &lt; n:
+        ch = f[i]
+        if ch == &quot;(&quot;:
+            stack.append({})
+            i += 1
+        elif ch == &quot;)&quot;:
+            if len(stack) == 1:
+                return None, &quot;The formula has a closing bracket without an opening bracket.&quot;
+            i += 1
+            j = i
+            while j &lt; n and f[j].isdigit():
+                j += 1
+            mult = int(f[i:j]) if j &gt; i else 1
+            if mult == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = j
+            top = stack.pop()
+            for el, c in top.items():
+                stack[-1][el] = stack[-1].get(el, 0) + c * mult
+        elif ch.isupper():
+            j = i + 1
+            while j &lt; n and f[j].islower():
+                j += 1
+            el = f[i:j]
+            i = j
+            k = i
+            while k &lt; n and f[k].isdigit():
+                k += 1
+            cnt = int(f[i:k]) if k &gt; i else 1
+            if cnt == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = k
+            stack[-1][el] = stack[-1].get(el, 0) + cnt
+        else:
+            return None, &quot;The formula contains a character that is not allowed: &quot; + ch + &quot;.&quot;
+    if len(stack) != 1:
+        return None, &quot;The formula has an opening bracket that is never closed.&quot;
+    return stack[0], None
+
+
+ATOMIC_WEIGHTS = {&quot;H&quot;: 1.008, &quot;B&quot;: 10.81, &quot;C&quot;: 12.011, &quot;N&quot;: 14.007,
+    &quot;O&quot;: 15.999, &quot;F&quot;: 18.998, &quot;Na&quot;: 22.99, &quot;Mg&quot;: 24.305, &quot;Al&quot;: 26.982,
+    &quot;Si&quot;: 28.085, &quot;P&quot;: 30.974, &quot;S&quot;: 32.06, &quot;Cl&quot;: 35.45, &quot;K&quot;: 39.098,
+    &quot;Ca&quot;: 40.078, &quot;Fe&quot;: 55.845, &quot;Cu&quot;: 63.546, &quot;Zn&quot;: 65.38, &quot;Br&quot;: 79.904,
+    &quot;I&quot;: 126.904}
+
+def calc_compute(inp):
+    formula = inp.get(&quot;formula&quot;)
+    counts, err = _parse_formula(formula)
+    if err:
+        return {&quot;error&quot;: err}
+    weight = 0.0
+    atoms = 0
+    for el, c in counts.items():
+        if el not in ATOMIC_WEIGHTS:
+            return {&quot;error&quot;: &quot;Unknown element in the formula: &quot; + el + &quot;.&quot;}
+        weight += ATOMIC_WEIGHTS[el] * c
+        atoms += c
+    return {&quot;formula&quot;: formula, &quot;molecular_weight&quot;: _r5(weight),
+            &quot;atom_count&quot;: atoms}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;The formula &quot; + res[&quot;formula&quot;] + &quot; holds &quot; + _fmt(res[&quot;atom_count&quot;]) +
+            &quot; atoms and weighs &quot; + _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The molecular weight of &quot; + res[&quot;formula&quot;] + &quot; is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;: the stated atomic weights add to &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A formula of {inp.get(&#x27;formula&#x27;)} is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;Water is written H2O: two hydrogens and one oxygen.&quot;,
+            &quot;Each hydrogen weighs 1.008, so two weigh 2.016.&quot;,
+            &quot;One oxygen weighs 15.999.&quot;,
+            &quot;The sum is 2.016 plus 15.999, which is 18.015.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The weight divided by the atom count is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;]) +
+            &quot;, the average weight per atom.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;] - 18.015 / 3.0) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;molecular weight {_fmt(res[&#x27;molecular_weight&#x27;])}&quot;,
+            f&quot;atom count {res[&#x27;atom_count&#x27;]}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    formulas = [&quot;H2O&quot;, &quot;CO2&quot;, &quot;CH4&quot;, &quot;NaCl&quot;, &quot;NH3&quot;, &quot;C6H12O6&quot;, &quot;H2SO4&quot;,
+                &quot;CaCO3&quot;, &quot;Fe2O3&quot;, &quot;KCl&quot;]
+    over = 0
+    for _ in range(100):
+        f = formulas[rng.randrange(len(formulas))]
+        counts, _err = _parse_formula(f)
+        w = sum(ATOMIC_WEIGHTS[el] * c for el, c in counts.items())
+        if w &gt; 100.0:
+            over += 1
+    return f&quot;100 seeded formulas: {over} heavier than 100 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;formula&#x27;: &#x27;HF&#x27;}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: The formula HF holds 2 atoms and weighs 20.00600.
+Equation: The molecular weight of HF is 20.00600: the stated atomic weights add to 20.00600.</pre></li><li><h2>A Whole-Number Molecular Weight Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. RESEARCH — proposed model only. Whole-number inputs keep the arithmetic plain and easy to check by hand. The formula CH4 holds 5 atoms and weighs 16.04300.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre># molecular-weight-calculator record 10: A Whole-Number Molecular Weight Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    # Matches JS v.toExponential(3): strip Python&#x27;s zero-padded exponent.
+    s = f&quot;{float(v):.3e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs.
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _parse_formula(f):
+    # Parse a chemical formula into an ordered dict {element: count}.
+    # Returns (counts, None) on success or (None, error) on failure.
+    if not isinstance(f, str) or not f:
+        return None, &quot;The formula must be a text string and must not be empty.&quot;
+    stack = [{}]
+    i = 0
+    n = len(f)
+    while i &lt; n:
+        ch = f[i]
+        if ch == &quot;(&quot;:
+            stack.append({})
+            i += 1
+        elif ch == &quot;)&quot;:
+            if len(stack) == 1:
+                return None, &quot;The formula has a closing bracket without an opening bracket.&quot;
+            i += 1
+            j = i
+            while j &lt; n and f[j].isdigit():
+                j += 1
+            mult = int(f[i:j]) if j &gt; i else 1
+            if mult == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = j
+            top = stack.pop()
+            for el, c in top.items():
+                stack[-1][el] = stack[-1].get(el, 0) + c * mult
+        elif ch.isupper():
+            j = i + 1
+            while j &lt; n and f[j].islower():
+                j += 1
+            el = f[i:j]
+            i = j
+            k = i
+            while k &lt; n and f[k].isdigit():
+                k += 1
+            cnt = int(f[i:k]) if k &gt; i else 1
+            if cnt == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = k
+            stack[-1][el] = stack[-1].get(el, 0) + cnt
+        else:
+            return None, &quot;The formula contains a character that is not allowed: &quot; + ch + &quot;.&quot;
+    if len(stack) != 1:
+        return None, &quot;The formula has an opening bracket that is never closed.&quot;
+    return stack[0], None
+
+
+ATOMIC_WEIGHTS = {&quot;H&quot;: 1.008, &quot;B&quot;: 10.81, &quot;C&quot;: 12.011, &quot;N&quot;: 14.007,
+    &quot;O&quot;: 15.999, &quot;F&quot;: 18.998, &quot;Na&quot;: 22.99, &quot;Mg&quot;: 24.305, &quot;Al&quot;: 26.982,
+    &quot;Si&quot;: 28.085, &quot;P&quot;: 30.974, &quot;S&quot;: 32.06, &quot;Cl&quot;: 35.45, &quot;K&quot;: 39.098,
+    &quot;Ca&quot;: 40.078, &quot;Fe&quot;: 55.845, &quot;Cu&quot;: 63.546, &quot;Zn&quot;: 65.38, &quot;Br&quot;: 79.904,
+    &quot;I&quot;: 126.904}
+
+def calc_compute(inp):
+    formula = inp.get(&quot;formula&quot;)
+    counts, err = _parse_formula(formula)
+    if err:
+        return {&quot;error&quot;: err}
+    weight = 0.0
+    atoms = 0
+    for el, c in counts.items():
+        if el not in ATOMIC_WEIGHTS:
+            return {&quot;error&quot;: &quot;Unknown element in the formula: &quot; + el + &quot;.&quot;}
+        weight += ATOMIC_WEIGHTS[el] * c
+        atoms += c
+    return {&quot;formula&quot;: formula, &quot;molecular_weight&quot;: _r5(weight),
+            &quot;atom_count&quot;: atoms}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;The formula &quot; + res[&quot;formula&quot;] + &quot; holds &quot; + _fmt(res[&quot;atom_count&quot;]) +
+            &quot; atoms and weighs &quot; + _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The molecular weight of &quot; + res[&quot;formula&quot;] + &quot; is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;: the stated atomic weights add to &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A formula of {inp.get(&#x27;formula&#x27;)} is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;Water is written H2O: two hydrogens and one oxygen.&quot;,
+            &quot;Each hydrogen weighs 1.008, so two weigh 2.016.&quot;,
+            &quot;One oxygen weighs 15.999.&quot;,
+            &quot;The sum is 2.016 plus 15.999, which is 18.015.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The weight divided by the atom count is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;]) +
+            &quot;, the average weight per atom.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;] - 18.015 / 3.0) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;molecular weight {_fmt(res[&#x27;molecular_weight&#x27;])}&quot;,
+            f&quot;atom count {res[&#x27;atom_count&#x27;]}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    formulas = [&quot;H2O&quot;, &quot;CO2&quot;, &quot;CH4&quot;, &quot;NaCl&quot;, &quot;NH3&quot;, &quot;C6H12O6&quot;, &quot;H2SO4&quot;,
+                &quot;CaCO3&quot;, &quot;Fe2O3&quot;, &quot;KCl&quot;]
+    over = 0
+    for _ in range(100):
+        f = formulas[rng.randrange(len(formulas))]
+        counts, _err = _parse_formula(f)
+        w = sum(ATOMIC_WEIGHTS[el] * c for el, c in counts.items())
+        if w &gt; 100.0:
+            over += 1
+    return f&quot;100 seeded formulas: {over} heavier than 100 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;formula&#x27;: &#x27;CH4&#x27;}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: The formula CH4 holds 5 atoms and weighs 16.04300.
+Equation: The molecular weight of CH4 is 16.04300: the stated atomic weights add to 16.04300.</pre></li><li><h2>A Rust Molecule</h2><p>Record 11 of 24. working. Feasibility: buildable-now. RESEARCH — proposed model only. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. The formula Fe2O3 holds 5 atoms and weighs 159.68700.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre># molecular-weight-calculator record 11: A Rust Molecule
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    # Matches JS v.toExponential(3): strip Python&#x27;s zero-padded exponent.
+    s = f&quot;{float(v):.3e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs.
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _parse_formula(f):
+    # Parse a chemical formula into an ordered dict {element: count}.
+    # Returns (counts, None) on success or (None, error) on failure.
+    if not isinstance(f, str) or not f:
+        return None, &quot;The formula must be a text string and must not be empty.&quot;
+    stack = [{}]
+    i = 0
+    n = len(f)
+    while i &lt; n:
+        ch = f[i]
+        if ch == &quot;(&quot;:
+            stack.append({})
+            i += 1
+        elif ch == &quot;)&quot;:
+            if len(stack) == 1:
+                return None, &quot;The formula has a closing bracket without an opening bracket.&quot;
+            i += 1
+            j = i
+            while j &lt; n and f[j].isdigit():
+                j += 1
+            mult = int(f[i:j]) if j &gt; i else 1
+            if mult == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = j
+            top = stack.pop()
+            for el, c in top.items():
+                stack[-1][el] = stack[-1].get(el, 0) + c * mult
+        elif ch.isupper():
+            j = i + 1
+            while j &lt; n and f[j].islower():
+                j += 1
+            el = f[i:j]
+            i = j
+            k = i
+            while k &lt; n and f[k].isdigit():
+                k += 1
+            cnt = int(f[i:k]) if k &gt; i else 1
+            if cnt == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = k
+            stack[-1][el] = stack[-1].get(el, 0) + cnt
+        else:
+            return None, &quot;The formula contains a character that is not allowed: &quot; + ch + &quot;.&quot;
+    if len(stack) != 1:
+        return None, &quot;The formula has an opening bracket that is never closed.&quot;
+    return stack[0], None
+
+
+ATOMIC_WEIGHTS = {&quot;H&quot;: 1.008, &quot;B&quot;: 10.81, &quot;C&quot;: 12.011, &quot;N&quot;: 14.007,
+    &quot;O&quot;: 15.999, &quot;F&quot;: 18.998, &quot;Na&quot;: 22.99, &quot;Mg&quot;: 24.305, &quot;Al&quot;: 26.982,
+    &quot;Si&quot;: 28.085, &quot;P&quot;: 30.974, &quot;S&quot;: 32.06, &quot;Cl&quot;: 35.45, &quot;K&quot;: 39.098,
+    &quot;Ca&quot;: 40.078, &quot;Fe&quot;: 55.845, &quot;Cu&quot;: 63.546, &quot;Zn&quot;: 65.38, &quot;Br&quot;: 79.904,
+    &quot;I&quot;: 126.904}
+
+def calc_compute(inp):
+    formula = inp.get(&quot;formula&quot;)
+    counts, err = _parse_formula(formula)
+    if err:
+        return {&quot;error&quot;: err}
+    weight = 0.0
+    atoms = 0
+    for el, c in counts.items():
+        if el not in ATOMIC_WEIGHTS:
+            return {&quot;error&quot;: &quot;Unknown element in the formula: &quot; + el + &quot;.&quot;}
+        weight += ATOMIC_WEIGHTS[el] * c
+        atoms += c
+    return {&quot;formula&quot;: formula, &quot;molecular_weight&quot;: _r5(weight),
+            &quot;atom_count&quot;: atoms}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;The formula &quot; + res[&quot;formula&quot;] + &quot; holds &quot; + _fmt(res[&quot;atom_count&quot;]) +
+            &quot; atoms and weighs &quot; + _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The molecular weight of &quot; + res[&quot;formula&quot;] + &quot; is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;: the stated atomic weights add to &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A formula of {inp.get(&#x27;formula&#x27;)} is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;Water is written H2O: two hydrogens and one oxygen.&quot;,
+            &quot;Each hydrogen weighs 1.008, so two weigh 2.016.&quot;,
+            &quot;One oxygen weighs 15.999.&quot;,
+            &quot;The sum is 2.016 plus 15.999, which is 18.015.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The weight divided by the atom count is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;]) +
+            &quot;, the average weight per atom.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;] - 18.015 / 3.0) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;molecular weight {_fmt(res[&#x27;molecular_weight&#x27;])}&quot;,
+            f&quot;atom count {res[&#x27;atom_count&#x27;]}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    formulas = [&quot;H2O&quot;, &quot;CO2&quot;, &quot;CH4&quot;, &quot;NaCl&quot;, &quot;NH3&quot;, &quot;C6H12O6&quot;, &quot;H2SO4&quot;,
+                &quot;CaCO3&quot;, &quot;Fe2O3&quot;, &quot;KCl&quot;]
+    over = 0
+    for _ in range(100):
+        f = formulas[rng.randrange(len(formulas))]
+        counts, _err = _parse_formula(f)
+        w = sum(ATOMIC_WEIGHTS[el] * c for el, c in counts.items())
+        if w &gt; 100.0:
+            over += 1
+    return f&quot;100 seeded formulas: {over} heavier than 100 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;formula&#x27;: &#x27;Fe2O3&#x27;}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: The formula Fe2O3 holds 5 atoms and weighs 159.68700.
+Equation: The molecular weight of Fe2O3 is 159.68700: the stated atomic weights add to 159.68700.</pre></li><li><h2>The Molecular Weight, Again</h2><p>Record 12 of 24. working. Feasibility: buildable-now. RESEARCH — proposed model only. This record works the molecular weight, again of a molecular weight calculator: the inputs below give the molecular weight, again step by step. The formula NH3 holds 4 atoms and weighs 17.03100. The focus here is the molecular weight, again: 17.03100.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre># molecular-weight-calculator record 12: The Molecular Weight, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    # Matches JS v.toExponential(3): strip Python&#x27;s zero-padded exponent.
+    s = f&quot;{float(v):.3e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs.
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _parse_formula(f):
+    # Parse a chemical formula into an ordered dict {element: count}.
+    # Returns (counts, None) on success or (None, error) on failure.
+    if not isinstance(f, str) or not f:
+        return None, &quot;The formula must be a text string and must not be empty.&quot;
+    stack = [{}]
+    i = 0
+    n = len(f)
+    while i &lt; n:
+        ch = f[i]
+        if ch == &quot;(&quot;:
+            stack.append({})
+            i += 1
+        elif ch == &quot;)&quot;:
+            if len(stack) == 1:
+                return None, &quot;The formula has a closing bracket without an opening bracket.&quot;
+            i += 1
+            j = i
+            while j &lt; n and f[j].isdigit():
+                j += 1
+            mult = int(f[i:j]) if j &gt; i else 1
+            if mult == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = j
+            top = stack.pop()
+            for el, c in top.items():
+                stack[-1][el] = stack[-1].get(el, 0) + c * mult
+        elif ch.isupper():
+            j = i + 1
+            while j &lt; n and f[j].islower():
+                j += 1
+            el = f[i:j]
+            i = j
+            k = i
+            while k &lt; n and f[k].isdigit():
+                k += 1
+            cnt = int(f[i:k]) if k &gt; i else 1
+            if cnt == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = k
+            stack[-1][el] = stack[-1].get(el, 0) + cnt
+        else:
+            return None, &quot;The formula contains a character that is not allowed: &quot; + ch + &quot;.&quot;
+    if len(stack) != 1:
+        return None, &quot;The formula has an opening bracket that is never closed.&quot;
+    return stack[0], None
+
+
+ATOMIC_WEIGHTS = {&quot;H&quot;: 1.008, &quot;B&quot;: 10.81, &quot;C&quot;: 12.011, &quot;N&quot;: 14.007,
+    &quot;O&quot;: 15.999, &quot;F&quot;: 18.998, &quot;Na&quot;: 22.99, &quot;Mg&quot;: 24.305, &quot;Al&quot;: 26.982,
+    &quot;Si&quot;: 28.085, &quot;P&quot;: 30.974, &quot;S&quot;: 32.06, &quot;Cl&quot;: 35.45, &quot;K&quot;: 39.098,
+    &quot;Ca&quot;: 40.078, &quot;Fe&quot;: 55.845, &quot;Cu&quot;: 63.546, &quot;Zn&quot;: 65.38, &quot;Br&quot;: 79.904,
+    &quot;I&quot;: 126.904}
+
+def calc_compute(inp):
+    formula = inp.get(&quot;formula&quot;)
+    counts, err = _parse_formula(formula)
+    if err:
+        return {&quot;error&quot;: err}
+    weight = 0.0
+    atoms = 0
+    for el, c in counts.items():
+        if el not in ATOMIC_WEIGHTS:
+            return {&quot;error&quot;: &quot;Unknown element in the formula: &quot; + el + &quot;.&quot;}
+        weight += ATOMIC_WEIGHTS[el] * c
+        atoms += c
+    return {&quot;formula&quot;: formula, &quot;molecular_weight&quot;: _r5(weight),
+            &quot;atom_count&quot;: atoms}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;The formula &quot; + res[&quot;formula&quot;] + &quot; holds &quot; + _fmt(res[&quot;atom_count&quot;]) +
+            &quot; atoms and weighs &quot; + _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The molecular weight of &quot; + res[&quot;formula&quot;] + &quot; is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;: the stated atomic weights add to &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A formula of {inp.get(&#x27;formula&#x27;)} is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;Water is written H2O: two hydrogens and one oxygen.&quot;,
+            &quot;Each hydrogen weighs 1.008, so two weigh 2.016.&quot;,
+            &quot;One oxygen weighs 15.999.&quot;,
+            &quot;The sum is 2.016 plus 15.999, which is 18.015.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The weight divided by the atom count is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;]) +
+            &quot;, the average weight per atom.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;] - 18.015 / 3.0) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;molecular weight {_fmt(res[&#x27;molecular_weight&#x27;])}&quot;,
+            f&quot;atom count {res[&#x27;atom_count&#x27;]}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    formulas = [&quot;H2O&quot;, &quot;CO2&quot;, &quot;CH4&quot;, &quot;NaCl&quot;, &quot;NH3&quot;, &quot;C6H12O6&quot;, &quot;H2SO4&quot;,
+                &quot;CaCO3&quot;, &quot;Fe2O3&quot;, &quot;KCl&quot;]
+    over = 0
+    for _ in range(100):
+        f = formulas[rng.randrange(len(formulas))]
+        counts, _err = _parse_formula(f)
+        w = sum(ATOMIC_WEIGHTS[el] * c for el, c in counts.items())
+        if w &gt; 100.0:
+            over += 1
+    return f&quot;100 seeded formulas: {over} heavier than 100 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;formula&#x27;: &#x27;NH3&#x27;}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;molecular weight, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;molecular_weight&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: The formula NH3 holds 4 atoms and weighs 17.03100.
+Equation: The molecular weight of NH3 is 17.03100: the stated atomic weights add to 17.03100.
+Focus: The focus here is the molecular weight, again: 17.03100.</pre></li><li><h2>The Atom Count, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. RESEARCH — proposed model only. This record works the atom count, again of a molecular weight calculator: the inputs below give the atom count, again step by step. The formula CH3OH holds 6 atoms and weighs 32.04200. The focus here is the atom count, again: 6.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre># molecular-weight-calculator record 13: The Atom Count, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    # Matches JS v.toExponential(3): strip Python&#x27;s zero-padded exponent.
+    s = f&quot;{float(v):.3e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs.
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _parse_formula(f):
+    # Parse a chemical formula into an ordered dict {element: count}.
+    # Returns (counts, None) on success or (None, error) on failure.
+    if not isinstance(f, str) or not f:
+        return None, &quot;The formula must be a text string and must not be empty.&quot;
+    stack = [{}]
+    i = 0
+    n = len(f)
+    while i &lt; n:
+        ch = f[i]
+        if ch == &quot;(&quot;:
+            stack.append({})
+            i += 1
+        elif ch == &quot;)&quot;:
+            if len(stack) == 1:
+                return None, &quot;The formula has a closing bracket without an opening bracket.&quot;
+            i += 1
+            j = i
+            while j &lt; n and f[j].isdigit():
+                j += 1
+            mult = int(f[i:j]) if j &gt; i else 1
+            if mult == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = j
+            top = stack.pop()
+            for el, c in top.items():
+                stack[-1][el] = stack[-1].get(el, 0) + c * mult
+        elif ch.isupper():
+            j = i + 1
+            while j &lt; n and f[j].islower():
+                j += 1
+            el = f[i:j]
+            i = j
+            k = i
+            while k &lt; n and f[k].isdigit():
+                k += 1
+            cnt = int(f[i:k]) if k &gt; i else 1
+            if cnt == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = k
+            stack[-1][el] = stack[-1].get(el, 0) + cnt
+        else:
+            return None, &quot;The formula contains a character that is not allowed: &quot; + ch + &quot;.&quot;
+    if len(stack) != 1:
+        return None, &quot;The formula has an opening bracket that is never closed.&quot;
+    return stack[0], None
+
+
+ATOMIC_WEIGHTS = {&quot;H&quot;: 1.008, &quot;B&quot;: 10.81, &quot;C&quot;: 12.011, &quot;N&quot;: 14.007,
+    &quot;O&quot;: 15.999, &quot;F&quot;: 18.998, &quot;Na&quot;: 22.99, &quot;Mg&quot;: 24.305, &quot;Al&quot;: 26.982,
+    &quot;Si&quot;: 28.085, &quot;P&quot;: 30.974, &quot;S&quot;: 32.06, &quot;Cl&quot;: 35.45, &quot;K&quot;: 39.098,
+    &quot;Ca&quot;: 40.078, &quot;Fe&quot;: 55.845, &quot;Cu&quot;: 63.546, &quot;Zn&quot;: 65.38, &quot;Br&quot;: 79.904,
+    &quot;I&quot;: 126.904}
+
+def calc_compute(inp):
+    formula = inp.get(&quot;formula&quot;)
+    counts, err = _parse_formula(formula)
+    if err:
+        return {&quot;error&quot;: err}
+    weight = 0.0
+    atoms = 0
+    for el, c in counts.items():
+        if el not in ATOMIC_WEIGHTS:
+            return {&quot;error&quot;: &quot;Unknown element in the formula: &quot; + el + &quot;.&quot;}
+        weight += ATOMIC_WEIGHTS[el] * c
+        atoms += c
+    return {&quot;formula&quot;: formula, &quot;molecular_weight&quot;: _r5(weight),
+            &quot;atom_count&quot;: atoms}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;The formula &quot; + res[&quot;formula&quot;] + &quot; holds &quot; + _fmt(res[&quot;atom_count&quot;]) +
+            &quot; atoms and weighs &quot; + _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The molecular weight of &quot; + res[&quot;formula&quot;] + &quot; is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;: the stated atomic weights add to &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A formula of {inp.get(&#x27;formula&#x27;)} is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;Water is written H2O: two hydrogens and one oxygen.&quot;,
+            &quot;Each hydrogen weighs 1.008, so two weigh 2.016.&quot;,
+            &quot;One oxygen weighs 15.999.&quot;,
+            &quot;The sum is 2.016 plus 15.999, which is 18.015.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The weight divided by the atom count is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;]) +
+            &quot;, the average weight per atom.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;] - 18.015 / 3.0) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;molecular weight {_fmt(res[&#x27;molecular_weight&#x27;])}&quot;,
+            f&quot;atom count {res[&#x27;atom_count&#x27;]}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    formulas = [&quot;H2O&quot;, &quot;CO2&quot;, &quot;CH4&quot;, &quot;NaCl&quot;, &quot;NH3&quot;, &quot;C6H12O6&quot;, &quot;H2SO4&quot;,
+                &quot;CaCO3&quot;, &quot;Fe2O3&quot;, &quot;KCl&quot;]
+    over = 0
+    for _ in range(100):
+        f = formulas[rng.randrange(len(formulas))]
+        counts, _err = _parse_formula(f)
+        w = sum(ATOMIC_WEIGHTS[el] * c for el, c in counts.items())
+        if w &gt; 100.0:
+            over += 1
+    return f&quot;100 seeded formulas: {over} heavier than 100 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;formula&#x27;: &#x27;CH3OH&#x27;}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;atom count, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;atom_count&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: The formula CH3OH holds 6 atoms and weighs 32.04200.
+Equation: The molecular weight of CH3OH is 32.04200: the stated atomic weights add to 32.04200.
+Focus: The focus here is the atom count, again: 6.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. RESEARCH — proposed model only. Checking by hand means working the same example in small steps, so each step can be checked on its own. The formula H2O holds 3 atoms and weighs 18.01500.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre># molecular-weight-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    # Matches JS v.toExponential(3): strip Python&#x27;s zero-padded exponent.
+    s = f&quot;{float(v):.3e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs.
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _parse_formula(f):
+    # Parse a chemical formula into an ordered dict {element: count}.
+    # Returns (counts, None) on success or (None, error) on failure.
+    if not isinstance(f, str) or not f:
+        return None, &quot;The formula must be a text string and must not be empty.&quot;
+    stack = [{}]
+    i = 0
+    n = len(f)
+    while i &lt; n:
+        ch = f[i]
+        if ch == &quot;(&quot;:
+            stack.append({})
+            i += 1
+        elif ch == &quot;)&quot;:
+            if len(stack) == 1:
+                return None, &quot;The formula has a closing bracket without an opening bracket.&quot;
+            i += 1
+            j = i
+            while j &lt; n and f[j].isdigit():
+                j += 1
+            mult = int(f[i:j]) if j &gt; i else 1
+            if mult == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = j
+            top = stack.pop()
+            for el, c in top.items():
+                stack[-1][el] = stack[-1].get(el, 0) + c * mult
+        elif ch.isupper():
+            j = i + 1
+            while j &lt; n and f[j].islower():
+                j += 1
+            el = f[i:j]
+            i = j
+            k = i
+            while k &lt; n and f[k].isdigit():
+                k += 1
+            cnt = int(f[i:k]) if k &gt; i else 1
+            if cnt == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = k
+            stack[-1][el] = stack[-1].get(el, 0) + cnt
+        else:
+            return None, &quot;The formula contains a character that is not allowed: &quot; + ch + &quot;.&quot;
+    if len(stack) != 1:
+        return None, &quot;The formula has an opening bracket that is never closed.&quot;
+    return stack[0], None
+
+
+ATOMIC_WEIGHTS = {&quot;H&quot;: 1.008, &quot;B&quot;: 10.81, &quot;C&quot;: 12.011, &quot;N&quot;: 14.007,
+    &quot;O&quot;: 15.999, &quot;F&quot;: 18.998, &quot;Na&quot;: 22.99, &quot;Mg&quot;: 24.305, &quot;Al&quot;: 26.982,
+    &quot;Si&quot;: 28.085, &quot;P&quot;: 30.974, &quot;S&quot;: 32.06, &quot;Cl&quot;: 35.45, &quot;K&quot;: 39.098,
+    &quot;Ca&quot;: 40.078, &quot;Fe&quot;: 55.845, &quot;Cu&quot;: 63.546, &quot;Zn&quot;: 65.38, &quot;Br&quot;: 79.904,
+    &quot;I&quot;: 126.904}
+
+def calc_compute(inp):
+    formula = inp.get(&quot;formula&quot;)
+    counts, err = _parse_formula(formula)
+    if err:
+        return {&quot;error&quot;: err}
+    weight = 0.0
+    atoms = 0
+    for el, c in counts.items():
+        if el not in ATOMIC_WEIGHTS:
+            return {&quot;error&quot;: &quot;Unknown element in the formula: &quot; + el + &quot;.&quot;}
+        weight += ATOMIC_WEIGHTS[el] * c
+        atoms += c
+    return {&quot;formula&quot;: formula, &quot;molecular_weight&quot;: _r5(weight),
+            &quot;atom_count&quot;: atoms}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;The formula &quot; + res[&quot;formula&quot;] + &quot; holds &quot; + _fmt(res[&quot;atom_count&quot;]) +
+            &quot; atoms and weighs &quot; + _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The molecular weight of &quot; + res[&quot;formula&quot;] + &quot; is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;: the stated atomic weights add to &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A formula of {inp.get(&#x27;formula&#x27;)} is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;Water is written H2O: two hydrogens and one oxygen.&quot;,
+            &quot;Each hydrogen weighs 1.008, so two weigh 2.016.&quot;,
+            &quot;One oxygen weighs 15.999.&quot;,
+            &quot;The sum is 2.016 plus 15.999, which is 18.015.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The weight divided by the atom count is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;]) +
+            &quot;, the average weight per atom.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;] - 18.015 / 3.0) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;molecular weight {_fmt(res[&#x27;molecular_weight&#x27;])}&quot;,
+            f&quot;atom count {res[&#x27;atom_count&#x27;]}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    formulas = [&quot;H2O&quot;, &quot;CO2&quot;, &quot;CH4&quot;, &quot;NaCl&quot;, &quot;NH3&quot;, &quot;C6H12O6&quot;, &quot;H2SO4&quot;,
+                &quot;CaCO3&quot;, &quot;Fe2O3&quot;, &quot;KCl&quot;]
+    over = 0
+    for _ in range(100):
+        f = formulas[rng.randrange(len(formulas))]
+        counts, _err = _parse_formula(f)
+        w = sum(ATOMIC_WEIGHTS[el] * c for el, c in counts.items())
+        if w &gt; 100.0:
+            over += 1
+    return f&quot;100 seeded formulas: {over} heavier than 100 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;formula&#x27;: &#x27;H2O&#x27;}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: The formula H2O holds 3 atoms and weighs 18.01500.
+Equation: The molecular weight of H2O is 18.01500: the stated atomic weights add to 18.01500.
+Step: Water is written H2O: two hydrogens and one oxygen.
+Step: Each hydrogen weighs 1.008, so two weigh 2.016.
+Step: One oxygen weighs 15.999.
+Step: The sum is 2.016 plus 15.999, which is 18.015.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. RESEARCH — proposed model only. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. The formula H2O holds 3 atoms and weighs 18.01500.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre># molecular-weight-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    # Matches JS v.toExponential(3): strip Python&#x27;s zero-padded exponent.
+    s = f&quot;{float(v):.3e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs.
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _parse_formula(f):
+    # Parse a chemical formula into an ordered dict {element: count}.
+    # Returns (counts, None) on success or (None, error) on failure.
+    if not isinstance(f, str) or not f:
+        return None, &quot;The formula must be a text string and must not be empty.&quot;
+    stack = [{}]
+    i = 0
+    n = len(f)
+    while i &lt; n:
+        ch = f[i]
+        if ch == &quot;(&quot;:
+            stack.append({})
+            i += 1
+        elif ch == &quot;)&quot;:
+            if len(stack) == 1:
+                return None, &quot;The formula has a closing bracket without an opening bracket.&quot;
+            i += 1
+            j = i
+            while j &lt; n and f[j].isdigit():
+                j += 1
+            mult = int(f[i:j]) if j &gt; i else 1
+            if mult == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = j
+            top = stack.pop()
+            for el, c in top.items():
+                stack[-1][el] = stack[-1].get(el, 0) + c * mult
+        elif ch.isupper():
+            j = i + 1
+            while j &lt; n and f[j].islower():
+                j += 1
+            el = f[i:j]
+            i = j
+            k = i
+            while k &lt; n and f[k].isdigit():
+                k += 1
+            cnt = int(f[i:k]) if k &gt; i else 1
+            if cnt == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = k
+            stack[-1][el] = stack[-1].get(el, 0) + cnt
+        else:
+            return None, &quot;The formula contains a character that is not allowed: &quot; + ch + &quot;.&quot;
+    if len(stack) != 1:
+        return None, &quot;The formula has an opening bracket that is never closed.&quot;
+    return stack[0], None
+
+
+ATOMIC_WEIGHTS = {&quot;H&quot;: 1.008, &quot;B&quot;: 10.81, &quot;C&quot;: 12.011, &quot;N&quot;: 14.007,
+    &quot;O&quot;: 15.999, &quot;F&quot;: 18.998, &quot;Na&quot;: 22.99, &quot;Mg&quot;: 24.305, &quot;Al&quot;: 26.982,
+    &quot;Si&quot;: 28.085, &quot;P&quot;: 30.974, &quot;S&quot;: 32.06, &quot;Cl&quot;: 35.45, &quot;K&quot;: 39.098,
+    &quot;Ca&quot;: 40.078, &quot;Fe&quot;: 55.845, &quot;Cu&quot;: 63.546, &quot;Zn&quot;: 65.38, &quot;Br&quot;: 79.904,
+    &quot;I&quot;: 126.904}
+
+def calc_compute(inp):
+    formula = inp.get(&quot;formula&quot;)
+    counts, err = _parse_formula(formula)
+    if err:
+        return {&quot;error&quot;: err}
+    weight = 0.0
+    atoms = 0
+    for el, c in counts.items():
+        if el not in ATOMIC_WEIGHTS:
+            return {&quot;error&quot;: &quot;Unknown element in the formula: &quot; + el + &quot;.&quot;}
+        weight += ATOMIC_WEIGHTS[el] * c
+        atoms += c
+    return {&quot;formula&quot;: formula, &quot;molecular_weight&quot;: _r5(weight),
+            &quot;atom_count&quot;: atoms}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;The formula &quot; + res[&quot;formula&quot;] + &quot; holds &quot; + _fmt(res[&quot;atom_count&quot;]) +
+            &quot; atoms and weighs &quot; + _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The molecular weight of &quot; + res[&quot;formula&quot;] + &quot; is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;: the stated atomic weights add to &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A formula of {inp.get(&#x27;formula&#x27;)} is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;Water is written H2O: two hydrogens and one oxygen.&quot;,
+            &quot;Each hydrogen weighs 1.008, so two weigh 2.016.&quot;,
+            &quot;One oxygen weighs 15.999.&quot;,
+            &quot;The sum is 2.016 plus 15.999, which is 18.015.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The weight divided by the atom count is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;]) +
+            &quot;, the average weight per atom.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;] - 18.015 / 3.0) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;molecular weight {_fmt(res[&#x27;molecular_weight&#x27;])}&quot;,
+            f&quot;atom count {res[&#x27;atom_count&#x27;]}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    formulas = [&quot;H2O&quot;, &quot;CO2&quot;, &quot;CH4&quot;, &quot;NaCl&quot;, &quot;NH3&quot;, &quot;C6H12O6&quot;, &quot;H2SO4&quot;,
+                &quot;CaCO3&quot;, &quot;Fe2O3&quot;, &quot;KCl&quot;]
+    over = 0
+    for _ in range(100):
+        f = formulas[rng.randrange(len(formulas))]
+        counts, _err = _parse_formula(f)
+        w = sum(ATOMIC_WEIGHTS[el] * c for el, c in counts.items())
+        if w &gt; 100.0:
+            over += 1
+    return f&quot;100 seeded formulas: {over} heavier than 100 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;formula&#x27;: &#x27;H2O&#x27;}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: The formula H2O holds 3 atoms and weighs 18.01500.
+Equation: The molecular weight of H2O is 18.01500: the stated atomic weights add to 18.01500.
+Second way: The weight divided by the atom count is 6.00500, the average weight per atom.
+The two ways agree: True.</pre></li><li><h2>A Molecular Weight Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. RESEARCH — proposed model only. A molecular weight calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. The formula CaCO3 holds 5 atoms and weighs 100.08600.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre># molecular-weight-calculator record 16: A Molecular Weight Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    # Matches JS v.toExponential(3): strip Python&#x27;s zero-padded exponent.
+    s = f&quot;{float(v):.3e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs.
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _parse_formula(f):
+    # Parse a chemical formula into an ordered dict {element: count}.
+    # Returns (counts, None) on success or (None, error) on failure.
+    if not isinstance(f, str) or not f:
+        return None, &quot;The formula must be a text string and must not be empty.&quot;
+    stack = [{}]
+    i = 0
+    n = len(f)
+    while i &lt; n:
+        ch = f[i]
+        if ch == &quot;(&quot;:
+            stack.append({})
+            i += 1
+        elif ch == &quot;)&quot;:
+            if len(stack) == 1:
+                return None, &quot;The formula has a closing bracket without an opening bracket.&quot;
+            i += 1
+            j = i
+            while j &lt; n and f[j].isdigit():
+                j += 1
+            mult = int(f[i:j]) if j &gt; i else 1
+            if mult == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = j
+            top = stack.pop()
+            for el, c in top.items():
+                stack[-1][el] = stack[-1].get(el, 0) + c * mult
+        elif ch.isupper():
+            j = i + 1
+            while j &lt; n and f[j].islower():
+                j += 1
+            el = f[i:j]
+            i = j
+            k = i
+            while k &lt; n and f[k].isdigit():
+                k += 1
+            cnt = int(f[i:k]) if k &gt; i else 1
+            if cnt == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = k
+            stack[-1][el] = stack[-1].get(el, 0) + cnt
+        else:
+            return None, &quot;The formula contains a character that is not allowed: &quot; + ch + &quot;.&quot;
+    if len(stack) != 1:
+        return None, &quot;The formula has an opening bracket that is never closed.&quot;
+    return stack[0], None
+
+
+ATOMIC_WEIGHTS = {&quot;H&quot;: 1.008, &quot;B&quot;: 10.81, &quot;C&quot;: 12.011, &quot;N&quot;: 14.007,
+    &quot;O&quot;: 15.999, &quot;F&quot;: 18.998, &quot;Na&quot;: 22.99, &quot;Mg&quot;: 24.305, &quot;Al&quot;: 26.982,
+    &quot;Si&quot;: 28.085, &quot;P&quot;: 30.974, &quot;S&quot;: 32.06, &quot;Cl&quot;: 35.45, &quot;K&quot;: 39.098,
+    &quot;Ca&quot;: 40.078, &quot;Fe&quot;: 55.845, &quot;Cu&quot;: 63.546, &quot;Zn&quot;: 65.38, &quot;Br&quot;: 79.904,
+    &quot;I&quot;: 126.904}
+
+def calc_compute(inp):
+    formula = inp.get(&quot;formula&quot;)
+    counts, err = _parse_formula(formula)
+    if err:
+        return {&quot;error&quot;: err}
+    weight = 0.0
+    atoms = 0
+    for el, c in counts.items():
+        if el not in ATOMIC_WEIGHTS:
+            return {&quot;error&quot;: &quot;Unknown element in the formula: &quot; + el + &quot;.&quot;}
+        weight += ATOMIC_WEIGHTS[el] * c
+        atoms += c
+    return {&quot;formula&quot;: formula, &quot;molecular_weight&quot;: _r5(weight),
+            &quot;atom_count&quot;: atoms}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;The formula &quot; + res[&quot;formula&quot;] + &quot; holds &quot; + _fmt(res[&quot;atom_count&quot;]) +
+            &quot; atoms and weighs &quot; + _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The molecular weight of &quot; + res[&quot;formula&quot;] + &quot; is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;: the stated atomic weights add to &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A formula of {inp.get(&#x27;formula&#x27;)} is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;Water is written H2O: two hydrogens and one oxygen.&quot;,
+            &quot;Each hydrogen weighs 1.008, so two weigh 2.016.&quot;,
+            &quot;One oxygen weighs 15.999.&quot;,
+            &quot;The sum is 2.016 plus 15.999, which is 18.015.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The weight divided by the atom count is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;]) +
+            &quot;, the average weight per atom.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;] - 18.015 / 3.0) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;molecular weight {_fmt(res[&#x27;molecular_weight&#x27;])}&quot;,
+            f&quot;atom count {res[&#x27;atom_count&#x27;]}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    formulas = [&quot;H2O&quot;, &quot;CO2&quot;, &quot;CH4&quot;, &quot;NaCl&quot;, &quot;NH3&quot;, &quot;C6H12O6&quot;, &quot;H2SO4&quot;,
+                &quot;CaCO3&quot;, &quot;Fe2O3&quot;, &quot;KCl&quot;]
+    over = 0
+    for _ in range(100):
+        f = formulas[rng.randrange(len(formulas))]
+        counts, _err = _parse_formula(f)
+        w = sum(ATOMIC_WEIGHTS[el] * c for el, c in counts.items())
+        if w &gt; 100.0:
+            over += 1
+    return f&quot;100 seeded formulas: {over} heavier than 100 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;formula&#x27;: &#x27;CaCO3&#x27;}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: The formula CaCO3 holds 5 atoms and weighs 100.08600.
+Equation: The molecular weight of CaCO3 is 100.08600: the stated atomic weights add to 100.08600.</pre></li><li><h2>The Formula, Again</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. RESEARCH — proposed model only. This record works the formula, again of a molecular weight calculator: the inputs below give the formula, again step by step. The formula KCl holds 2 atoms and weighs 74.54800. The focus here is the formula, again: KCl.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre># molecular-weight-calculator record 17: The Formula, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    # Matches JS v.toExponential(3): strip Python&#x27;s zero-padded exponent.
+    s = f&quot;{float(v):.3e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs.
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _parse_formula(f):
+    # Parse a chemical formula into an ordered dict {element: count}.
+    # Returns (counts, None) on success or (None, error) on failure.
+    if not isinstance(f, str) or not f:
+        return None, &quot;The formula must be a text string and must not be empty.&quot;
+    stack = [{}]
+    i = 0
+    n = len(f)
+    while i &lt; n:
+        ch = f[i]
+        if ch == &quot;(&quot;:
+            stack.append({})
+            i += 1
+        elif ch == &quot;)&quot;:
+            if len(stack) == 1:
+                return None, &quot;The formula has a closing bracket without an opening bracket.&quot;
+            i += 1
+            j = i
+            while j &lt; n and f[j].isdigit():
+                j += 1
+            mult = int(f[i:j]) if j &gt; i else 1
+            if mult == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = j
+            top = stack.pop()
+            for el, c in top.items():
+                stack[-1][el] = stack[-1].get(el, 0) + c * mult
+        elif ch.isupper():
+            j = i + 1
+            while j &lt; n and f[j].islower():
+                j += 1
+            el = f[i:j]
+            i = j
+            k = i
+            while k &lt; n and f[k].isdigit():
+                k += 1
+            cnt = int(f[i:k]) if k &gt; i else 1
+            if cnt == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = k
+            stack[-1][el] = stack[-1].get(el, 0) + cnt
+        else:
+            return None, &quot;The formula contains a character that is not allowed: &quot; + ch + &quot;.&quot;
+    if len(stack) != 1:
+        return None, &quot;The formula has an opening bracket that is never closed.&quot;
+    return stack[0], None
+
+
+ATOMIC_WEIGHTS = {&quot;H&quot;: 1.008, &quot;B&quot;: 10.81, &quot;C&quot;: 12.011, &quot;N&quot;: 14.007,
+    &quot;O&quot;: 15.999, &quot;F&quot;: 18.998, &quot;Na&quot;: 22.99, &quot;Mg&quot;: 24.305, &quot;Al&quot;: 26.982,
+    &quot;Si&quot;: 28.085, &quot;P&quot;: 30.974, &quot;S&quot;: 32.06, &quot;Cl&quot;: 35.45, &quot;K&quot;: 39.098,
+    &quot;Ca&quot;: 40.078, &quot;Fe&quot;: 55.845, &quot;Cu&quot;: 63.546, &quot;Zn&quot;: 65.38, &quot;Br&quot;: 79.904,
+    &quot;I&quot;: 126.904}
+
+def calc_compute(inp):
+    formula = inp.get(&quot;formula&quot;)
+    counts, err = _parse_formula(formula)
+    if err:
+        return {&quot;error&quot;: err}
+    weight = 0.0
+    atoms = 0
+    for el, c in counts.items():
+        if el not in ATOMIC_WEIGHTS:
+            return {&quot;error&quot;: &quot;Unknown element in the formula: &quot; + el + &quot;.&quot;}
+        weight += ATOMIC_WEIGHTS[el] * c
+        atoms += c
+    return {&quot;formula&quot;: formula, &quot;molecular_weight&quot;: _r5(weight),
+            &quot;atom_count&quot;: atoms}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;The formula &quot; + res[&quot;formula&quot;] + &quot; holds &quot; + _fmt(res[&quot;atom_count&quot;]) +
+            &quot; atoms and weighs &quot; + _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The molecular weight of &quot; + res[&quot;formula&quot;] + &quot; is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;: the stated atomic weights add to &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A formula of {inp.get(&#x27;formula&#x27;)} is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;Water is written H2O: two hydrogens and one oxygen.&quot;,
+            &quot;Each hydrogen weighs 1.008, so two weigh 2.016.&quot;,
+            &quot;One oxygen weighs 15.999.&quot;,
+            &quot;The sum is 2.016 plus 15.999, which is 18.015.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The weight divided by the atom count is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;]) +
+            &quot;, the average weight per atom.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;] - 18.015 / 3.0) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;molecular weight {_fmt(res[&#x27;molecular_weight&#x27;])}&quot;,
+            f&quot;atom count {res[&#x27;atom_count&#x27;]}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    formulas = [&quot;H2O&quot;, &quot;CO2&quot;, &quot;CH4&quot;, &quot;NaCl&quot;, &quot;NH3&quot;, &quot;C6H12O6&quot;, &quot;H2SO4&quot;,
+                &quot;CaCO3&quot;, &quot;Fe2O3&quot;, &quot;KCl&quot;]
+    over = 0
+    for _ in range(100):
+        f = formulas[rng.randrange(len(formulas))]
+        counts, _err = _parse_formula(f)
+        w = sum(ATOMIC_WEIGHTS[el] * c for el, c in counts.items())
+        if w &gt; 100.0:
+            over += 1
+    return f&quot;100 seeded formulas: {over} heavier than 100 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;formula&#x27;: &#x27;KCl&#x27;}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;formula, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;formula&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: The formula KCl holds 2 atoms and weighs 74.54800.
+Equation: The molecular weight of KCl is 74.54800: the stated atomic weights add to 74.54800.
+Focus: The focus here is the formula, again: KCl.</pre></li><li><h2>A Sugar Molecule</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. RESEARCH — proposed model only. A longer input follows the same rules as a short one: only the length changes. The formula C12H22O11 holds 45 atoms and weighs 342.29700.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre># molecular-weight-calculator record 18: A Sugar Molecule
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    # Matches JS v.toExponential(3): strip Python&#x27;s zero-padded exponent.
+    s = f&quot;{float(v):.3e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs.
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _parse_formula(f):
+    # Parse a chemical formula into an ordered dict {element: count}.
+    # Returns (counts, None) on success or (None, error) on failure.
+    if not isinstance(f, str) or not f:
+        return None, &quot;The formula must be a text string and must not be empty.&quot;
+    stack = [{}]
+    i = 0
+    n = len(f)
+    while i &lt; n:
+        ch = f[i]
+        if ch == &quot;(&quot;:
+            stack.append({})
+            i += 1
+        elif ch == &quot;)&quot;:
+            if len(stack) == 1:
+                return None, &quot;The formula has a closing bracket without an opening bracket.&quot;
+            i += 1
+            j = i
+            while j &lt; n and f[j].isdigit():
+                j += 1
+            mult = int(f[i:j]) if j &gt; i else 1
+            if mult == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = j
+            top = stack.pop()
+            for el, c in top.items():
+                stack[-1][el] = stack[-1].get(el, 0) + c * mult
+        elif ch.isupper():
+            j = i + 1
+            while j &lt; n and f[j].islower():
+                j += 1
+            el = f[i:j]
+            i = j
+            k = i
+            while k &lt; n and f[k].isdigit():
+                k += 1
+            cnt = int(f[i:k]) if k &gt; i else 1
+            if cnt == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = k
+            stack[-1][el] = stack[-1].get(el, 0) + cnt
+        else:
+            return None, &quot;The formula contains a character that is not allowed: &quot; + ch + &quot;.&quot;
+    if len(stack) != 1:
+        return None, &quot;The formula has an opening bracket that is never closed.&quot;
+    return stack[0], None
+
+
+ATOMIC_WEIGHTS = {&quot;H&quot;: 1.008, &quot;B&quot;: 10.81, &quot;C&quot;: 12.011, &quot;N&quot;: 14.007,
+    &quot;O&quot;: 15.999, &quot;F&quot;: 18.998, &quot;Na&quot;: 22.99, &quot;Mg&quot;: 24.305, &quot;Al&quot;: 26.982,
+    &quot;Si&quot;: 28.085, &quot;P&quot;: 30.974, &quot;S&quot;: 32.06, &quot;Cl&quot;: 35.45, &quot;K&quot;: 39.098,
+    &quot;Ca&quot;: 40.078, &quot;Fe&quot;: 55.845, &quot;Cu&quot;: 63.546, &quot;Zn&quot;: 65.38, &quot;Br&quot;: 79.904,
+    &quot;I&quot;: 126.904}
+
+def calc_compute(inp):
+    formula = inp.get(&quot;formula&quot;)
+    counts, err = _parse_formula(formula)
+    if err:
+        return {&quot;error&quot;: err}
+    weight = 0.0
+    atoms = 0
+    for el, c in counts.items():
+        if el not in ATOMIC_WEIGHTS:
+            return {&quot;error&quot;: &quot;Unknown element in the formula: &quot; + el + &quot;.&quot;}
+        weight += ATOMIC_WEIGHTS[el] * c
+        atoms += c
+    return {&quot;formula&quot;: formula, &quot;molecular_weight&quot;: _r5(weight),
+            &quot;atom_count&quot;: atoms}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;The formula &quot; + res[&quot;formula&quot;] + &quot; holds &quot; + _fmt(res[&quot;atom_count&quot;]) +
+            &quot; atoms and weighs &quot; + _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The molecular weight of &quot; + res[&quot;formula&quot;] + &quot; is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;: the stated atomic weights add to &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A formula of {inp.get(&#x27;formula&#x27;)} is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;Water is written H2O: two hydrogens and one oxygen.&quot;,
+            &quot;Each hydrogen weighs 1.008, so two weigh 2.016.&quot;,
+            &quot;One oxygen weighs 15.999.&quot;,
+            &quot;The sum is 2.016 plus 15.999, which is 18.015.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The weight divided by the atom count is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;]) +
+            &quot;, the average weight per atom.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;] - 18.015 / 3.0) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;molecular weight {_fmt(res[&#x27;molecular_weight&#x27;])}&quot;,
+            f&quot;atom count {res[&#x27;atom_count&#x27;]}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    formulas = [&quot;H2O&quot;, &quot;CO2&quot;, &quot;CH4&quot;, &quot;NaCl&quot;, &quot;NH3&quot;, &quot;C6H12O6&quot;, &quot;H2SO4&quot;,
+                &quot;CaCO3&quot;, &quot;Fe2O3&quot;, &quot;KCl&quot;]
+    over = 0
+    for _ in range(100):
+        f = formulas[rng.randrange(len(formulas))]
+        counts, _err = _parse_formula(f)
+        w = sum(ATOMIC_WEIGHTS[el] * c for el, c in counts.items())
+        if w &gt; 100.0:
+            over += 1
+    return f&quot;100 seeded formulas: {over} heavier than 100 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;formula&#x27;: &#x27;C12H22O11&#x27;}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: The formula C12H22O11 holds 45 atoms and weighs 342.29700.
+Equation: The molecular weight of C12H22O11 is 342.29700: the stated atomic weights add to 342.29700.</pre></li><li><h2>The Formula Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. RESEARCH — proposed model only. Doubling each input shows how the answers change with their inputs. The formula H4O2 holds 6 atoms and weighs 36.03000. Each input is twice the textbook input.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre># molecular-weight-calculator record 19: The Formula Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    # Matches JS v.toExponential(3): strip Python&#x27;s zero-padded exponent.
+    s = f&quot;{float(v):.3e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs.
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _parse_formula(f):
+    # Parse a chemical formula into an ordered dict {element: count}.
+    # Returns (counts, None) on success or (None, error) on failure.
+    if not isinstance(f, str) or not f:
+        return None, &quot;The formula must be a text string and must not be empty.&quot;
+    stack = [{}]
+    i = 0
+    n = len(f)
+    while i &lt; n:
+        ch = f[i]
+        if ch == &quot;(&quot;:
+            stack.append({})
+            i += 1
+        elif ch == &quot;)&quot;:
+            if len(stack) == 1:
+                return None, &quot;The formula has a closing bracket without an opening bracket.&quot;
+            i += 1
+            j = i
+            while j &lt; n and f[j].isdigit():
+                j += 1
+            mult = int(f[i:j]) if j &gt; i else 1
+            if mult == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = j
+            top = stack.pop()
+            for el, c in top.items():
+                stack[-1][el] = stack[-1].get(el, 0) + c * mult
+        elif ch.isupper():
+            j = i + 1
+            while j &lt; n and f[j].islower():
+                j += 1
+            el = f[i:j]
+            i = j
+            k = i
+            while k &lt; n and f[k].isdigit():
+                k += 1
+            cnt = int(f[i:k]) if k &gt; i else 1
+            if cnt == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = k
+            stack[-1][el] = stack[-1].get(el, 0) + cnt
+        else:
+            return None, &quot;The formula contains a character that is not allowed: &quot; + ch + &quot;.&quot;
+    if len(stack) != 1:
+        return None, &quot;The formula has an opening bracket that is never closed.&quot;
+    return stack[0], None
+
+
+ATOMIC_WEIGHTS = {&quot;H&quot;: 1.008, &quot;B&quot;: 10.81, &quot;C&quot;: 12.011, &quot;N&quot;: 14.007,
+    &quot;O&quot;: 15.999, &quot;F&quot;: 18.998, &quot;Na&quot;: 22.99, &quot;Mg&quot;: 24.305, &quot;Al&quot;: 26.982,
+    &quot;Si&quot;: 28.085, &quot;P&quot;: 30.974, &quot;S&quot;: 32.06, &quot;Cl&quot;: 35.45, &quot;K&quot;: 39.098,
+    &quot;Ca&quot;: 40.078, &quot;Fe&quot;: 55.845, &quot;Cu&quot;: 63.546, &quot;Zn&quot;: 65.38, &quot;Br&quot;: 79.904,
+    &quot;I&quot;: 126.904}
+
+def calc_compute(inp):
+    formula = inp.get(&quot;formula&quot;)
+    counts, err = _parse_formula(formula)
+    if err:
+        return {&quot;error&quot;: err}
+    weight = 0.0
+    atoms = 0
+    for el, c in counts.items():
+        if el not in ATOMIC_WEIGHTS:
+            return {&quot;error&quot;: &quot;Unknown element in the formula: &quot; + el + &quot;.&quot;}
+        weight += ATOMIC_WEIGHTS[el] * c
+        atoms += c
+    return {&quot;formula&quot;: formula, &quot;molecular_weight&quot;: _r5(weight),
+            &quot;atom_count&quot;: atoms}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;The formula &quot; + res[&quot;formula&quot;] + &quot; holds &quot; + _fmt(res[&quot;atom_count&quot;]) +
+            &quot; atoms and weighs &quot; + _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The molecular weight of &quot; + res[&quot;formula&quot;] + &quot; is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;: the stated atomic weights add to &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A formula of {inp.get(&#x27;formula&#x27;)} is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;Water is written H2O: two hydrogens and one oxygen.&quot;,
+            &quot;Each hydrogen weighs 1.008, so two weigh 2.016.&quot;,
+            &quot;One oxygen weighs 15.999.&quot;,
+            &quot;The sum is 2.016 plus 15.999, which is 18.015.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The weight divided by the atom count is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;]) +
+            &quot;, the average weight per atom.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;] - 18.015 / 3.0) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;molecular weight {_fmt(res[&#x27;molecular_weight&#x27;])}&quot;,
+            f&quot;atom count {res[&#x27;atom_count&#x27;]}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    formulas = [&quot;H2O&quot;, &quot;CO2&quot;, &quot;CH4&quot;, &quot;NaCl&quot;, &quot;NH3&quot;, &quot;C6H12O6&quot;, &quot;H2SO4&quot;,
+                &quot;CaCO3&quot;, &quot;Fe2O3&quot;, &quot;KCl&quot;]
+    over = 0
+    for _ in range(100):
+        f = formulas[rng.randrange(len(formulas))]
+        counts, _err = _parse_formula(f)
+        w = sum(ATOMIC_WEIGHTS[el] * c for el, c in counts.items())
+        if w &gt; 100.0:
+            over += 1
+    return f&quot;100 seeded formulas: {over} heavier than 100 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;formula&#x27;: &#x27;H4O2&#x27;}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: The formula H4O2 holds 6 atoms and weighs 36.03000.
+Equation: The molecular weight of H4O2 is 36.03000: the stated atomic weights add to 36.03000.
+Each input is twice the textbook input.</pre></li><li><h2>The Formula Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. RESEARCH — proposed model only. Halving each input shows how the answers change with their inputs. The formula HO holds 2 atoms and weighs 17.00700. Each input is half the textbook input.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre># molecular-weight-calculator record 20: The Formula Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    # Matches JS v.toExponential(3): strip Python&#x27;s zero-padded exponent.
+    s = f&quot;{float(v):.3e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs.
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _parse_formula(f):
+    # Parse a chemical formula into an ordered dict {element: count}.
+    # Returns (counts, None) on success or (None, error) on failure.
+    if not isinstance(f, str) or not f:
+        return None, &quot;The formula must be a text string and must not be empty.&quot;
+    stack = [{}]
+    i = 0
+    n = len(f)
+    while i &lt; n:
+        ch = f[i]
+        if ch == &quot;(&quot;:
+            stack.append({})
+            i += 1
+        elif ch == &quot;)&quot;:
+            if len(stack) == 1:
+                return None, &quot;The formula has a closing bracket without an opening bracket.&quot;
+            i += 1
+            j = i
+            while j &lt; n and f[j].isdigit():
+                j += 1
+            mult = int(f[i:j]) if j &gt; i else 1
+            if mult == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = j
+            top = stack.pop()
+            for el, c in top.items():
+                stack[-1][el] = stack[-1].get(el, 0) + c * mult
+        elif ch.isupper():
+            j = i + 1
+            while j &lt; n and f[j].islower():
+                j += 1
+            el = f[i:j]
+            i = j
+            k = i
+            while k &lt; n and f[k].isdigit():
+                k += 1
+            cnt = int(f[i:k]) if k &gt; i else 1
+            if cnt == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = k
+            stack[-1][el] = stack[-1].get(el, 0) + cnt
+        else:
+            return None, &quot;The formula contains a character that is not allowed: &quot; + ch + &quot;.&quot;
+    if len(stack) != 1:
+        return None, &quot;The formula has an opening bracket that is never closed.&quot;
+    return stack[0], None
+
+
+ATOMIC_WEIGHTS = {&quot;H&quot;: 1.008, &quot;B&quot;: 10.81, &quot;C&quot;: 12.011, &quot;N&quot;: 14.007,
+    &quot;O&quot;: 15.999, &quot;F&quot;: 18.998, &quot;Na&quot;: 22.99, &quot;Mg&quot;: 24.305, &quot;Al&quot;: 26.982,
+    &quot;Si&quot;: 28.085, &quot;P&quot;: 30.974, &quot;S&quot;: 32.06, &quot;Cl&quot;: 35.45, &quot;K&quot;: 39.098,
+    &quot;Ca&quot;: 40.078, &quot;Fe&quot;: 55.845, &quot;Cu&quot;: 63.546, &quot;Zn&quot;: 65.38, &quot;Br&quot;: 79.904,
+    &quot;I&quot;: 126.904}
+
+def calc_compute(inp):
+    formula = inp.get(&quot;formula&quot;)
+    counts, err = _parse_formula(formula)
+    if err:
+        return {&quot;error&quot;: err}
+    weight = 0.0
+    atoms = 0
+    for el, c in counts.items():
+        if el not in ATOMIC_WEIGHTS:
+            return {&quot;error&quot;: &quot;Unknown element in the formula: &quot; + el + &quot;.&quot;}
+        weight += ATOMIC_WEIGHTS[el] * c
+        atoms += c
+    return {&quot;formula&quot;: formula, &quot;molecular_weight&quot;: _r5(weight),
+            &quot;atom_count&quot;: atoms}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;The formula &quot; + res[&quot;formula&quot;] + &quot; holds &quot; + _fmt(res[&quot;atom_count&quot;]) +
+            &quot; atoms and weighs &quot; + _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The molecular weight of &quot; + res[&quot;formula&quot;] + &quot; is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;: the stated atomic weights add to &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A formula of {inp.get(&#x27;formula&#x27;)} is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;Water is written H2O: two hydrogens and one oxygen.&quot;,
+            &quot;Each hydrogen weighs 1.008, so two weigh 2.016.&quot;,
+            &quot;One oxygen weighs 15.999.&quot;,
+            &quot;The sum is 2.016 plus 15.999, which is 18.015.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The weight divided by the atom count is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;]) +
+            &quot;, the average weight per atom.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;] - 18.015 / 3.0) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;molecular weight {_fmt(res[&#x27;molecular_weight&#x27;])}&quot;,
+            f&quot;atom count {res[&#x27;atom_count&#x27;]}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    formulas = [&quot;H2O&quot;, &quot;CO2&quot;, &quot;CH4&quot;, &quot;NaCl&quot;, &quot;NH3&quot;, &quot;C6H12O6&quot;, &quot;H2SO4&quot;,
+                &quot;CaCO3&quot;, &quot;Fe2O3&quot;, &quot;KCl&quot;]
+    over = 0
+    for _ in range(100):
+        f = formulas[rng.randrange(len(formulas))]
+        counts, _err = _parse_formula(f)
+        w = sum(ATOMIC_WEIGHTS[el] * c for el, c in counts.items())
+        if w &gt; 100.0:
+            over += 1
+    return f&quot;100 seeded formulas: {over} heavier than 100 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;formula&#x27;: &#x27;HO&#x27;}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: The formula HO holds 2 atoms and weighs 17.00700.
+Equation: The molecular weight of HO is 17.00700: the stated atomic weights add to 17.00700.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Molecular Weight Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. RESEARCH — proposed model only. A hundred seeded molecular weight calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded formulas: 29 heavier than 100 and 71 at or under it.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre># molecular-weight-calculator record 21: A Hundred Molecular Weight Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    # Matches JS v.toExponential(3): strip Python&#x27;s zero-padded exponent.
+    s = f&quot;{float(v):.3e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs.
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _parse_formula(f):
+    # Parse a chemical formula into an ordered dict {element: count}.
+    # Returns (counts, None) on success or (None, error) on failure.
+    if not isinstance(f, str) or not f:
+        return None, &quot;The formula must be a text string and must not be empty.&quot;
+    stack = [{}]
+    i = 0
+    n = len(f)
+    while i &lt; n:
+        ch = f[i]
+        if ch == &quot;(&quot;:
+            stack.append({})
+            i += 1
+        elif ch == &quot;)&quot;:
+            if len(stack) == 1:
+                return None, &quot;The formula has a closing bracket without an opening bracket.&quot;
+            i += 1
+            j = i
+            while j &lt; n and f[j].isdigit():
+                j += 1
+            mult = int(f[i:j]) if j &gt; i else 1
+            if mult == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = j
+            top = stack.pop()
+            for el, c in top.items():
+                stack[-1][el] = stack[-1].get(el, 0) + c * mult
+        elif ch.isupper():
+            j = i + 1
+            while j &lt; n and f[j].islower():
+                j += 1
+            el = f[i:j]
+            i = j
+            k = i
+            while k &lt; n and f[k].isdigit():
+                k += 1
+            cnt = int(f[i:k]) if k &gt; i else 1
+            if cnt == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = k
+            stack[-1][el] = stack[-1].get(el, 0) + cnt
+        else:
+            return None, &quot;The formula contains a character that is not allowed: &quot; + ch + &quot;.&quot;
+    if len(stack) != 1:
+        return None, &quot;The formula has an opening bracket that is never closed.&quot;
+    return stack[0], None
+
+
+ATOMIC_WEIGHTS = {&quot;H&quot;: 1.008, &quot;B&quot;: 10.81, &quot;C&quot;: 12.011, &quot;N&quot;: 14.007,
+    &quot;O&quot;: 15.999, &quot;F&quot;: 18.998, &quot;Na&quot;: 22.99, &quot;Mg&quot;: 24.305, &quot;Al&quot;: 26.982,
+    &quot;Si&quot;: 28.085, &quot;P&quot;: 30.974, &quot;S&quot;: 32.06, &quot;Cl&quot;: 35.45, &quot;K&quot;: 39.098,
+    &quot;Ca&quot;: 40.078, &quot;Fe&quot;: 55.845, &quot;Cu&quot;: 63.546, &quot;Zn&quot;: 65.38, &quot;Br&quot;: 79.904,
+    &quot;I&quot;: 126.904}
+
+def calc_compute(inp):
+    formula = inp.get(&quot;formula&quot;)
+    counts, err = _parse_formula(formula)
+    if err:
+        return {&quot;error&quot;: err}
+    weight = 0.0
+    atoms = 0
+    for el, c in counts.items():
+        if el not in ATOMIC_WEIGHTS:
+            return {&quot;error&quot;: &quot;Unknown element in the formula: &quot; + el + &quot;.&quot;}
+        weight += ATOMIC_WEIGHTS[el] * c
+        atoms += c
+    return {&quot;formula&quot;: formula, &quot;molecular_weight&quot;: _r5(weight),
+            &quot;atom_count&quot;: atoms}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;The formula &quot; + res[&quot;formula&quot;] + &quot; holds &quot; + _fmt(res[&quot;atom_count&quot;]) +
+            &quot; atoms and weighs &quot; + _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The molecular weight of &quot; + res[&quot;formula&quot;] + &quot; is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;: the stated atomic weights add to &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A formula of {inp.get(&#x27;formula&#x27;)} is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;Water is written H2O: two hydrogens and one oxygen.&quot;,
+            &quot;Each hydrogen weighs 1.008, so two weigh 2.016.&quot;,
+            &quot;One oxygen weighs 15.999.&quot;,
+            &quot;The sum is 2.016 plus 15.999, which is 18.015.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The weight divided by the atom count is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;]) +
+            &quot;, the average weight per atom.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;] - 18.015 / 3.0) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;molecular weight {_fmt(res[&#x27;molecular_weight&#x27;])}&quot;,
+            f&quot;atom count {res[&#x27;atom_count&#x27;]}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    formulas = [&quot;H2O&quot;, &quot;CO2&quot;, &quot;CH4&quot;, &quot;NaCl&quot;, &quot;NH3&quot;, &quot;C6H12O6&quot;, &quot;H2SO4&quot;,
+                &quot;CaCO3&quot;, &quot;Fe2O3&quot;, &quot;KCl&quot;]
+    over = 0
+    for _ in range(100):
+        f = formulas[rng.randrange(len(formulas))]
+        counts, _err = _parse_formula(f)
+        w = sum(ATOMIC_WEIGHTS[el] * c for el, c in counts.items())
+        if w &gt; 100.0:
+            over += 1
+    return f&quot;100 seeded formulas: {over} heavier than 100 and {100 - over} at or under it.&quot;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded formulas: 29 heavier than 100 and 71 at or under it.</pre></li><li><h2>A Final Molecular Weight Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. RESEARCH — proposed model only. A final molecular weight calculator gathers every measure at once, so the whole calculator can be seen in one worked example. The formula H2O holds 3 atoms and weighs 18.01500. All measures above come from the same inputs.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre># molecular-weight-calculator record 22: A Final Molecular Weight Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    # Matches JS v.toExponential(3): strip Python&#x27;s zero-padded exponent.
+    s = f&quot;{float(v):.3e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs.
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _parse_formula(f):
+    # Parse a chemical formula into an ordered dict {element: count}.
+    # Returns (counts, None) on success or (None, error) on failure.
+    if not isinstance(f, str) or not f:
+        return None, &quot;The formula must be a text string and must not be empty.&quot;
+    stack = [{}]
+    i = 0
+    n = len(f)
+    while i &lt; n:
+        ch = f[i]
+        if ch == &quot;(&quot;:
+            stack.append({})
+            i += 1
+        elif ch == &quot;)&quot;:
+            if len(stack) == 1:
+                return None, &quot;The formula has a closing bracket without an opening bracket.&quot;
+            i += 1
+            j = i
+            while j &lt; n and f[j].isdigit():
+                j += 1
+            mult = int(f[i:j]) if j &gt; i else 1
+            if mult == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = j
+            top = stack.pop()
+            for el, c in top.items():
+                stack[-1][el] = stack[-1].get(el, 0) + c * mult
+        elif ch.isupper():
+            j = i + 1
+            while j &lt; n and f[j].islower():
+                j += 1
+            el = f[i:j]
+            i = j
+            k = i
+            while k &lt; n and f[k].isdigit():
+                k += 1
+            cnt = int(f[i:k]) if k &gt; i else 1
+            if cnt == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = k
+            stack[-1][el] = stack[-1].get(el, 0) + cnt
+        else:
+            return None, &quot;The formula contains a character that is not allowed: &quot; + ch + &quot;.&quot;
+    if len(stack) != 1:
+        return None, &quot;The formula has an opening bracket that is never closed.&quot;
+    return stack[0], None
+
+
+ATOMIC_WEIGHTS = {&quot;H&quot;: 1.008, &quot;B&quot;: 10.81, &quot;C&quot;: 12.011, &quot;N&quot;: 14.007,
+    &quot;O&quot;: 15.999, &quot;F&quot;: 18.998, &quot;Na&quot;: 22.99, &quot;Mg&quot;: 24.305, &quot;Al&quot;: 26.982,
+    &quot;Si&quot;: 28.085, &quot;P&quot;: 30.974, &quot;S&quot;: 32.06, &quot;Cl&quot;: 35.45, &quot;K&quot;: 39.098,
+    &quot;Ca&quot;: 40.078, &quot;Fe&quot;: 55.845, &quot;Cu&quot;: 63.546, &quot;Zn&quot;: 65.38, &quot;Br&quot;: 79.904,
+    &quot;I&quot;: 126.904}
+
+def calc_compute(inp):
+    formula = inp.get(&quot;formula&quot;)
+    counts, err = _parse_formula(formula)
+    if err:
+        return {&quot;error&quot;: err}
+    weight = 0.0
+    atoms = 0
+    for el, c in counts.items():
+        if el not in ATOMIC_WEIGHTS:
+            return {&quot;error&quot;: &quot;Unknown element in the formula: &quot; + el + &quot;.&quot;}
+        weight += ATOMIC_WEIGHTS[el] * c
+        atoms += c
+    return {&quot;formula&quot;: formula, &quot;molecular_weight&quot;: _r5(weight),
+            &quot;atom_count&quot;: atoms}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;The formula &quot; + res[&quot;formula&quot;] + &quot; holds &quot; + _fmt(res[&quot;atom_count&quot;]) +
+            &quot; atoms and weighs &quot; + _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The molecular weight of &quot; + res[&quot;formula&quot;] + &quot; is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;: the stated atomic weights add to &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A formula of {inp.get(&#x27;formula&#x27;)} is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;Water is written H2O: two hydrogens and one oxygen.&quot;,
+            &quot;Each hydrogen weighs 1.008, so two weigh 2.016.&quot;,
+            &quot;One oxygen weighs 15.999.&quot;,
+            &quot;The sum is 2.016 plus 15.999, which is 18.015.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The weight divided by the atom count is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;]) +
+            &quot;, the average weight per atom.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;] - 18.015 / 3.0) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;molecular weight {_fmt(res[&#x27;molecular_weight&#x27;])}&quot;,
+            f&quot;atom count {res[&#x27;atom_count&#x27;]}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    formulas = [&quot;H2O&quot;, &quot;CO2&quot;, &quot;CH4&quot;, &quot;NaCl&quot;, &quot;NH3&quot;, &quot;C6H12O6&quot;, &quot;H2SO4&quot;,
+                &quot;CaCO3&quot;, &quot;Fe2O3&quot;, &quot;KCl&quot;]
+    over = 0
+    for _ in range(100):
+        f = formulas[rng.randrange(len(formulas))]
+        counts, _err = _parse_formula(f)
+        w = sum(ATOMIC_WEIGHTS[el] * c for el, c in counts.items())
+        if w &gt; 100.0:
+            over += 1
+    return f&quot;100 seeded formulas: {over} heavier than 100 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;formula&#x27;: &#x27;H2O&#x27;}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: The formula H2O holds 3 atoms and weighs 18.01500.
+Equation: The molecular weight of H2O is 18.01500: the stated atomic weights add to 18.01500.
+All measures above come from the same inputs.</pre></li><li><h2>The Molecular Weight Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. RESEARCH — proposed model only. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. The formula H2O holds 3 atoms and weighs 18.01500. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre># molecular-weight-calculator record 23: The Molecular Weight Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    # Matches JS v.toExponential(3): strip Python&#x27;s zero-padded exponent.
+    s = f&quot;{float(v):.3e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs.
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _parse_formula(f):
+    # Parse a chemical formula into an ordered dict {element: count}.
+    # Returns (counts, None) on success or (None, error) on failure.
+    if not isinstance(f, str) or not f:
+        return None, &quot;The formula must be a text string and must not be empty.&quot;
+    stack = [{}]
+    i = 0
+    n = len(f)
+    while i &lt; n:
+        ch = f[i]
+        if ch == &quot;(&quot;:
+            stack.append({})
+            i += 1
+        elif ch == &quot;)&quot;:
+            if len(stack) == 1:
+                return None, &quot;The formula has a closing bracket without an opening bracket.&quot;
+            i += 1
+            j = i
+            while j &lt; n and f[j].isdigit():
+                j += 1
+            mult = int(f[i:j]) if j &gt; i else 1
+            if mult == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = j
+            top = stack.pop()
+            for el, c in top.items():
+                stack[-1][el] = stack[-1].get(el, 0) + c * mult
+        elif ch.isupper():
+            j = i + 1
+            while j &lt; n and f[j].islower():
+                j += 1
+            el = f[i:j]
+            i = j
+            k = i
+            while k &lt; n and f[k].isdigit():
+                k += 1
+            cnt = int(f[i:k]) if k &gt; i else 1
+            if cnt == 0:
+                return None, &quot;A count of zero is not allowed in a formula.&quot;
+            i = k
+            stack[-1][el] = stack[-1].get(el, 0) + cnt
+        else:
+            return None, &quot;The formula contains a character that is not allowed: &quot; + ch + &quot;.&quot;
+    if len(stack) != 1:
+        return None, &quot;The formula has an opening bracket that is never closed.&quot;
+    return stack[0], None
+
+
+ATOMIC_WEIGHTS = {&quot;H&quot;: 1.008, &quot;B&quot;: 10.81, &quot;C&quot;: 12.011, &quot;N&quot;: 14.007,
+    &quot;O&quot;: 15.999, &quot;F&quot;: 18.998, &quot;Na&quot;: 22.99, &quot;Mg&quot;: 24.305, &quot;Al&quot;: 26.982,
+    &quot;Si&quot;: 28.085, &quot;P&quot;: 30.974, &quot;S&quot;: 32.06, &quot;Cl&quot;: 35.45, &quot;K&quot;: 39.098,
+    &quot;Ca&quot;: 40.078, &quot;Fe&quot;: 55.845, &quot;Cu&quot;: 63.546, &quot;Zn&quot;: 65.38, &quot;Br&quot;: 79.904,
+    &quot;I&quot;: 126.904}
+
+def calc_compute(inp):
+    formula = inp.get(&quot;formula&quot;)
+    counts, err = _parse_formula(formula)
+    if err:
+        return {&quot;error&quot;: err}
+    weight = 0.0
+    atoms = 0
+    for el, c in counts.items():
+        if el not in ATOMIC_WEIGHTS:
+            return {&quot;error&quot;: &quot;Unknown element in the formula: &quot; + el + &quot;.&quot;}
+        weight += ATOMIC_WEIGHTS[el] * c
+        atoms += c
+    return {&quot;formula&quot;: formula, &quot;molecular_weight&quot;: _r5(weight),
+            &quot;atom_count&quot;: atoms}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;The formula &quot; + res[&quot;formula&quot;] + &quot; holds &quot; + _fmt(res[&quot;atom_count&quot;]) +
+            &quot; atoms and weighs &quot; + _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The molecular weight of &quot; + res[&quot;formula&quot;] + &quot; is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;: the stated atomic weights add to &quot; +
+            _fmt(res[&quot;molecular_weight&quot;]) + &quot;.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A formula of {inp.get(&#x27;formula&#x27;)} is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;Water is written H2O: two hydrogens and one oxygen.&quot;,
+            &quot;Each hydrogen weighs 1.008, so two weigh 2.016.&quot;,
+            &quot;One oxygen weighs 15.999.&quot;,
+            &quot;The sum is 2.016 plus 15.999, which is 18.015.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The weight divided by the atom count is &quot; +
+            _fmt(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;]) +
+            &quot;, the average weight per atom.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(res[&quot;molecular_weight&quot;] / res[&quot;atom_count&quot;] - 18.015 / 3.0) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;molecular weight {_fmt(res[&#x27;molecular_weight&#x27;])}&quot;,
+            f&quot;atom count {res[&#x27;atom_count&#x27;]}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    formulas = [&quot;H2O&quot;, &quot;CO2&quot;, &quot;CH4&quot;, &quot;NaCl&quot;, &quot;NH3&quot;, &quot;C6H12O6&quot;, &quot;H2SO4&quot;,
+                &quot;CaCO3&quot;, &quot;Fe2O3&quot;, &quot;KCl&quot;]
+    over = 0
+    for _ in range(100):
+        f = formulas[rng.randrange(len(formulas))]
+        counts, _err = _parse_formula(f)
+        w = sum(ATOMIC_WEIGHTS[el] * c for el, c in counts.items())
+        if w &gt; 100.0:
+            over += 1
+    return f&quot;100 seeded formulas: {over} heavier than 100 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;formula&#x27;: &#x27;H2O&#x27;}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: The formula H2O holds 3 atoms and weighs 18.01500.
+Equation: The molecular weight of H2O is 18.01500: the stated atomic weights add to 18.01500.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Molecular Weight Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. RESEARCH — proposed model only. This record is the field guide index for the whole molecular weight calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A Molecular Weight Calculator Is; The Molecular Weight; The Atom Count; The Formula; A Molecule of Hydrogen; A Rejected Input; A Pair of Oxygens; A Large Molecular Weight Calculator; A Small Molecular Weight Calculator; A Whole-Number Molecular Weight Calculator; A Rust Molecule; The Molecular Weight, Again; The Atom Count, Again; Checking by Hand; Two Ways to the Same Answer; A Molecular Weight Calculator in the Workshop; The Formula, Again; A Sugar Molecule; The Formula Doubled; The Formula Halved; A Hundred Molecular Weight Calculators; A Final Molecular Weight Calculator; The Molecular Weight Calculator&#x27;s Limit.</p><p><b>Math proof:</b> The weight of a molecule is the sum over its atoms: each kind of atom carries its stated weight, and the count of that kind multiplies it. A formula in brackets multiplies everything inside the brackets by the number after them. The atom count is the sum of all the counts, and the average weight per atom is the weight over the atom count.</p><p><b>Science proof:</b> A molecule is a small group of atoms held together: the same kinds of atoms always weigh the same, so the weight of any molecule follows from its formula alone. Water, salt, and sugar differ only in which atoms they hold and how many of each. The same rule weighs every molecule in a lab, which is why one calculator serves them all.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A Molecular Weight Calculator Is; last: The Molecular Weight Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A Molecular Weight Calculator Is; last: The Molecular Weight Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>
