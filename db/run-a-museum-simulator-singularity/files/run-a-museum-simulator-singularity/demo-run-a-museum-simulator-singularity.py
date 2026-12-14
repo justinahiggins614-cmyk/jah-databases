@@ -1,0 +1,13 @@
+"""Demo program for the Run a Museum Simulator Database (run-a-museum-simulator-singularity).
+Run: python3 demo-run-a-museum-simulator-singularity.py
+"""
+units = [258, 172, 86]
+total = sum(units)
+largest = max(units)
+average = total // 3
+share = largest * 100 // total
+print("The generator reads 3 museums")
+print(f"Core: {total} marks in total, largest {largest}, average {average}, share {share} percent")
+print("100 museums: 46 rich museums and 54 plain museums; 0 on a server")
+print("The generator reads 3 museums")
+

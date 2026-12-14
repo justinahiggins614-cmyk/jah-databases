@@ -1,0 +1,7 @@
+# Scenario Testing Generator Database — files (scenario-testing-generator-singularity-signature)
+
+- `demo-scenario-testing-generator-singularity-signature.py` — runnable demo program (run with `python3 demo-scenario-testing-generator-singularity-signature.py`).
+- `scenario-testing-generator-singularity-signature-sample.txt` — a plain-text sample of the database.
+- The full database is `data/scenario-testing-generator-singularity-signature/index.jsonl.gz` (24 records).
+- The generator is `gen-scenario-testing-generator-singularity-signature.js`; the generator website is `generator-singularity-signature/`.
+- The two AI specs are `ai/singularity-signature/website-ai.json` and `ai/singularity-signature/thing-ai.json`.

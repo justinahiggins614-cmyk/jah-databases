@@ -1,0 +1,13 @@
+"""Demo program for the Recursive Technology Generator Database (recursive-technology-generator-singularity).
+Run: python3 demo-recursive-technology-generator-singularity.py
+"""
+units = [312, 208, 104]
+total = sum(units)
+largest = max(units)
+average = total // 3
+share = largest * 100 // total
+print("The generator reads 3 technologies")
+print(f"Core: {total} marks in total, largest {largest}, average {average}, share {share} percent")
+print("100 technologies: 46 rich technologies and 54 plain technologies; 0 on a server")
+print("The generator reads 3 technologies")
+

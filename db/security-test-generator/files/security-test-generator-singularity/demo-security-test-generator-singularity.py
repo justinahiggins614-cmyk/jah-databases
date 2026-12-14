@@ -1,0 +1,13 @@
+"""Demo program for the Security Test Generator Database (security-test-generator-singularity).
+Run: python3 demo-security-test-generator-singularity.py
+"""
+units = [330, 220, 110]
+total = sum(units)
+largest = max(units)
+average = total // 3
+share = largest * 100 // total
+print("The generator reads 3 probes")
+print(f"Core: {total} marks in total, largest {largest}, average {average}, share {share} percent")
+print("100 probes: 46 rich probes and 54 plain probes; 0 on a server")
+print("The generator reads 3 probes")
+

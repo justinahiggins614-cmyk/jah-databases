@@ -1,0 +1,13 @@
+"""Demo program for the Privacy Architecture Generator Database (privacy-architecture-generator-singularity).
+Run: python3 demo-privacy-architecture-generator-singularity.py
+"""
+units = [330, 220, 110]
+total = sum(units)
+largest = max(units)
+average = total // 3
+share = largest * 100 // total
+print("The generator reads 3 vaults")
+print(f"Core: {total} marks in total, largest {largest}, average {average}, share {share} percent")
+print("100 vaults: 46 rich vaults and 54 plain vaults; 0 on a server")
+print("The generator reads 3 vaults")
+
