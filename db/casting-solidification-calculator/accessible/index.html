@@ -1,0 +1,2819 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Casting Solidification Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The Casting Solidification Calculator Database (Public)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. A casting solidification calculator takes the volume, the area, and the mold constant of a casting, and returns the modulus, the solidification time, and the solidification hours. It runs entirely in the browser, with no sign-in and no payment, and each answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/casting-solidification-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What A Casting Solidification Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One casting solidification calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. a casting of 1000 cubic centimetres with 600 square centimetres of cooling area and mold constant 2 gives modulus 1.66667, solidification time 5.55558, solidification hours 0.09259.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre># casting-solidification-calculator record 1: What A Casting Solidification Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vol = inp.get(&quot;volume_cm3&quot;)
+    area = inp.get(&quot;area_cm2&quot;)
+    c = inp.get(&quot;mold_constant&quot;)
+    if not _is_num(vol) or vol &lt; 1 or vol &gt; 1000000:
+        return {&quot;error&quot;: &quot;The volume must be a number from one to one million.&quot;}
+    if not _is_num(area) or area &lt; 1 or area &gt; 100000:
+        return {&quot;error&quot;: &quot;The area must be a number from one to one hundred thousand.&quot;}
+    if not _is_num(c) or c &lt; 0.1 or c &gt; 100:
+        return {&quot;error&quot;: &quot;The mold constant must be a number from one tenth to one hundred.&quot;}
+    mod = _r5(vol / area)
+    t = _r5(c * mod * mod)
+    hrs = _r5(t / 60)
+    return {&quot;volume_cm3&quot;: vol, &quot;area_cm2&quot;: area, &quot;mold_constant&quot;: c,
+            &quot;modulus&quot;: mod, &quot;solidification_time&quot;: t, &quot;solidification_hours&quot;: hrs}
+def _inputs_phrase(inp):
+    return f&quot;a casting of {_fmt(inp.get(&#x27;volume_cm3&#x27;))} cubic centimetres with {_fmt(inp.get(&#x27;area_cm2&#x27;))} square centimetres of cooling area and mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The modulus is the volume over the area, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The modulus is the volume {_fmt(inp.get(&#x27;volume_cm3&#x27;))} over the area {_fmt(inp.get(&#x27;area_cm2&#x27;))}, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; , f&quot;The solidification time is the mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))} times the modulus {_fmt(res[&#x27;modulus&#x27;])} squared, which is {_fmt(res[&#x27;solidification_time&#x27;])}.&quot; , f&quot;The solidification hours are the solidification time {_fmt(res[&#x27;solidification_time&#x27;])} over sixty, which is {_fmt(res[&#x27;solidification_hours&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the mold constant the other way: the solidification time over the modulus squared is {_fmt(_r5(res[&#x27;solidification_time&#x27;] / (res[&#x27;modulus&#x27;] * res[&#x27;modulus&#x27;])))}, which is the mold constant.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;mold_constant&quot;] - _r5(res[&quot;solidification_time&quot;] / (res[&quot;modulus&quot;] * res[&quot;modulus&quot;]))) &lt;= 0.00002
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;modulus {_fmt(res[&#x27;modulus&#x27;])}&quot;, f&quot;solidification time {_fmt(res[&#x27;solidification_time&#x27;])}&quot;, f&quot;solidification hours {_fmt(res[&#x27;solidification_hours&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vol = rng.randrange(100, 100000001) / 100
+        area = rng.randrange(100, 10000001) / 100
+        c = rng.randrange(10, 10001) / 100
+        mod = _r5(vol / area)
+        if mod &gt; 2:
+            over += 1
+    return f&#x27;100 seeded samples: {over} over two modulus and {100 - over} at or under two.&#x27;
+
+inputs = {&#x27;volume_cm3&#x27;: 1000, &#x27;area_cm2&#x27;: 600, &#x27;mold_constant&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a casting of 1000 cubic centimetres with 600 square centimetres of cooling area and mold constant 2 gives modulus 1.66667, solidification time 5.55558, solidification hours 0.09259.
+Equation: The modulus is the volume over the area, which is 1.66667.</pre></li><li><h2>The Modulus</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the modulus of a casting solidification calculator: the inputs below give the modulus step by step. a casting of 2000 cubic centimetres with 800 square centimetres of cooling area and mold constant 3 gives modulus 2.50000, solidification time 18.75000, solidification hours 0.31250. The focus here is the modulus: 2.50000.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre># casting-solidification-calculator record 2: The Modulus
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vol = inp.get(&quot;volume_cm3&quot;)
+    area = inp.get(&quot;area_cm2&quot;)
+    c = inp.get(&quot;mold_constant&quot;)
+    if not _is_num(vol) or vol &lt; 1 or vol &gt; 1000000:
+        return {&quot;error&quot;: &quot;The volume must be a number from one to one million.&quot;}
+    if not _is_num(area) or area &lt; 1 or area &gt; 100000:
+        return {&quot;error&quot;: &quot;The area must be a number from one to one hundred thousand.&quot;}
+    if not _is_num(c) or c &lt; 0.1 or c &gt; 100:
+        return {&quot;error&quot;: &quot;The mold constant must be a number from one tenth to one hundred.&quot;}
+    mod = _r5(vol / area)
+    t = _r5(c * mod * mod)
+    hrs = _r5(t / 60)
+    return {&quot;volume_cm3&quot;: vol, &quot;area_cm2&quot;: area, &quot;mold_constant&quot;: c,
+            &quot;modulus&quot;: mod, &quot;solidification_time&quot;: t, &quot;solidification_hours&quot;: hrs}
+def _inputs_phrase(inp):
+    return f&quot;a casting of {_fmt(inp.get(&#x27;volume_cm3&#x27;))} cubic centimetres with {_fmt(inp.get(&#x27;area_cm2&#x27;))} square centimetres of cooling area and mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The modulus is the volume over the area, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The modulus is the volume {_fmt(inp.get(&#x27;volume_cm3&#x27;))} over the area {_fmt(inp.get(&#x27;area_cm2&#x27;))}, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; , f&quot;The solidification time is the mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))} times the modulus {_fmt(res[&#x27;modulus&#x27;])} squared, which is {_fmt(res[&#x27;solidification_time&#x27;])}.&quot; , f&quot;The solidification hours are the solidification time {_fmt(res[&#x27;solidification_time&#x27;])} over sixty, which is {_fmt(res[&#x27;solidification_hours&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the mold constant the other way: the solidification time over the modulus squared is {_fmt(_r5(res[&#x27;solidification_time&#x27;] / (res[&#x27;modulus&#x27;] * res[&#x27;modulus&#x27;])))}, which is the mold constant.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;mold_constant&quot;] - _r5(res[&quot;solidification_time&quot;] / (res[&quot;modulus&quot;] * res[&quot;modulus&quot;]))) &lt;= 0.00002
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;modulus {_fmt(res[&#x27;modulus&#x27;])}&quot;, f&quot;solidification time {_fmt(res[&#x27;solidification_time&#x27;])}&quot;, f&quot;solidification hours {_fmt(res[&#x27;solidification_hours&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vol = rng.randrange(100, 100000001) / 100
+        area = rng.randrange(100, 10000001) / 100
+        c = rng.randrange(10, 10001) / 100
+        mod = _r5(vol / area)
+        if mod &gt; 2:
+            over += 1
+    return f&#x27;100 seeded samples: {over} over two modulus and {100 - over} at or under two.&#x27;
+
+inputs = {&#x27;volume_cm3&#x27;: 2000, &#x27;area_cm2&#x27;: 800, &#x27;mold_constant&#x27;: 3}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;modulus&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;modulus&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a casting of 2000 cubic centimetres with 800 square centimetres of cooling area and mold constant 3 gives modulus 2.50000, solidification time 18.75000, solidification hours 0.31250.
+Equation: The modulus is the volume over the area, which is 2.50000.
+Focus: The focus here is the modulus: 2.50000.</pre></li><li><h2>The Solidification Time</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the solidification time of a casting solidification calculator: the inputs below give the solidification time step by step. a casting of 500 cubic centimetres with 250 square centimetres of cooling area and mold constant 1.50000 gives modulus 2, solidification time 6, solidification hours 0.10000. The focus here is the solidification time: 6.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre># casting-solidification-calculator record 3: The Solidification Time
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vol = inp.get(&quot;volume_cm3&quot;)
+    area = inp.get(&quot;area_cm2&quot;)
+    c = inp.get(&quot;mold_constant&quot;)
+    if not _is_num(vol) or vol &lt; 1 or vol &gt; 1000000:
+        return {&quot;error&quot;: &quot;The volume must be a number from one to one million.&quot;}
+    if not _is_num(area) or area &lt; 1 or area &gt; 100000:
+        return {&quot;error&quot;: &quot;The area must be a number from one to one hundred thousand.&quot;}
+    if not _is_num(c) or c &lt; 0.1 or c &gt; 100:
+        return {&quot;error&quot;: &quot;The mold constant must be a number from one tenth to one hundred.&quot;}
+    mod = _r5(vol / area)
+    t = _r5(c * mod * mod)
+    hrs = _r5(t / 60)
+    return {&quot;volume_cm3&quot;: vol, &quot;area_cm2&quot;: area, &quot;mold_constant&quot;: c,
+            &quot;modulus&quot;: mod, &quot;solidification_time&quot;: t, &quot;solidification_hours&quot;: hrs}
+def _inputs_phrase(inp):
+    return f&quot;a casting of {_fmt(inp.get(&#x27;volume_cm3&#x27;))} cubic centimetres with {_fmt(inp.get(&#x27;area_cm2&#x27;))} square centimetres of cooling area and mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The modulus is the volume over the area, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The modulus is the volume {_fmt(inp.get(&#x27;volume_cm3&#x27;))} over the area {_fmt(inp.get(&#x27;area_cm2&#x27;))}, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; , f&quot;The solidification time is the mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))} times the modulus {_fmt(res[&#x27;modulus&#x27;])} squared, which is {_fmt(res[&#x27;solidification_time&#x27;])}.&quot; , f&quot;The solidification hours are the solidification time {_fmt(res[&#x27;solidification_time&#x27;])} over sixty, which is {_fmt(res[&#x27;solidification_hours&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the mold constant the other way: the solidification time over the modulus squared is {_fmt(_r5(res[&#x27;solidification_time&#x27;] / (res[&#x27;modulus&#x27;] * res[&#x27;modulus&#x27;])))}, which is the mold constant.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;mold_constant&quot;] - _r5(res[&quot;solidification_time&quot;] / (res[&quot;modulus&quot;] * res[&quot;modulus&quot;]))) &lt;= 0.00002
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;modulus {_fmt(res[&#x27;modulus&#x27;])}&quot;, f&quot;solidification time {_fmt(res[&#x27;solidification_time&#x27;])}&quot;, f&quot;solidification hours {_fmt(res[&#x27;solidification_hours&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vol = rng.randrange(100, 100000001) / 100
+        area = rng.randrange(100, 10000001) / 100
+        c = rng.randrange(10, 10001) / 100
+        mod = _r5(vol / area)
+        if mod &gt; 2:
+            over += 1
+    return f&#x27;100 seeded samples: {over} over two modulus and {100 - over} at or under two.&#x27;
+
+inputs = {&#x27;volume_cm3&#x27;: 500, &#x27;area_cm2&#x27;: 250, &#x27;mold_constant&#x27;: 1.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;solidification time&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;solidification_time&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a casting of 500 cubic centimetres with 250 square centimetres of cooling area and mold constant 1.50000 gives modulus 2, solidification time 6, solidification hours 0.10000.
+Equation: The modulus is the volume over the area, which is 2.
+Focus: The focus here is the solidification time: 6.</pre></li><li><h2>The Solidification Hours</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the solidification hours of a casting solidification calculator: the inputs below give the solidification hours step by step. a casting of 5000 cubic centimetres with 1000 square centimetres of cooling area and mold constant 4 gives modulus 5, solidification time 100, solidification hours 1.66667. The focus here is the solidification hours: 1.66667.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre># casting-solidification-calculator record 4: The Solidification Hours
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vol = inp.get(&quot;volume_cm3&quot;)
+    area = inp.get(&quot;area_cm2&quot;)
+    c = inp.get(&quot;mold_constant&quot;)
+    if not _is_num(vol) or vol &lt; 1 or vol &gt; 1000000:
+        return {&quot;error&quot;: &quot;The volume must be a number from one to one million.&quot;}
+    if not _is_num(area) or area &lt; 1 or area &gt; 100000:
+        return {&quot;error&quot;: &quot;The area must be a number from one to one hundred thousand.&quot;}
+    if not _is_num(c) or c &lt; 0.1 or c &gt; 100:
+        return {&quot;error&quot;: &quot;The mold constant must be a number from one tenth to one hundred.&quot;}
+    mod = _r5(vol / area)
+    t = _r5(c * mod * mod)
+    hrs = _r5(t / 60)
+    return {&quot;volume_cm3&quot;: vol, &quot;area_cm2&quot;: area, &quot;mold_constant&quot;: c,
+            &quot;modulus&quot;: mod, &quot;solidification_time&quot;: t, &quot;solidification_hours&quot;: hrs}
+def _inputs_phrase(inp):
+    return f&quot;a casting of {_fmt(inp.get(&#x27;volume_cm3&#x27;))} cubic centimetres with {_fmt(inp.get(&#x27;area_cm2&#x27;))} square centimetres of cooling area and mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The modulus is the volume over the area, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The modulus is the volume {_fmt(inp.get(&#x27;volume_cm3&#x27;))} over the area {_fmt(inp.get(&#x27;area_cm2&#x27;))}, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; , f&quot;The solidification time is the mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))} times the modulus {_fmt(res[&#x27;modulus&#x27;])} squared, which is {_fmt(res[&#x27;solidification_time&#x27;])}.&quot; , f&quot;The solidification hours are the solidification time {_fmt(res[&#x27;solidification_time&#x27;])} over sixty, which is {_fmt(res[&#x27;solidification_hours&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the mold constant the other way: the solidification time over the modulus squared is {_fmt(_r5(res[&#x27;solidification_time&#x27;] / (res[&#x27;modulus&#x27;] * res[&#x27;modulus&#x27;])))}, which is the mold constant.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;mold_constant&quot;] - _r5(res[&quot;solidification_time&quot;] / (res[&quot;modulus&quot;] * res[&quot;modulus&quot;]))) &lt;= 0.00002
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;modulus {_fmt(res[&#x27;modulus&#x27;])}&quot;, f&quot;solidification time {_fmt(res[&#x27;solidification_time&#x27;])}&quot;, f&quot;solidification hours {_fmt(res[&#x27;solidification_hours&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vol = rng.randrange(100, 100000001) / 100
+        area = rng.randrange(100, 10000001) / 100
+        c = rng.randrange(10, 10001) / 100
+        mod = _r5(vol / area)
+        if mod &gt; 2:
+            over += 1
+    return f&#x27;100 seeded samples: {over} over two modulus and {100 - over} at or under two.&#x27;
+
+inputs = {&#x27;volume_cm3&#x27;: 5000, &#x27;area_cm2&#x27;: 1000, &#x27;mold_constant&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;solidification hours&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;solidification_hours&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a casting of 5000 cubic centimetres with 1000 square centimetres of cooling area and mold constant 4 gives modulus 5, solidification time 100, solidification hours 1.66667.
+Equation: The modulus is the volume over the area, which is 5.
+Focus: The focus here is the solidification hours: 1.66667.</pre></li><li><h2>A Cold Mold</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. a casting of 1 cubic centimetres with 1 square centimetres of cooling area and mold constant 0.10000 gives modulus 1, solidification time 0.10000, solidification hours 0.00167.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre># casting-solidification-calculator record 5: A Cold Mold
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vol = inp.get(&quot;volume_cm3&quot;)
+    area = inp.get(&quot;area_cm2&quot;)
+    c = inp.get(&quot;mold_constant&quot;)
+    if not _is_num(vol) or vol &lt; 1 or vol &gt; 1000000:
+        return {&quot;error&quot;: &quot;The volume must be a number from one to one million.&quot;}
+    if not _is_num(area) or area &lt; 1 or area &gt; 100000:
+        return {&quot;error&quot;: &quot;The area must be a number from one to one hundred thousand.&quot;}
+    if not _is_num(c) or c &lt; 0.1 or c &gt; 100:
+        return {&quot;error&quot;: &quot;The mold constant must be a number from one tenth to one hundred.&quot;}
+    mod = _r5(vol / area)
+    t = _r5(c * mod * mod)
+    hrs = _r5(t / 60)
+    return {&quot;volume_cm3&quot;: vol, &quot;area_cm2&quot;: area, &quot;mold_constant&quot;: c,
+            &quot;modulus&quot;: mod, &quot;solidification_time&quot;: t, &quot;solidification_hours&quot;: hrs}
+def _inputs_phrase(inp):
+    return f&quot;a casting of {_fmt(inp.get(&#x27;volume_cm3&#x27;))} cubic centimetres with {_fmt(inp.get(&#x27;area_cm2&#x27;))} square centimetres of cooling area and mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The modulus is the volume over the area, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The modulus is the volume {_fmt(inp.get(&#x27;volume_cm3&#x27;))} over the area {_fmt(inp.get(&#x27;area_cm2&#x27;))}, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; , f&quot;The solidification time is the mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))} times the modulus {_fmt(res[&#x27;modulus&#x27;])} squared, which is {_fmt(res[&#x27;solidification_time&#x27;])}.&quot; , f&quot;The solidification hours are the solidification time {_fmt(res[&#x27;solidification_time&#x27;])} over sixty, which is {_fmt(res[&#x27;solidification_hours&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the mold constant the other way: the solidification time over the modulus squared is {_fmt(_r5(res[&#x27;solidification_time&#x27;] / (res[&#x27;modulus&#x27;] * res[&#x27;modulus&#x27;])))}, which is the mold constant.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;mold_constant&quot;] - _r5(res[&quot;solidification_time&quot;] / (res[&quot;modulus&quot;] * res[&quot;modulus&quot;]))) &lt;= 0.00002
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;modulus {_fmt(res[&#x27;modulus&#x27;])}&quot;, f&quot;solidification time {_fmt(res[&#x27;solidification_time&#x27;])}&quot;, f&quot;solidification hours {_fmt(res[&#x27;solidification_hours&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vol = rng.randrange(100, 100000001) / 100
+        area = rng.randrange(100, 10000001) / 100
+        c = rng.randrange(10, 10001) / 100
+        mod = _r5(vol / area)
+        if mod &gt; 2:
+            over += 1
+    return f&#x27;100 seeded samples: {over} over two modulus and {100 - over} at or under two.&#x27;
+
+inputs = {&#x27;volume_cm3&#x27;: 1, &#x27;area_cm2&#x27;: 1, &#x27;mold_constant&#x27;: 0.1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a casting of 1 cubic centimetres with 1 square centimetres of cooling area and mold constant 0.10000 gives modulus 1, solidification time 0.10000, solidification hours 0.00167.
+Equation: The modulus is the volume over the area, which is 1.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. a casting of 1000 cubic centimetres with 0 square centimetres of cooling area and mold constant 2 is rejected: The area must be a number from one to one hundred thousand.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre># casting-solidification-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vol = inp.get(&quot;volume_cm3&quot;)
+    area = inp.get(&quot;area_cm2&quot;)
+    c = inp.get(&quot;mold_constant&quot;)
+    if not _is_num(vol) or vol &lt; 1 or vol &gt; 1000000:
+        return {&quot;error&quot;: &quot;The volume must be a number from one to one million.&quot;}
+    if not _is_num(area) or area &lt; 1 or area &gt; 100000:
+        return {&quot;error&quot;: &quot;The area must be a number from one to one hundred thousand.&quot;}
+    if not _is_num(c) or c &lt; 0.1 or c &gt; 100:
+        return {&quot;error&quot;: &quot;The mold constant must be a number from one tenth to one hundred.&quot;}
+    mod = _r5(vol / area)
+    t = _r5(c * mod * mod)
+    hrs = _r5(t / 60)
+    return {&quot;volume_cm3&quot;: vol, &quot;area_cm2&quot;: area, &quot;mold_constant&quot;: c,
+            &quot;modulus&quot;: mod, &quot;solidification_time&quot;: t, &quot;solidification_hours&quot;: hrs}
+def _inputs_phrase(inp):
+    return f&quot;a casting of {_fmt(inp.get(&#x27;volume_cm3&#x27;))} cubic centimetres with {_fmt(inp.get(&#x27;area_cm2&#x27;))} square centimetres of cooling area and mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The modulus is the volume over the area, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The modulus is the volume {_fmt(inp.get(&#x27;volume_cm3&#x27;))} over the area {_fmt(inp.get(&#x27;area_cm2&#x27;))}, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; , f&quot;The solidification time is the mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))} times the modulus {_fmt(res[&#x27;modulus&#x27;])} squared, which is {_fmt(res[&#x27;solidification_time&#x27;])}.&quot; , f&quot;The solidification hours are the solidification time {_fmt(res[&#x27;solidification_time&#x27;])} over sixty, which is {_fmt(res[&#x27;solidification_hours&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the mold constant the other way: the solidification time over the modulus squared is {_fmt(_r5(res[&#x27;solidification_time&#x27;] / (res[&#x27;modulus&#x27;] * res[&#x27;modulus&#x27;])))}, which is the mold constant.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;mold_constant&quot;] - _r5(res[&quot;solidification_time&quot;] / (res[&quot;modulus&quot;] * res[&quot;modulus&quot;]))) &lt;= 0.00002
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;modulus {_fmt(res[&#x27;modulus&#x27;])}&quot;, f&quot;solidification time {_fmt(res[&#x27;solidification_time&#x27;])}&quot;, f&quot;solidification hours {_fmt(res[&#x27;solidification_hours&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vol = rng.randrange(100, 100000001) / 100
+        area = rng.randrange(100, 10000001) / 100
+        c = rng.randrange(10, 10001) / 100
+        mod = _r5(vol / area)
+        if mod &gt; 2:
+            over += 1
+    return f&#x27;100 seeded samples: {over} over two modulus and {100 - over} at or under two.&#x27;
+
+inputs = {&#x27;volume_cm3&#x27;: 1000, &#x27;area_cm2&#x27;: 0, &#x27;mold_constant&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a casting of 1000 cubic centimetres with 0 square centimetres of cooling area and mold constant 2 is rejected: The area must be a number from one to one hundred thousand.</pre></li><li><h2>The Largest Casting</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. a casting of 1000000 cubic centimetres with 100000 square centimetres of cooling area and mold constant 100 gives modulus 10, solidification time 10000, solidification hours 166.66667.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre># casting-solidification-calculator record 7: The Largest Casting
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vol = inp.get(&quot;volume_cm3&quot;)
+    area = inp.get(&quot;area_cm2&quot;)
+    c = inp.get(&quot;mold_constant&quot;)
+    if not _is_num(vol) or vol &lt; 1 or vol &gt; 1000000:
+        return {&quot;error&quot;: &quot;The volume must be a number from one to one million.&quot;}
+    if not _is_num(area) or area &lt; 1 or area &gt; 100000:
+        return {&quot;error&quot;: &quot;The area must be a number from one to one hundred thousand.&quot;}
+    if not _is_num(c) or c &lt; 0.1 or c &gt; 100:
+        return {&quot;error&quot;: &quot;The mold constant must be a number from one tenth to one hundred.&quot;}
+    mod = _r5(vol / area)
+    t = _r5(c * mod * mod)
+    hrs = _r5(t / 60)
+    return {&quot;volume_cm3&quot;: vol, &quot;area_cm2&quot;: area, &quot;mold_constant&quot;: c,
+            &quot;modulus&quot;: mod, &quot;solidification_time&quot;: t, &quot;solidification_hours&quot;: hrs}
+def _inputs_phrase(inp):
+    return f&quot;a casting of {_fmt(inp.get(&#x27;volume_cm3&#x27;))} cubic centimetres with {_fmt(inp.get(&#x27;area_cm2&#x27;))} square centimetres of cooling area and mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The modulus is the volume over the area, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The modulus is the volume {_fmt(inp.get(&#x27;volume_cm3&#x27;))} over the area {_fmt(inp.get(&#x27;area_cm2&#x27;))}, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; , f&quot;The solidification time is the mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))} times the modulus {_fmt(res[&#x27;modulus&#x27;])} squared, which is {_fmt(res[&#x27;solidification_time&#x27;])}.&quot; , f&quot;The solidification hours are the solidification time {_fmt(res[&#x27;solidification_time&#x27;])} over sixty, which is {_fmt(res[&#x27;solidification_hours&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the mold constant the other way: the solidification time over the modulus squared is {_fmt(_r5(res[&#x27;solidification_time&#x27;] / (res[&#x27;modulus&#x27;] * res[&#x27;modulus&#x27;])))}, which is the mold constant.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;mold_constant&quot;] - _r5(res[&quot;solidification_time&quot;] / (res[&quot;modulus&quot;] * res[&quot;modulus&quot;]))) &lt;= 0.00002
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;modulus {_fmt(res[&#x27;modulus&#x27;])}&quot;, f&quot;solidification time {_fmt(res[&#x27;solidification_time&#x27;])}&quot;, f&quot;solidification hours {_fmt(res[&#x27;solidification_hours&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vol = rng.randrange(100, 100000001) / 100
+        area = rng.randrange(100, 10000001) / 100
+        c = rng.randrange(10, 10001) / 100
+        mod = _r5(vol / area)
+        if mod &gt; 2:
+            over += 1
+    return f&#x27;100 seeded samples: {over} over two modulus and {100 - over} at or under two.&#x27;
+
+inputs = {&#x27;volume_cm3&#x27;: 1000000, &#x27;area_cm2&#x27;: 100000, &#x27;mold_constant&#x27;: 100}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a casting of 1000000 cubic centimetres with 100000 square centimetres of cooling area and mold constant 100 gives modulus 10, solidification time 10000, solidification hours 166.66667.
+Equation: The modulus is the volume over the area, which is 10.</pre></li><li><h2>A Large Casting Solidification Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large casting solidification calculator follows the same rules as a small one: only the size changes. a casting of 500000 cubic centimetres with 50000 square centimetres of cooling area and mold constant 50 gives modulus 10, solidification time 5000, solidification hours 83.33333.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre># casting-solidification-calculator record 8: A Large Casting Solidification Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vol = inp.get(&quot;volume_cm3&quot;)
+    area = inp.get(&quot;area_cm2&quot;)
+    c = inp.get(&quot;mold_constant&quot;)
+    if not _is_num(vol) or vol &lt; 1 or vol &gt; 1000000:
+        return {&quot;error&quot;: &quot;The volume must be a number from one to one million.&quot;}
+    if not _is_num(area) or area &lt; 1 or area &gt; 100000:
+        return {&quot;error&quot;: &quot;The area must be a number from one to one hundred thousand.&quot;}
+    if not _is_num(c) or c &lt; 0.1 or c &gt; 100:
+        return {&quot;error&quot;: &quot;The mold constant must be a number from one tenth to one hundred.&quot;}
+    mod = _r5(vol / area)
+    t = _r5(c * mod * mod)
+    hrs = _r5(t / 60)
+    return {&quot;volume_cm3&quot;: vol, &quot;area_cm2&quot;: area, &quot;mold_constant&quot;: c,
+            &quot;modulus&quot;: mod, &quot;solidification_time&quot;: t, &quot;solidification_hours&quot;: hrs}
+def _inputs_phrase(inp):
+    return f&quot;a casting of {_fmt(inp.get(&#x27;volume_cm3&#x27;))} cubic centimetres with {_fmt(inp.get(&#x27;area_cm2&#x27;))} square centimetres of cooling area and mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The modulus is the volume over the area, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The modulus is the volume {_fmt(inp.get(&#x27;volume_cm3&#x27;))} over the area {_fmt(inp.get(&#x27;area_cm2&#x27;))}, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; , f&quot;The solidification time is the mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))} times the modulus {_fmt(res[&#x27;modulus&#x27;])} squared, which is {_fmt(res[&#x27;solidification_time&#x27;])}.&quot; , f&quot;The solidification hours are the solidification time {_fmt(res[&#x27;solidification_time&#x27;])} over sixty, which is {_fmt(res[&#x27;solidification_hours&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the mold constant the other way: the solidification time over the modulus squared is {_fmt(_r5(res[&#x27;solidification_time&#x27;] / (res[&#x27;modulus&#x27;] * res[&#x27;modulus&#x27;])))}, which is the mold constant.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;mold_constant&quot;] - _r5(res[&quot;solidification_time&quot;] / (res[&quot;modulus&quot;] * res[&quot;modulus&quot;]))) &lt;= 0.00002
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;modulus {_fmt(res[&#x27;modulus&#x27;])}&quot;, f&quot;solidification time {_fmt(res[&#x27;solidification_time&#x27;])}&quot;, f&quot;solidification hours {_fmt(res[&#x27;solidification_hours&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vol = rng.randrange(100, 100000001) / 100
+        area = rng.randrange(100, 10000001) / 100
+        c = rng.randrange(10, 10001) / 100
+        mod = _r5(vol / area)
+        if mod &gt; 2:
+            over += 1
+    return f&#x27;100 seeded samples: {over} over two modulus and {100 - over} at or under two.&#x27;
+
+inputs = {&#x27;volume_cm3&#x27;: 500000, &#x27;area_cm2&#x27;: 50000, &#x27;mold_constant&#x27;: 50}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a casting of 500000 cubic centimetres with 50000 square centimetres of cooling area and mold constant 50 gives modulus 10, solidification time 5000, solidification hours 83.33333.
+Equation: The modulus is the volume over the area, which is 10.</pre></li><li><h2>A Small Casting Solidification Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small casting solidification calculator follows the same rules as a large one: only the size changes. a casting of 10 cubic centimetres with 5 square centimetres of cooling area and mold constant 0.50000 gives modulus 2, solidification time 2, solidification hours 0.03333.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre># casting-solidification-calculator record 9: A Small Casting Solidification Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vol = inp.get(&quot;volume_cm3&quot;)
+    area = inp.get(&quot;area_cm2&quot;)
+    c = inp.get(&quot;mold_constant&quot;)
+    if not _is_num(vol) or vol &lt; 1 or vol &gt; 1000000:
+        return {&quot;error&quot;: &quot;The volume must be a number from one to one million.&quot;}
+    if not _is_num(area) or area &lt; 1 or area &gt; 100000:
+        return {&quot;error&quot;: &quot;The area must be a number from one to one hundred thousand.&quot;}
+    if not _is_num(c) or c &lt; 0.1 or c &gt; 100:
+        return {&quot;error&quot;: &quot;The mold constant must be a number from one tenth to one hundred.&quot;}
+    mod = _r5(vol / area)
+    t = _r5(c * mod * mod)
+    hrs = _r5(t / 60)
+    return {&quot;volume_cm3&quot;: vol, &quot;area_cm2&quot;: area, &quot;mold_constant&quot;: c,
+            &quot;modulus&quot;: mod, &quot;solidification_time&quot;: t, &quot;solidification_hours&quot;: hrs}
+def _inputs_phrase(inp):
+    return f&quot;a casting of {_fmt(inp.get(&#x27;volume_cm3&#x27;))} cubic centimetres with {_fmt(inp.get(&#x27;area_cm2&#x27;))} square centimetres of cooling area and mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The modulus is the volume over the area, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The modulus is the volume {_fmt(inp.get(&#x27;volume_cm3&#x27;))} over the area {_fmt(inp.get(&#x27;area_cm2&#x27;))}, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; , f&quot;The solidification time is the mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))} times the modulus {_fmt(res[&#x27;modulus&#x27;])} squared, which is {_fmt(res[&#x27;solidification_time&#x27;])}.&quot; , f&quot;The solidification hours are the solidification time {_fmt(res[&#x27;solidification_time&#x27;])} over sixty, which is {_fmt(res[&#x27;solidification_hours&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the mold constant the other way: the solidification time over the modulus squared is {_fmt(_r5(res[&#x27;solidification_time&#x27;] / (res[&#x27;modulus&#x27;] * res[&#x27;modulus&#x27;])))}, which is the mold constant.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;mold_constant&quot;] - _r5(res[&quot;solidification_time&quot;] / (res[&quot;modulus&quot;] * res[&quot;modulus&quot;]))) &lt;= 0.00002
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;modulus {_fmt(res[&#x27;modulus&#x27;])}&quot;, f&quot;solidification time {_fmt(res[&#x27;solidification_time&#x27;])}&quot;, f&quot;solidification hours {_fmt(res[&#x27;solidification_hours&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vol = rng.randrange(100, 100000001) / 100
+        area = rng.randrange(100, 10000001) / 100
+        c = rng.randrange(10, 10001) / 100
+        mod = _r5(vol / area)
+        if mod &gt; 2:
+            over += 1
+    return f&#x27;100 seeded samples: {over} over two modulus and {100 - over} at or under two.&#x27;
+
+inputs = {&#x27;volume_cm3&#x27;: 10, &#x27;area_cm2&#x27;: 5, &#x27;mold_constant&#x27;: 0.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a casting of 10 cubic centimetres with 5 square centimetres of cooling area and mold constant 0.50000 gives modulus 2, solidification time 2, solidification hours 0.03333.
+Equation: The modulus is the volume over the area, which is 2.</pre></li><li><h2>A Whole-Number Casting Solidification Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. a casting of 2000 cubic centimetres with 1000 square centimetres of cooling area and mold constant 2 gives modulus 2, solidification time 8, solidification hours 0.13333.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre># casting-solidification-calculator record 10: A Whole-Number Casting Solidification Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vol = inp.get(&quot;volume_cm3&quot;)
+    area = inp.get(&quot;area_cm2&quot;)
+    c = inp.get(&quot;mold_constant&quot;)
+    if not _is_num(vol) or vol &lt; 1 or vol &gt; 1000000:
+        return {&quot;error&quot;: &quot;The volume must be a number from one to one million.&quot;}
+    if not _is_num(area) or area &lt; 1 or area &gt; 100000:
+        return {&quot;error&quot;: &quot;The area must be a number from one to one hundred thousand.&quot;}
+    if not _is_num(c) or c &lt; 0.1 or c &gt; 100:
+        return {&quot;error&quot;: &quot;The mold constant must be a number from one tenth to one hundred.&quot;}
+    mod = _r5(vol / area)
+    t = _r5(c * mod * mod)
+    hrs = _r5(t / 60)
+    return {&quot;volume_cm3&quot;: vol, &quot;area_cm2&quot;: area, &quot;mold_constant&quot;: c,
+            &quot;modulus&quot;: mod, &quot;solidification_time&quot;: t, &quot;solidification_hours&quot;: hrs}
+def _inputs_phrase(inp):
+    return f&quot;a casting of {_fmt(inp.get(&#x27;volume_cm3&#x27;))} cubic centimetres with {_fmt(inp.get(&#x27;area_cm2&#x27;))} square centimetres of cooling area and mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The modulus is the volume over the area, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The modulus is the volume {_fmt(inp.get(&#x27;volume_cm3&#x27;))} over the area {_fmt(inp.get(&#x27;area_cm2&#x27;))}, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; , f&quot;The solidification time is the mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))} times the modulus {_fmt(res[&#x27;modulus&#x27;])} squared, which is {_fmt(res[&#x27;solidification_time&#x27;])}.&quot; , f&quot;The solidification hours are the solidification time {_fmt(res[&#x27;solidification_time&#x27;])} over sixty, which is {_fmt(res[&#x27;solidification_hours&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the mold constant the other way: the solidification time over the modulus squared is {_fmt(_r5(res[&#x27;solidification_time&#x27;] / (res[&#x27;modulus&#x27;] * res[&#x27;modulus&#x27;])))}, which is the mold constant.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;mold_constant&quot;] - _r5(res[&quot;solidification_time&quot;] / (res[&quot;modulus&quot;] * res[&quot;modulus&quot;]))) &lt;= 0.00002
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;modulus {_fmt(res[&#x27;modulus&#x27;])}&quot;, f&quot;solidification time {_fmt(res[&#x27;solidification_time&#x27;])}&quot;, f&quot;solidification hours {_fmt(res[&#x27;solidification_hours&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vol = rng.randrange(100, 100000001) / 100
+        area = rng.randrange(100, 10000001) / 100
+        c = rng.randrange(10, 10001) / 100
+        mod = _r5(vol / area)
+        if mod &gt; 2:
+            over += 1
+    return f&#x27;100 seeded samples: {over} over two modulus and {100 - over} at or under two.&#x27;
+
+inputs = {&#x27;volume_cm3&#x27;: 2000, &#x27;area_cm2&#x27;: 1000, &#x27;mold_constant&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a casting of 2000 cubic centimetres with 1000 square centimetres of cooling area and mold constant 2 gives modulus 2, solidification time 8, solidification hours 0.13333.
+Equation: The modulus is the volume over the area, which is 2.</pre></li><li><h2>A Decimal Casting</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. a casting of 1500.50000 cubic centimetres with 750.50000 square centimetres of cooling area and mold constant 2.50000 gives modulus 1.99933, solidification time 9.99330, solidification hours 0.16655.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre># casting-solidification-calculator record 11: A Decimal Casting
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vol = inp.get(&quot;volume_cm3&quot;)
+    area = inp.get(&quot;area_cm2&quot;)
+    c = inp.get(&quot;mold_constant&quot;)
+    if not _is_num(vol) or vol &lt; 1 or vol &gt; 1000000:
+        return {&quot;error&quot;: &quot;The volume must be a number from one to one million.&quot;}
+    if not _is_num(area) or area &lt; 1 or area &gt; 100000:
+        return {&quot;error&quot;: &quot;The area must be a number from one to one hundred thousand.&quot;}
+    if not _is_num(c) or c &lt; 0.1 or c &gt; 100:
+        return {&quot;error&quot;: &quot;The mold constant must be a number from one tenth to one hundred.&quot;}
+    mod = _r5(vol / area)
+    t = _r5(c * mod * mod)
+    hrs = _r5(t / 60)
+    return {&quot;volume_cm3&quot;: vol, &quot;area_cm2&quot;: area, &quot;mold_constant&quot;: c,
+            &quot;modulus&quot;: mod, &quot;solidification_time&quot;: t, &quot;solidification_hours&quot;: hrs}
+def _inputs_phrase(inp):
+    return f&quot;a casting of {_fmt(inp.get(&#x27;volume_cm3&#x27;))} cubic centimetres with {_fmt(inp.get(&#x27;area_cm2&#x27;))} square centimetres of cooling area and mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The modulus is the volume over the area, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The modulus is the volume {_fmt(inp.get(&#x27;volume_cm3&#x27;))} over the area {_fmt(inp.get(&#x27;area_cm2&#x27;))}, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; , f&quot;The solidification time is the mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))} times the modulus {_fmt(res[&#x27;modulus&#x27;])} squared, which is {_fmt(res[&#x27;solidification_time&#x27;])}.&quot; , f&quot;The solidification hours are the solidification time {_fmt(res[&#x27;solidification_time&#x27;])} over sixty, which is {_fmt(res[&#x27;solidification_hours&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the mold constant the other way: the solidification time over the modulus squared is {_fmt(_r5(res[&#x27;solidification_time&#x27;] / (res[&#x27;modulus&#x27;] * res[&#x27;modulus&#x27;])))}, which is the mold constant.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;mold_constant&quot;] - _r5(res[&quot;solidification_time&quot;] / (res[&quot;modulus&quot;] * res[&quot;modulus&quot;]))) &lt;= 0.00002
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;modulus {_fmt(res[&#x27;modulus&#x27;])}&quot;, f&quot;solidification time {_fmt(res[&#x27;solidification_time&#x27;])}&quot;, f&quot;solidification hours {_fmt(res[&#x27;solidification_hours&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vol = rng.randrange(100, 100000001) / 100
+        area = rng.randrange(100, 10000001) / 100
+        c = rng.randrange(10, 10001) / 100
+        mod = _r5(vol / area)
+        if mod &gt; 2:
+            over += 1
+    return f&#x27;100 seeded samples: {over} over two modulus and {100 - over} at or under two.&#x27;
+
+inputs = {&#x27;volume_cm3&#x27;: 1500.5, &#x27;area_cm2&#x27;: 750.5, &#x27;mold_constant&#x27;: 2.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a casting of 1500.50000 cubic centimetres with 750.50000 square centimetres of cooling area and mold constant 2.50000 gives modulus 1.99933, solidification time 9.99330, solidification hours 0.16655.
+Equation: The modulus is the volume over the area, which is 1.99933.</pre></li><li><h2>The Modulus, Again</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the modulus, again of a casting solidification calculator: the inputs below give the modulus, again step by step. a casting of 2000 cubic centimetres with 800 square centimetres of cooling area and mold constant 3 gives modulus 2.50000, solidification time 18.75000, solidification hours 0.31250. The focus here is the modulus, again: 2.50000.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre># casting-solidification-calculator record 12: The Modulus, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vol = inp.get(&quot;volume_cm3&quot;)
+    area = inp.get(&quot;area_cm2&quot;)
+    c = inp.get(&quot;mold_constant&quot;)
+    if not _is_num(vol) or vol &lt; 1 or vol &gt; 1000000:
+        return {&quot;error&quot;: &quot;The volume must be a number from one to one million.&quot;}
+    if not _is_num(area) or area &lt; 1 or area &gt; 100000:
+        return {&quot;error&quot;: &quot;The area must be a number from one to one hundred thousand.&quot;}
+    if not _is_num(c) or c &lt; 0.1 or c &gt; 100:
+        return {&quot;error&quot;: &quot;The mold constant must be a number from one tenth to one hundred.&quot;}
+    mod = _r5(vol / area)
+    t = _r5(c * mod * mod)
+    hrs = _r5(t / 60)
+    return {&quot;volume_cm3&quot;: vol, &quot;area_cm2&quot;: area, &quot;mold_constant&quot;: c,
+            &quot;modulus&quot;: mod, &quot;solidification_time&quot;: t, &quot;solidification_hours&quot;: hrs}
+def _inputs_phrase(inp):
+    return f&quot;a casting of {_fmt(inp.get(&#x27;volume_cm3&#x27;))} cubic centimetres with {_fmt(inp.get(&#x27;area_cm2&#x27;))} square centimetres of cooling area and mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The modulus is the volume over the area, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The modulus is the volume {_fmt(inp.get(&#x27;volume_cm3&#x27;))} over the area {_fmt(inp.get(&#x27;area_cm2&#x27;))}, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; , f&quot;The solidification time is the mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))} times the modulus {_fmt(res[&#x27;modulus&#x27;])} squared, which is {_fmt(res[&#x27;solidification_time&#x27;])}.&quot; , f&quot;The solidification hours are the solidification time {_fmt(res[&#x27;solidification_time&#x27;])} over sixty, which is {_fmt(res[&#x27;solidification_hours&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the mold constant the other way: the solidification time over the modulus squared is {_fmt(_r5(res[&#x27;solidification_time&#x27;] / (res[&#x27;modulus&#x27;] * res[&#x27;modulus&#x27;])))}, which is the mold constant.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;mold_constant&quot;] - _r5(res[&quot;solidification_time&quot;] / (res[&quot;modulus&quot;] * res[&quot;modulus&quot;]))) &lt;= 0.00002
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;modulus {_fmt(res[&#x27;modulus&#x27;])}&quot;, f&quot;solidification time {_fmt(res[&#x27;solidification_time&#x27;])}&quot;, f&quot;solidification hours {_fmt(res[&#x27;solidification_hours&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vol = rng.randrange(100, 100000001) / 100
+        area = rng.randrange(100, 10000001) / 100
+        c = rng.randrange(10, 10001) / 100
+        mod = _r5(vol / area)
+        if mod &gt; 2:
+            over += 1
+    return f&#x27;100 seeded samples: {over} over two modulus and {100 - over} at or under two.&#x27;
+
+inputs = {&#x27;volume_cm3&#x27;: 2000, &#x27;area_cm2&#x27;: 800, &#x27;mold_constant&#x27;: 3}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;modulus, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;modulus&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a casting of 2000 cubic centimetres with 800 square centimetres of cooling area and mold constant 3 gives modulus 2.50000, solidification time 18.75000, solidification hours 0.31250.
+Equation: The modulus is the volume over the area, which is 2.50000.
+Focus: The focus here is the modulus, again: 2.50000.</pre></li><li><h2>The Time, Once More</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the time, once more of a casting solidification calculator: the inputs below give the time, once more step by step. a casting of 500 cubic centimetres with 250 square centimetres of cooling area and mold constant 1.50000 gives modulus 2, solidification time 6, solidification hours 0.10000. The focus here is the time, once more: 6.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre># casting-solidification-calculator record 13: The Time, Once More
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vol = inp.get(&quot;volume_cm3&quot;)
+    area = inp.get(&quot;area_cm2&quot;)
+    c = inp.get(&quot;mold_constant&quot;)
+    if not _is_num(vol) or vol &lt; 1 or vol &gt; 1000000:
+        return {&quot;error&quot;: &quot;The volume must be a number from one to one million.&quot;}
+    if not _is_num(area) or area &lt; 1 or area &gt; 100000:
+        return {&quot;error&quot;: &quot;The area must be a number from one to one hundred thousand.&quot;}
+    if not _is_num(c) or c &lt; 0.1 or c &gt; 100:
+        return {&quot;error&quot;: &quot;The mold constant must be a number from one tenth to one hundred.&quot;}
+    mod = _r5(vol / area)
+    t = _r5(c * mod * mod)
+    hrs = _r5(t / 60)
+    return {&quot;volume_cm3&quot;: vol, &quot;area_cm2&quot;: area, &quot;mold_constant&quot;: c,
+            &quot;modulus&quot;: mod, &quot;solidification_time&quot;: t, &quot;solidification_hours&quot;: hrs}
+def _inputs_phrase(inp):
+    return f&quot;a casting of {_fmt(inp.get(&#x27;volume_cm3&#x27;))} cubic centimetres with {_fmt(inp.get(&#x27;area_cm2&#x27;))} square centimetres of cooling area and mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The modulus is the volume over the area, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The modulus is the volume {_fmt(inp.get(&#x27;volume_cm3&#x27;))} over the area {_fmt(inp.get(&#x27;area_cm2&#x27;))}, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; , f&quot;The solidification time is the mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))} times the modulus {_fmt(res[&#x27;modulus&#x27;])} squared, which is {_fmt(res[&#x27;solidification_time&#x27;])}.&quot; , f&quot;The solidification hours are the solidification time {_fmt(res[&#x27;solidification_time&#x27;])} over sixty, which is {_fmt(res[&#x27;solidification_hours&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the mold constant the other way: the solidification time over the modulus squared is {_fmt(_r5(res[&#x27;solidification_time&#x27;] / (res[&#x27;modulus&#x27;] * res[&#x27;modulus&#x27;])))}, which is the mold constant.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;mold_constant&quot;] - _r5(res[&quot;solidification_time&quot;] / (res[&quot;modulus&quot;] * res[&quot;modulus&quot;]))) &lt;= 0.00002
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;modulus {_fmt(res[&#x27;modulus&#x27;])}&quot;, f&quot;solidification time {_fmt(res[&#x27;solidification_time&#x27;])}&quot;, f&quot;solidification hours {_fmt(res[&#x27;solidification_hours&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vol = rng.randrange(100, 100000001) / 100
+        area = rng.randrange(100, 10000001) / 100
+        c = rng.randrange(10, 10001) / 100
+        mod = _r5(vol / area)
+        if mod &gt; 2:
+            over += 1
+    return f&#x27;100 seeded samples: {over} over two modulus and {100 - over} at or under two.&#x27;
+
+inputs = {&#x27;volume_cm3&#x27;: 500, &#x27;area_cm2&#x27;: 250, &#x27;mold_constant&#x27;: 1.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;time, once more&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;solidification_time&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a casting of 500 cubic centimetres with 250 square centimetres of cooling area and mold constant 1.50000 gives modulus 2, solidification time 6, solidification hours 0.10000.
+Equation: The modulus is the volume over the area, which is 2.
+Focus: The focus here is the time, once more: 6.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. a casting of 1000 cubic centimetres with 600 square centimetres of cooling area and mold constant 2 gives modulus 1.66667, solidification time 5.55558, solidification hours 0.09259.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre># casting-solidification-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vol = inp.get(&quot;volume_cm3&quot;)
+    area = inp.get(&quot;area_cm2&quot;)
+    c = inp.get(&quot;mold_constant&quot;)
+    if not _is_num(vol) or vol &lt; 1 or vol &gt; 1000000:
+        return {&quot;error&quot;: &quot;The volume must be a number from one to one million.&quot;}
+    if not _is_num(area) or area &lt; 1 or area &gt; 100000:
+        return {&quot;error&quot;: &quot;The area must be a number from one to one hundred thousand.&quot;}
+    if not _is_num(c) or c &lt; 0.1 or c &gt; 100:
+        return {&quot;error&quot;: &quot;The mold constant must be a number from one tenth to one hundred.&quot;}
+    mod = _r5(vol / area)
+    t = _r5(c * mod * mod)
+    hrs = _r5(t / 60)
+    return {&quot;volume_cm3&quot;: vol, &quot;area_cm2&quot;: area, &quot;mold_constant&quot;: c,
+            &quot;modulus&quot;: mod, &quot;solidification_time&quot;: t, &quot;solidification_hours&quot;: hrs}
+def _inputs_phrase(inp):
+    return f&quot;a casting of {_fmt(inp.get(&#x27;volume_cm3&#x27;))} cubic centimetres with {_fmt(inp.get(&#x27;area_cm2&#x27;))} square centimetres of cooling area and mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The modulus is the volume over the area, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The modulus is the volume {_fmt(inp.get(&#x27;volume_cm3&#x27;))} over the area {_fmt(inp.get(&#x27;area_cm2&#x27;))}, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; , f&quot;The solidification time is the mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))} times the modulus {_fmt(res[&#x27;modulus&#x27;])} squared, which is {_fmt(res[&#x27;solidification_time&#x27;])}.&quot; , f&quot;The solidification hours are the solidification time {_fmt(res[&#x27;solidification_time&#x27;])} over sixty, which is {_fmt(res[&#x27;solidification_hours&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the mold constant the other way: the solidification time over the modulus squared is {_fmt(_r5(res[&#x27;solidification_time&#x27;] / (res[&#x27;modulus&#x27;] * res[&#x27;modulus&#x27;])))}, which is the mold constant.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;mold_constant&quot;] - _r5(res[&quot;solidification_time&quot;] / (res[&quot;modulus&quot;] * res[&quot;modulus&quot;]))) &lt;= 0.00002
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;modulus {_fmt(res[&#x27;modulus&#x27;])}&quot;, f&quot;solidification time {_fmt(res[&#x27;solidification_time&#x27;])}&quot;, f&quot;solidification hours {_fmt(res[&#x27;solidification_hours&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vol = rng.randrange(100, 100000001) / 100
+        area = rng.randrange(100, 10000001) / 100
+        c = rng.randrange(10, 10001) / 100
+        mod = _r5(vol / area)
+        if mod &gt; 2:
+            over += 1
+    return f&#x27;100 seeded samples: {over} over two modulus and {100 - over} at or under two.&#x27;
+
+inputs = {&#x27;volume_cm3&#x27;: 1000, &#x27;area_cm2&#x27;: 600, &#x27;mold_constant&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: a casting of 1000 cubic centimetres with 600 square centimetres of cooling area and mold constant 2 gives modulus 1.66667, solidification time 5.55558, solidification hours 0.09259.
+Equation: The modulus is the volume over the area, which is 1.66667.
+Step: The modulus is the volume 1000 over the area 600, which is 1.66667.
+Step: The solidification time is the mold constant 2 times the modulus 1.66667 squared, which is 5.55558.
+Step: The solidification hours are the solidification time 5.55558 over sixty, which is 0.09259.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. a casting of 1000 cubic centimetres with 600 square centimetres of cooling area and mold constant 2 gives modulus 1.66667, solidification time 5.55558, solidification hours 0.09259.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre># casting-solidification-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vol = inp.get(&quot;volume_cm3&quot;)
+    area = inp.get(&quot;area_cm2&quot;)
+    c = inp.get(&quot;mold_constant&quot;)
+    if not _is_num(vol) or vol &lt; 1 or vol &gt; 1000000:
+        return {&quot;error&quot;: &quot;The volume must be a number from one to one million.&quot;}
+    if not _is_num(area) or area &lt; 1 or area &gt; 100000:
+        return {&quot;error&quot;: &quot;The area must be a number from one to one hundred thousand.&quot;}
+    if not _is_num(c) or c &lt; 0.1 or c &gt; 100:
+        return {&quot;error&quot;: &quot;The mold constant must be a number from one tenth to one hundred.&quot;}
+    mod = _r5(vol / area)
+    t = _r5(c * mod * mod)
+    hrs = _r5(t / 60)
+    return {&quot;volume_cm3&quot;: vol, &quot;area_cm2&quot;: area, &quot;mold_constant&quot;: c,
+            &quot;modulus&quot;: mod, &quot;solidification_time&quot;: t, &quot;solidification_hours&quot;: hrs}
+def _inputs_phrase(inp):
+    return f&quot;a casting of {_fmt(inp.get(&#x27;volume_cm3&#x27;))} cubic centimetres with {_fmt(inp.get(&#x27;area_cm2&#x27;))} square centimetres of cooling area and mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The modulus is the volume over the area, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The modulus is the volume {_fmt(inp.get(&#x27;volume_cm3&#x27;))} over the area {_fmt(inp.get(&#x27;area_cm2&#x27;))}, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; , f&quot;The solidification time is the mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))} times the modulus {_fmt(res[&#x27;modulus&#x27;])} squared, which is {_fmt(res[&#x27;solidification_time&#x27;])}.&quot; , f&quot;The solidification hours are the solidification time {_fmt(res[&#x27;solidification_time&#x27;])} over sixty, which is {_fmt(res[&#x27;solidification_hours&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the mold constant the other way: the solidification time over the modulus squared is {_fmt(_r5(res[&#x27;solidification_time&#x27;] / (res[&#x27;modulus&#x27;] * res[&#x27;modulus&#x27;])))}, which is the mold constant.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;mold_constant&quot;] - _r5(res[&quot;solidification_time&quot;] / (res[&quot;modulus&quot;] * res[&quot;modulus&quot;]))) &lt;= 0.00002
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;modulus {_fmt(res[&#x27;modulus&#x27;])}&quot;, f&quot;solidification time {_fmt(res[&#x27;solidification_time&#x27;])}&quot;, f&quot;solidification hours {_fmt(res[&#x27;solidification_hours&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vol = rng.randrange(100, 100000001) / 100
+        area = rng.randrange(100, 10000001) / 100
+        c = rng.randrange(10, 10001) / 100
+        mod = _r5(vol / area)
+        if mod &gt; 2:
+            over += 1
+    return f&#x27;100 seeded samples: {over} over two modulus and {100 - over} at or under two.&#x27;
+
+inputs = {&#x27;volume_cm3&#x27;: 1000, &#x27;area_cm2&#x27;: 600, &#x27;mold_constant&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a casting of 1000 cubic centimetres with 600 square centimetres of cooling area and mold constant 2 gives modulus 1.66667, solidification time 5.55558, solidification hours 0.09259.
+Equation: The modulus is the volume over the area, which is 1.66667.
+Second way: Check the mold constant the other way: the solidification time over the modulus squared is 2, which is the mold constant.
+The two ways agree: True.</pre></li><li><h2>A Casting Solidification Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A casting solidification calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. a casting of 3000 cubic centimetres with 1200 square centimetres of cooling area and mold constant 3 gives modulus 2.50000, solidification time 18.75000, solidification hours 0.31250.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre># casting-solidification-calculator record 16: A Casting Solidification Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vol = inp.get(&quot;volume_cm3&quot;)
+    area = inp.get(&quot;area_cm2&quot;)
+    c = inp.get(&quot;mold_constant&quot;)
+    if not _is_num(vol) or vol &lt; 1 or vol &gt; 1000000:
+        return {&quot;error&quot;: &quot;The volume must be a number from one to one million.&quot;}
+    if not _is_num(area) or area &lt; 1 or area &gt; 100000:
+        return {&quot;error&quot;: &quot;The area must be a number from one to one hundred thousand.&quot;}
+    if not _is_num(c) or c &lt; 0.1 or c &gt; 100:
+        return {&quot;error&quot;: &quot;The mold constant must be a number from one tenth to one hundred.&quot;}
+    mod = _r5(vol / area)
+    t = _r5(c * mod * mod)
+    hrs = _r5(t / 60)
+    return {&quot;volume_cm3&quot;: vol, &quot;area_cm2&quot;: area, &quot;mold_constant&quot;: c,
+            &quot;modulus&quot;: mod, &quot;solidification_time&quot;: t, &quot;solidification_hours&quot;: hrs}
+def _inputs_phrase(inp):
+    return f&quot;a casting of {_fmt(inp.get(&#x27;volume_cm3&#x27;))} cubic centimetres with {_fmt(inp.get(&#x27;area_cm2&#x27;))} square centimetres of cooling area and mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The modulus is the volume over the area, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The modulus is the volume {_fmt(inp.get(&#x27;volume_cm3&#x27;))} over the area {_fmt(inp.get(&#x27;area_cm2&#x27;))}, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; , f&quot;The solidification time is the mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))} times the modulus {_fmt(res[&#x27;modulus&#x27;])} squared, which is {_fmt(res[&#x27;solidification_time&#x27;])}.&quot; , f&quot;The solidification hours are the solidification time {_fmt(res[&#x27;solidification_time&#x27;])} over sixty, which is {_fmt(res[&#x27;solidification_hours&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the mold constant the other way: the solidification time over the modulus squared is {_fmt(_r5(res[&#x27;solidification_time&#x27;] / (res[&#x27;modulus&#x27;] * res[&#x27;modulus&#x27;])))}, which is the mold constant.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;mold_constant&quot;] - _r5(res[&quot;solidification_time&quot;] / (res[&quot;modulus&quot;] * res[&quot;modulus&quot;]))) &lt;= 0.00002
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;modulus {_fmt(res[&#x27;modulus&#x27;])}&quot;, f&quot;solidification time {_fmt(res[&#x27;solidification_time&#x27;])}&quot;, f&quot;solidification hours {_fmt(res[&#x27;solidification_hours&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vol = rng.randrange(100, 100000001) / 100
+        area = rng.randrange(100, 10000001) / 100
+        c = rng.randrange(10, 10001) / 100
+        mod = _r5(vol / area)
+        if mod &gt; 2:
+            over += 1
+    return f&#x27;100 seeded samples: {over} over two modulus and {100 - over} at or under two.&#x27;
+
+inputs = {&#x27;volume_cm3&#x27;: 3000, &#x27;area_cm2&#x27;: 1200, &#x27;mold_constant&#x27;: 3}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a casting of 3000 cubic centimetres with 1200 square centimetres of cooling area and mold constant 3 gives modulus 2.50000, solidification time 18.75000, solidification hours 0.31250.
+Equation: The modulus is the volume over the area, which is 2.50000.</pre></li><li><h2>The Hours, Once More</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the hours, once more of a casting solidification calculator: the inputs below give the hours, once more step by step. a casting of 5000 cubic centimetres with 1000 square centimetres of cooling area and mold constant 4 gives modulus 5, solidification time 100, solidification hours 1.66667. The focus here is the hours, once more: 1.66667.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre># casting-solidification-calculator record 17: The Hours, Once More
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vol = inp.get(&quot;volume_cm3&quot;)
+    area = inp.get(&quot;area_cm2&quot;)
+    c = inp.get(&quot;mold_constant&quot;)
+    if not _is_num(vol) or vol &lt; 1 or vol &gt; 1000000:
+        return {&quot;error&quot;: &quot;The volume must be a number from one to one million.&quot;}
+    if not _is_num(area) or area &lt; 1 or area &gt; 100000:
+        return {&quot;error&quot;: &quot;The area must be a number from one to one hundred thousand.&quot;}
+    if not _is_num(c) or c &lt; 0.1 or c &gt; 100:
+        return {&quot;error&quot;: &quot;The mold constant must be a number from one tenth to one hundred.&quot;}
+    mod = _r5(vol / area)
+    t = _r5(c * mod * mod)
+    hrs = _r5(t / 60)
+    return {&quot;volume_cm3&quot;: vol, &quot;area_cm2&quot;: area, &quot;mold_constant&quot;: c,
+            &quot;modulus&quot;: mod, &quot;solidification_time&quot;: t, &quot;solidification_hours&quot;: hrs}
+def _inputs_phrase(inp):
+    return f&quot;a casting of {_fmt(inp.get(&#x27;volume_cm3&#x27;))} cubic centimetres with {_fmt(inp.get(&#x27;area_cm2&#x27;))} square centimetres of cooling area and mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The modulus is the volume over the area, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The modulus is the volume {_fmt(inp.get(&#x27;volume_cm3&#x27;))} over the area {_fmt(inp.get(&#x27;area_cm2&#x27;))}, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; , f&quot;The solidification time is the mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))} times the modulus {_fmt(res[&#x27;modulus&#x27;])} squared, which is {_fmt(res[&#x27;solidification_time&#x27;])}.&quot; , f&quot;The solidification hours are the solidification time {_fmt(res[&#x27;solidification_time&#x27;])} over sixty, which is {_fmt(res[&#x27;solidification_hours&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the mold constant the other way: the solidification time over the modulus squared is {_fmt(_r5(res[&#x27;solidification_time&#x27;] / (res[&#x27;modulus&#x27;] * res[&#x27;modulus&#x27;])))}, which is the mold constant.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;mold_constant&quot;] - _r5(res[&quot;solidification_time&quot;] / (res[&quot;modulus&quot;] * res[&quot;modulus&quot;]))) &lt;= 0.00002
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;modulus {_fmt(res[&#x27;modulus&#x27;])}&quot;, f&quot;solidification time {_fmt(res[&#x27;solidification_time&#x27;])}&quot;, f&quot;solidification hours {_fmt(res[&#x27;solidification_hours&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vol = rng.randrange(100, 100000001) / 100
+        area = rng.randrange(100, 10000001) / 100
+        c = rng.randrange(10, 10001) / 100
+        mod = _r5(vol / area)
+        if mod &gt; 2:
+            over += 1
+    return f&#x27;100 seeded samples: {over} over two modulus and {100 - over} at or under two.&#x27;
+
+inputs = {&#x27;volume_cm3&#x27;: 5000, &#x27;area_cm2&#x27;: 1000, &#x27;mold_constant&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;hours, once more&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;solidification_hours&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a casting of 5000 cubic centimetres with 1000 square centimetres of cooling area and mold constant 4 gives modulus 5, solidification time 100, solidification hours 1.66667.
+Equation: The modulus is the volume over the area, which is 5.
+Focus: The focus here is the hours, once more: 1.66667.</pre></li><li><h2>A Longer Pour</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. a casting of 10000 cubic centimetres with 4000 square centimetres of cooling area and mold constant 5 gives modulus 2.50000, solidification time 31.25000, solidification hours 0.52083.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre># casting-solidification-calculator record 18: A Longer Pour
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vol = inp.get(&quot;volume_cm3&quot;)
+    area = inp.get(&quot;area_cm2&quot;)
+    c = inp.get(&quot;mold_constant&quot;)
+    if not _is_num(vol) or vol &lt; 1 or vol &gt; 1000000:
+        return {&quot;error&quot;: &quot;The volume must be a number from one to one million.&quot;}
+    if not _is_num(area) or area &lt; 1 or area &gt; 100000:
+        return {&quot;error&quot;: &quot;The area must be a number from one to one hundred thousand.&quot;}
+    if not _is_num(c) or c &lt; 0.1 or c &gt; 100:
+        return {&quot;error&quot;: &quot;The mold constant must be a number from one tenth to one hundred.&quot;}
+    mod = _r5(vol / area)
+    t = _r5(c * mod * mod)
+    hrs = _r5(t / 60)
+    return {&quot;volume_cm3&quot;: vol, &quot;area_cm2&quot;: area, &quot;mold_constant&quot;: c,
+            &quot;modulus&quot;: mod, &quot;solidification_time&quot;: t, &quot;solidification_hours&quot;: hrs}
+def _inputs_phrase(inp):
+    return f&quot;a casting of {_fmt(inp.get(&#x27;volume_cm3&#x27;))} cubic centimetres with {_fmt(inp.get(&#x27;area_cm2&#x27;))} square centimetres of cooling area and mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The modulus is the volume over the area, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The modulus is the volume {_fmt(inp.get(&#x27;volume_cm3&#x27;))} over the area {_fmt(inp.get(&#x27;area_cm2&#x27;))}, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; , f&quot;The solidification time is the mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))} times the modulus {_fmt(res[&#x27;modulus&#x27;])} squared, which is {_fmt(res[&#x27;solidification_time&#x27;])}.&quot; , f&quot;The solidification hours are the solidification time {_fmt(res[&#x27;solidification_time&#x27;])} over sixty, which is {_fmt(res[&#x27;solidification_hours&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the mold constant the other way: the solidification time over the modulus squared is {_fmt(_r5(res[&#x27;solidification_time&#x27;] / (res[&#x27;modulus&#x27;] * res[&#x27;modulus&#x27;])))}, which is the mold constant.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;mold_constant&quot;] - _r5(res[&quot;solidification_time&quot;] / (res[&quot;modulus&quot;] * res[&quot;modulus&quot;]))) &lt;= 0.00002
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;modulus {_fmt(res[&#x27;modulus&#x27;])}&quot;, f&quot;solidification time {_fmt(res[&#x27;solidification_time&#x27;])}&quot;, f&quot;solidification hours {_fmt(res[&#x27;solidification_hours&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vol = rng.randrange(100, 100000001) / 100
+        area = rng.randrange(100, 10000001) / 100
+        c = rng.randrange(10, 10001) / 100
+        mod = _r5(vol / area)
+        if mod &gt; 2:
+            over += 1
+    return f&#x27;100 seeded samples: {over} over two modulus and {100 - over} at or under two.&#x27;
+
+inputs = {&#x27;volume_cm3&#x27;: 10000, &#x27;area_cm2&#x27;: 4000, &#x27;mold_constant&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a casting of 10000 cubic centimetres with 4000 square centimetres of cooling area and mold constant 5 gives modulus 2.50000, solidification time 31.25000, solidification hours 0.52083.
+Equation: The modulus is the volume over the area, which is 2.50000.</pre></li><li><h2>The Casting Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. a casting of 2000 cubic centimetres with 1200 square centimetres of cooling area and mold constant 4 gives modulus 1.66667, solidification time 11.11116, solidification hours 0.18519. Each input is twice the textbook input.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre># casting-solidification-calculator record 19: The Casting Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vol = inp.get(&quot;volume_cm3&quot;)
+    area = inp.get(&quot;area_cm2&quot;)
+    c = inp.get(&quot;mold_constant&quot;)
+    if not _is_num(vol) or vol &lt; 1 or vol &gt; 1000000:
+        return {&quot;error&quot;: &quot;The volume must be a number from one to one million.&quot;}
+    if not _is_num(area) or area &lt; 1 or area &gt; 100000:
+        return {&quot;error&quot;: &quot;The area must be a number from one to one hundred thousand.&quot;}
+    if not _is_num(c) or c &lt; 0.1 or c &gt; 100:
+        return {&quot;error&quot;: &quot;The mold constant must be a number from one tenth to one hundred.&quot;}
+    mod = _r5(vol / area)
+    t = _r5(c * mod * mod)
+    hrs = _r5(t / 60)
+    return {&quot;volume_cm3&quot;: vol, &quot;area_cm2&quot;: area, &quot;mold_constant&quot;: c,
+            &quot;modulus&quot;: mod, &quot;solidification_time&quot;: t, &quot;solidification_hours&quot;: hrs}
+def _inputs_phrase(inp):
+    return f&quot;a casting of {_fmt(inp.get(&#x27;volume_cm3&#x27;))} cubic centimetres with {_fmt(inp.get(&#x27;area_cm2&#x27;))} square centimetres of cooling area and mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The modulus is the volume over the area, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The modulus is the volume {_fmt(inp.get(&#x27;volume_cm3&#x27;))} over the area {_fmt(inp.get(&#x27;area_cm2&#x27;))}, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; , f&quot;The solidification time is the mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))} times the modulus {_fmt(res[&#x27;modulus&#x27;])} squared, which is {_fmt(res[&#x27;solidification_time&#x27;])}.&quot; , f&quot;The solidification hours are the solidification time {_fmt(res[&#x27;solidification_time&#x27;])} over sixty, which is {_fmt(res[&#x27;solidification_hours&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the mold constant the other way: the solidification time over the modulus squared is {_fmt(_r5(res[&#x27;solidification_time&#x27;] / (res[&#x27;modulus&#x27;] * res[&#x27;modulus&#x27;])))}, which is the mold constant.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;mold_constant&quot;] - _r5(res[&quot;solidification_time&quot;] / (res[&quot;modulus&quot;] * res[&quot;modulus&quot;]))) &lt;= 0.00002
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;modulus {_fmt(res[&#x27;modulus&#x27;])}&quot;, f&quot;solidification time {_fmt(res[&#x27;solidification_time&#x27;])}&quot;, f&quot;solidification hours {_fmt(res[&#x27;solidification_hours&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vol = rng.randrange(100, 100000001) / 100
+        area = rng.randrange(100, 10000001) / 100
+        c = rng.randrange(10, 10001) / 100
+        mod = _r5(vol / area)
+        if mod &gt; 2:
+            over += 1
+    return f&#x27;100 seeded samples: {over} over two modulus and {100 - over} at or under two.&#x27;
+
+inputs = {&#x27;volume_cm3&#x27;: 2000, &#x27;area_cm2&#x27;: 1200, &#x27;mold_constant&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a casting of 2000 cubic centimetres with 1200 square centimetres of cooling area and mold constant 4 gives modulus 1.66667, solidification time 11.11116, solidification hours 0.18519.
+Equation: The modulus is the volume over the area, which is 1.66667.
+Each input is twice the textbook input.</pre></li><li><h2>The Casting Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. a casting of 500 cubic centimetres with 300 square centimetres of cooling area and mold constant 1 gives modulus 1.66667, solidification time 2.77779, solidification hours 0.04630. Each input is half the textbook input.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre># casting-solidification-calculator record 20: The Casting Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vol = inp.get(&quot;volume_cm3&quot;)
+    area = inp.get(&quot;area_cm2&quot;)
+    c = inp.get(&quot;mold_constant&quot;)
+    if not _is_num(vol) or vol &lt; 1 or vol &gt; 1000000:
+        return {&quot;error&quot;: &quot;The volume must be a number from one to one million.&quot;}
+    if not _is_num(area) or area &lt; 1 or area &gt; 100000:
+        return {&quot;error&quot;: &quot;The area must be a number from one to one hundred thousand.&quot;}
+    if not _is_num(c) or c &lt; 0.1 or c &gt; 100:
+        return {&quot;error&quot;: &quot;The mold constant must be a number from one tenth to one hundred.&quot;}
+    mod = _r5(vol / area)
+    t = _r5(c * mod * mod)
+    hrs = _r5(t / 60)
+    return {&quot;volume_cm3&quot;: vol, &quot;area_cm2&quot;: area, &quot;mold_constant&quot;: c,
+            &quot;modulus&quot;: mod, &quot;solidification_time&quot;: t, &quot;solidification_hours&quot;: hrs}
+def _inputs_phrase(inp):
+    return f&quot;a casting of {_fmt(inp.get(&#x27;volume_cm3&#x27;))} cubic centimetres with {_fmt(inp.get(&#x27;area_cm2&#x27;))} square centimetres of cooling area and mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The modulus is the volume over the area, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The modulus is the volume {_fmt(inp.get(&#x27;volume_cm3&#x27;))} over the area {_fmt(inp.get(&#x27;area_cm2&#x27;))}, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; , f&quot;The solidification time is the mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))} times the modulus {_fmt(res[&#x27;modulus&#x27;])} squared, which is {_fmt(res[&#x27;solidification_time&#x27;])}.&quot; , f&quot;The solidification hours are the solidification time {_fmt(res[&#x27;solidification_time&#x27;])} over sixty, which is {_fmt(res[&#x27;solidification_hours&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the mold constant the other way: the solidification time over the modulus squared is {_fmt(_r5(res[&#x27;solidification_time&#x27;] / (res[&#x27;modulus&#x27;] * res[&#x27;modulus&#x27;])))}, which is the mold constant.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;mold_constant&quot;] - _r5(res[&quot;solidification_time&quot;] / (res[&quot;modulus&quot;] * res[&quot;modulus&quot;]))) &lt;= 0.00002
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;modulus {_fmt(res[&#x27;modulus&#x27;])}&quot;, f&quot;solidification time {_fmt(res[&#x27;solidification_time&#x27;])}&quot;, f&quot;solidification hours {_fmt(res[&#x27;solidification_hours&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vol = rng.randrange(100, 100000001) / 100
+        area = rng.randrange(100, 10000001) / 100
+        c = rng.randrange(10, 10001) / 100
+        mod = _r5(vol / area)
+        if mod &gt; 2:
+            over += 1
+    return f&#x27;100 seeded samples: {over} over two modulus and {100 - over} at or under two.&#x27;
+
+inputs = {&#x27;volume_cm3&#x27;: 500, &#x27;area_cm2&#x27;: 300, &#x27;mold_constant&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a casting of 500 cubic centimetres with 300 square centimetres of cooling area and mold constant 1 gives modulus 1.66667, solidification time 2.77779, solidification hours 0.04630.
+Equation: The modulus is the volume over the area, which is 1.66667.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Casting Solidification Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded casting solidification calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded samples: 88 over two modulus and 12 at or under two.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre># casting-solidification-calculator record 21: A Hundred Casting Solidification Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vol = inp.get(&quot;volume_cm3&quot;)
+    area = inp.get(&quot;area_cm2&quot;)
+    c = inp.get(&quot;mold_constant&quot;)
+    if not _is_num(vol) or vol &lt; 1 or vol &gt; 1000000:
+        return {&quot;error&quot;: &quot;The volume must be a number from one to one million.&quot;}
+    if not _is_num(area) or area &lt; 1 or area &gt; 100000:
+        return {&quot;error&quot;: &quot;The area must be a number from one to one hundred thousand.&quot;}
+    if not _is_num(c) or c &lt; 0.1 or c &gt; 100:
+        return {&quot;error&quot;: &quot;The mold constant must be a number from one tenth to one hundred.&quot;}
+    mod = _r5(vol / area)
+    t = _r5(c * mod * mod)
+    hrs = _r5(t / 60)
+    return {&quot;volume_cm3&quot;: vol, &quot;area_cm2&quot;: area, &quot;mold_constant&quot;: c,
+            &quot;modulus&quot;: mod, &quot;solidification_time&quot;: t, &quot;solidification_hours&quot;: hrs}
+def _inputs_phrase(inp):
+    return f&quot;a casting of {_fmt(inp.get(&#x27;volume_cm3&#x27;))} cubic centimetres with {_fmt(inp.get(&#x27;area_cm2&#x27;))} square centimetres of cooling area and mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The modulus is the volume over the area, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The modulus is the volume {_fmt(inp.get(&#x27;volume_cm3&#x27;))} over the area {_fmt(inp.get(&#x27;area_cm2&#x27;))}, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; , f&quot;The solidification time is the mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))} times the modulus {_fmt(res[&#x27;modulus&#x27;])} squared, which is {_fmt(res[&#x27;solidification_time&#x27;])}.&quot; , f&quot;The solidification hours are the solidification time {_fmt(res[&#x27;solidification_time&#x27;])} over sixty, which is {_fmt(res[&#x27;solidification_hours&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the mold constant the other way: the solidification time over the modulus squared is {_fmt(_r5(res[&#x27;solidification_time&#x27;] / (res[&#x27;modulus&#x27;] * res[&#x27;modulus&#x27;])))}, which is the mold constant.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;mold_constant&quot;] - _r5(res[&quot;solidification_time&quot;] / (res[&quot;modulus&quot;] * res[&quot;modulus&quot;]))) &lt;= 0.00002
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;modulus {_fmt(res[&#x27;modulus&#x27;])}&quot;, f&quot;solidification time {_fmt(res[&#x27;solidification_time&#x27;])}&quot;, f&quot;solidification hours {_fmt(res[&#x27;solidification_hours&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vol = rng.randrange(100, 100000001) / 100
+        area = rng.randrange(100, 10000001) / 100
+        c = rng.randrange(10, 10001) / 100
+        mod = _r5(vol / area)
+        if mod &gt; 2:
+            over += 1
+    return f&#x27;100 seeded samples: {over} over two modulus and {100 - over} at or under two.&#x27;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded samples: 88 over two modulus and 12 at or under two.</pre></li><li><h2>A Final Casting Solidification Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final casting solidification calculator gathers every measure at once, so the whole calculator can be seen in one worked example. a casting of 1000 cubic centimetres with 600 square centimetres of cooling area and mold constant 2 gives modulus 1.66667, solidification time 5.55558, solidification hours 0.09259. All measures above come from the same inputs.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre># casting-solidification-calculator record 22: A Final Casting Solidification Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vol = inp.get(&quot;volume_cm3&quot;)
+    area = inp.get(&quot;area_cm2&quot;)
+    c = inp.get(&quot;mold_constant&quot;)
+    if not _is_num(vol) or vol &lt; 1 or vol &gt; 1000000:
+        return {&quot;error&quot;: &quot;The volume must be a number from one to one million.&quot;}
+    if not _is_num(area) or area &lt; 1 or area &gt; 100000:
+        return {&quot;error&quot;: &quot;The area must be a number from one to one hundred thousand.&quot;}
+    if not _is_num(c) or c &lt; 0.1 or c &gt; 100:
+        return {&quot;error&quot;: &quot;The mold constant must be a number from one tenth to one hundred.&quot;}
+    mod = _r5(vol / area)
+    t = _r5(c * mod * mod)
+    hrs = _r5(t / 60)
+    return {&quot;volume_cm3&quot;: vol, &quot;area_cm2&quot;: area, &quot;mold_constant&quot;: c,
+            &quot;modulus&quot;: mod, &quot;solidification_time&quot;: t, &quot;solidification_hours&quot;: hrs}
+def _inputs_phrase(inp):
+    return f&quot;a casting of {_fmt(inp.get(&#x27;volume_cm3&#x27;))} cubic centimetres with {_fmt(inp.get(&#x27;area_cm2&#x27;))} square centimetres of cooling area and mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The modulus is the volume over the area, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The modulus is the volume {_fmt(inp.get(&#x27;volume_cm3&#x27;))} over the area {_fmt(inp.get(&#x27;area_cm2&#x27;))}, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; , f&quot;The solidification time is the mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))} times the modulus {_fmt(res[&#x27;modulus&#x27;])} squared, which is {_fmt(res[&#x27;solidification_time&#x27;])}.&quot; , f&quot;The solidification hours are the solidification time {_fmt(res[&#x27;solidification_time&#x27;])} over sixty, which is {_fmt(res[&#x27;solidification_hours&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the mold constant the other way: the solidification time over the modulus squared is {_fmt(_r5(res[&#x27;solidification_time&#x27;] / (res[&#x27;modulus&#x27;] * res[&#x27;modulus&#x27;])))}, which is the mold constant.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;mold_constant&quot;] - _r5(res[&quot;solidification_time&quot;] / (res[&quot;modulus&quot;] * res[&quot;modulus&quot;]))) &lt;= 0.00002
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;modulus {_fmt(res[&#x27;modulus&#x27;])}&quot;, f&quot;solidification time {_fmt(res[&#x27;solidification_time&#x27;])}&quot;, f&quot;solidification hours {_fmt(res[&#x27;solidification_hours&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vol = rng.randrange(100, 100000001) / 100
+        area = rng.randrange(100, 10000001) / 100
+        c = rng.randrange(10, 10001) / 100
+        mod = _r5(vol / area)
+        if mod &gt; 2:
+            over += 1
+    return f&#x27;100 seeded samples: {over} over two modulus and {100 - over} at or under two.&#x27;
+
+inputs = {&#x27;volume_cm3&#x27;: 1000, &#x27;area_cm2&#x27;: 600, &#x27;mold_constant&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a casting of 1000 cubic centimetres with 600 square centimetres of cooling area and mold constant 2 gives modulus 1.66667, solidification time 5.55558, solidification hours 0.09259.
+Equation: The modulus is the volume over the area, which is 1.66667.
+All measures above come from the same inputs.</pre></li><li><h2>The Casting Solidification Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. a casting of 1000 cubic centimetres with 600 square centimetres of cooling area and mold constant 2 gives modulus 1.66667, solidification time 5.55558, solidification hours 0.09259. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre># casting-solidification-calculator record 23: The Casting Solidification Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    vol = inp.get(&quot;volume_cm3&quot;)
+    area = inp.get(&quot;area_cm2&quot;)
+    c = inp.get(&quot;mold_constant&quot;)
+    if not _is_num(vol) or vol &lt; 1 or vol &gt; 1000000:
+        return {&quot;error&quot;: &quot;The volume must be a number from one to one million.&quot;}
+    if not _is_num(area) or area &lt; 1 or area &gt; 100000:
+        return {&quot;error&quot;: &quot;The area must be a number from one to one hundred thousand.&quot;}
+    if not _is_num(c) or c &lt; 0.1 or c &gt; 100:
+        return {&quot;error&quot;: &quot;The mold constant must be a number from one tenth to one hundred.&quot;}
+    mod = _r5(vol / area)
+    t = _r5(c * mod * mod)
+    hrs = _r5(t / 60)
+    return {&quot;volume_cm3&quot;: vol, &quot;area_cm2&quot;: area, &quot;mold_constant&quot;: c,
+            &quot;modulus&quot;: mod, &quot;solidification_time&quot;: t, &quot;solidification_hours&quot;: hrs}
+def _inputs_phrase(inp):
+    return f&quot;a casting of {_fmt(inp.get(&#x27;volume_cm3&#x27;))} cubic centimetres with {_fmt(inp.get(&#x27;area_cm2&#x27;))} square centimetres of cooling area and mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The modulus is the volume over the area, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The modulus is the volume {_fmt(inp.get(&#x27;volume_cm3&#x27;))} over the area {_fmt(inp.get(&#x27;area_cm2&#x27;))}, which is {_fmt(res[&#x27;modulus&#x27;])}.&quot; , f&quot;The solidification time is the mold constant {_fmt(inp.get(&#x27;mold_constant&#x27;))} times the modulus {_fmt(res[&#x27;modulus&#x27;])} squared, which is {_fmt(res[&#x27;solidification_time&#x27;])}.&quot; , f&quot;The solidification hours are the solidification time {_fmt(res[&#x27;solidification_time&#x27;])} over sixty, which is {_fmt(res[&#x27;solidification_hours&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the mold constant the other way: the solidification time over the modulus squared is {_fmt(_r5(res[&#x27;solidification_time&#x27;] / (res[&#x27;modulus&#x27;] * res[&#x27;modulus&#x27;])))}, which is the mold constant.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;mold_constant&quot;] - _r5(res[&quot;solidification_time&quot;] / (res[&quot;modulus&quot;] * res[&quot;modulus&quot;]))) &lt;= 0.00002
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;modulus {_fmt(res[&#x27;modulus&#x27;])}&quot;, f&quot;solidification time {_fmt(res[&#x27;solidification_time&#x27;])}&quot;, f&quot;solidification hours {_fmt(res[&#x27;solidification_hours&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        vol = rng.randrange(100, 100000001) / 100
+        area = rng.randrange(100, 10000001) / 100
+        c = rng.randrange(10, 10001) / 100
+        mod = _r5(vol / area)
+        if mod &gt; 2:
+            over += 1
+    return f&#x27;100 seeded samples: {over} over two modulus and {100 - over} at or under two.&#x27;
+
+inputs = {&#x27;volume_cm3&#x27;: 1000, &#x27;area_cm2&#x27;: 600, &#x27;mold_constant&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a casting of 1000 cubic centimetres with 600 square centimetres of cooling area and mold constant 2 gives modulus 1.66667, solidification time 5.55558, solidification hours 0.09259.
+Equation: The modulus is the volume over the area, which is 1.66667.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Casting Solidification Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole casting solidification calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A Casting Solidification Calculator Is; The Modulus; The Solidification Time; The Solidification Hours; A Cold Mold; A Rejected Input; The Largest Casting; A Large Casting Solidification Calculator; A Small Casting Solidification Calculator; A Whole-Number Casting Solidification Calculator; A Decimal Casting; The Modulus, Again; The Time, Once More; Checking by Hand; Two Ways to the Same Answer; A Casting Solidification Calculator in the Workshop; The Hours, Once More; A Longer Pour; The Casting Doubled; The Casting Halved; A Hundred Casting Solidification Calculators; A Final Casting Solidification Calculator; The Casting Solidification Calculator&#x27;s Limit.</p><p><b>Math proof:</b> The modulus is the volume over the area. The solidification time is the mold constant times the modulus squared. The solidification hours are the solidification time over sixty. The solidification time over the modulus squared returns the mold constant, which is how the answers are checked.</p><p><b>Science proof:</b> Molten metal freezes from the mold wall inward, and the modulus shows how thick the casting is for its size. A thick casting freezes slowly, and the solidification time shows how long the mold must wait.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A Casting Solidification Calculator Is; last: The Casting Solidification Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A Casting Solidification Calculator Is; last: The Casting Solidification Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

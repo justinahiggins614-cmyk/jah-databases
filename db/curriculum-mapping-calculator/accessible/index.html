@@ -1,0 +1,2796 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Curriculum Mapping Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The Curriculum Mapping Calculator Database (Public)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. A curriculum mapping calculator takes the total outcomes, the mapped outcomes, and the courses of a curriculum, and returns the coverage, the mapped per course, and the unmapped outcomes. It runs entirely in the browser, with no sign-in and no payment, and each answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/curriculum-mapping-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What A Curriculum Mapping Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One curriculum mapping calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. a curriculum with 40 outcomes, 32 of them mapped, across 8 courses gives coverage 80, mapped per course 4, unmapped outcomes 8.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre># curriculum-mapping-calculator record 1: What A Curriculum Mapping Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    total = inp.get(&quot;outcomes_total&quot;)
+    mapped = inp.get(&quot;outcomes_mapped&quot;)
+    courses = inp.get(&quot;courses&quot;)
+    if not _is_whole(total) or total &lt; 1 or total &gt; 10000:
+        return {&quot;error&quot;: &quot;The total outcomes must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(mapped) or mapped &lt; 0 or mapped &gt; 10000 or mapped &gt; total:
+        return {&quot;error&quot;: &quot;The mapped outcomes must be a whole number from zero to the total outcomes.&quot;}
+    if not _is_whole(courses) or courses &lt; 1 or courses &gt; 1000:
+        return {&quot;error&quot;: &quot;The courses must be a whole number from one to one thousand.&quot;}
+    cov = _r5(mapped / total * 100)
+    pc = _r5(mapped / courses)
+    unm = _r5(total - mapped)
+    return {&quot;outcomes_total&quot;: int(total), &quot;outcomes_mapped&quot;: int(mapped), &quot;courses&quot;: int(courses),
+            &quot;coverage_pct&quot;: cov, &quot;mapped_per_course&quot;: pc, &quot;outcomes_unmapped&quot;: unm}
+def _inputs_phrase(inp):
+    return f&quot;a curriculum with {_fmt(inp.get(&#x27;outcomes_total&#x27;))} outcomes, {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} of them mapped, across {_fmt(inp.get(&#x27;courses&#x27;))} courses&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The coverage is the mapped outcomes over the total outcomes, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The coverage is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))}, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; , f&quot;The mapped per course is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the courses {_fmt(inp.get(&#x27;courses&#x27;))}, which is {_fmt(res[&#x27;mapped_per_course&#x27;])}.&quot; , f&quot;The unmapped outcomes are the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))} minus the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))}, which is {_fmt(res[&#x27;outcomes_unmapped&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is {_fmt(_r5(res[&#x27;outcomes_mapped&#x27;] + res[&#x27;outcomes_unmapped&#x27;]))}, which is the total outcomes.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;outcomes_total&quot;] - _r5(res[&quot;outcomes_mapped&quot;] + res[&quot;outcomes_unmapped&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;coverage {_fmt(res[&#x27;coverage_pct&#x27;])}&quot;, f&quot;mapped per course {_fmt(res[&#x27;mapped_per_course&#x27;])}&quot;, f&quot;unmapped outcomes {_fmt(res[&#x27;outcomes_unmapped&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        total = rng.randrange(1, 10001)
+        mapped = rng.randrange(0, total + 1)
+        courses = rng.randrange(1, 1001)
+        if _r5(mapped / total * 100) &gt;= 80:
+            over += 1
+    return f&#x27;100 seeded curricula: {over} with a coverage of eighty percent or more and {100 - over} below it.&#x27;
+
+inputs = {&#x27;outcomes_total&#x27;: 40, &#x27;outcomes_mapped&#x27;: 32, &#x27;courses&#x27;: 8}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a curriculum with 40 outcomes, 32 of them mapped, across 8 courses gives coverage 80, mapped per course 4, unmapped outcomes 8.
+Equation: The coverage is the mapped outcomes over the total outcomes, times one hundred, which is 80.</pre></li><li><h2>The Coverage</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the coverage of a curriculum mapping calculator: the inputs below give the coverage step by step. a curriculum with 60 outcomes, 45 of them mapped, across 10 courses gives coverage 75, mapped per course 4.50000, unmapped outcomes 15. The focus here is the coverage: 75.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre># curriculum-mapping-calculator record 2: The Coverage
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    total = inp.get(&quot;outcomes_total&quot;)
+    mapped = inp.get(&quot;outcomes_mapped&quot;)
+    courses = inp.get(&quot;courses&quot;)
+    if not _is_whole(total) or total &lt; 1 or total &gt; 10000:
+        return {&quot;error&quot;: &quot;The total outcomes must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(mapped) or mapped &lt; 0 or mapped &gt; 10000 or mapped &gt; total:
+        return {&quot;error&quot;: &quot;The mapped outcomes must be a whole number from zero to the total outcomes.&quot;}
+    if not _is_whole(courses) or courses &lt; 1 or courses &gt; 1000:
+        return {&quot;error&quot;: &quot;The courses must be a whole number from one to one thousand.&quot;}
+    cov = _r5(mapped / total * 100)
+    pc = _r5(mapped / courses)
+    unm = _r5(total - mapped)
+    return {&quot;outcomes_total&quot;: int(total), &quot;outcomes_mapped&quot;: int(mapped), &quot;courses&quot;: int(courses),
+            &quot;coverage_pct&quot;: cov, &quot;mapped_per_course&quot;: pc, &quot;outcomes_unmapped&quot;: unm}
+def _inputs_phrase(inp):
+    return f&quot;a curriculum with {_fmt(inp.get(&#x27;outcomes_total&#x27;))} outcomes, {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} of them mapped, across {_fmt(inp.get(&#x27;courses&#x27;))} courses&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The coverage is the mapped outcomes over the total outcomes, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The coverage is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))}, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; , f&quot;The mapped per course is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the courses {_fmt(inp.get(&#x27;courses&#x27;))}, which is {_fmt(res[&#x27;mapped_per_course&#x27;])}.&quot; , f&quot;The unmapped outcomes are the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))} minus the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))}, which is {_fmt(res[&#x27;outcomes_unmapped&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is {_fmt(_r5(res[&#x27;outcomes_mapped&#x27;] + res[&#x27;outcomes_unmapped&#x27;]))}, which is the total outcomes.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;outcomes_total&quot;] - _r5(res[&quot;outcomes_mapped&quot;] + res[&quot;outcomes_unmapped&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;coverage {_fmt(res[&#x27;coverage_pct&#x27;])}&quot;, f&quot;mapped per course {_fmt(res[&#x27;mapped_per_course&#x27;])}&quot;, f&quot;unmapped outcomes {_fmt(res[&#x27;outcomes_unmapped&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        total = rng.randrange(1, 10001)
+        mapped = rng.randrange(0, total + 1)
+        courses = rng.randrange(1, 1001)
+        if _r5(mapped / total * 100) &gt;= 80:
+            over += 1
+    return f&#x27;100 seeded curricula: {over} with a coverage of eighty percent or more and {100 - over} below it.&#x27;
+
+inputs = {&#x27;outcomes_total&#x27;: 60, &#x27;outcomes_mapped&#x27;: 45, &#x27;courses&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;coverage&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;coverage_pct&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a curriculum with 60 outcomes, 45 of them mapped, across 10 courses gives coverage 75, mapped per course 4.50000, unmapped outcomes 15.
+Equation: The coverage is the mapped outcomes over the total outcomes, times one hundred, which is 75.
+Focus: The focus here is the coverage: 75.</pre></li><li><h2>The Mapped Per Course</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the mapped per course of a curriculum mapping calculator: the inputs below give the mapped per course step by step. a curriculum with 50 outcomes, 25 of them mapped, across 5 courses gives coverage 50, mapped per course 5, unmapped outcomes 25. The focus here is the mapped per course: 5.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre># curriculum-mapping-calculator record 3: The Mapped Per Course
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    total = inp.get(&quot;outcomes_total&quot;)
+    mapped = inp.get(&quot;outcomes_mapped&quot;)
+    courses = inp.get(&quot;courses&quot;)
+    if not _is_whole(total) or total &lt; 1 or total &gt; 10000:
+        return {&quot;error&quot;: &quot;The total outcomes must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(mapped) or mapped &lt; 0 or mapped &gt; 10000 or mapped &gt; total:
+        return {&quot;error&quot;: &quot;The mapped outcomes must be a whole number from zero to the total outcomes.&quot;}
+    if not _is_whole(courses) or courses &lt; 1 or courses &gt; 1000:
+        return {&quot;error&quot;: &quot;The courses must be a whole number from one to one thousand.&quot;}
+    cov = _r5(mapped / total * 100)
+    pc = _r5(mapped / courses)
+    unm = _r5(total - mapped)
+    return {&quot;outcomes_total&quot;: int(total), &quot;outcomes_mapped&quot;: int(mapped), &quot;courses&quot;: int(courses),
+            &quot;coverage_pct&quot;: cov, &quot;mapped_per_course&quot;: pc, &quot;outcomes_unmapped&quot;: unm}
+def _inputs_phrase(inp):
+    return f&quot;a curriculum with {_fmt(inp.get(&#x27;outcomes_total&#x27;))} outcomes, {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} of them mapped, across {_fmt(inp.get(&#x27;courses&#x27;))} courses&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The coverage is the mapped outcomes over the total outcomes, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The coverage is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))}, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; , f&quot;The mapped per course is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the courses {_fmt(inp.get(&#x27;courses&#x27;))}, which is {_fmt(res[&#x27;mapped_per_course&#x27;])}.&quot; , f&quot;The unmapped outcomes are the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))} minus the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))}, which is {_fmt(res[&#x27;outcomes_unmapped&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is {_fmt(_r5(res[&#x27;outcomes_mapped&#x27;] + res[&#x27;outcomes_unmapped&#x27;]))}, which is the total outcomes.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;outcomes_total&quot;] - _r5(res[&quot;outcomes_mapped&quot;] + res[&quot;outcomes_unmapped&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;coverage {_fmt(res[&#x27;coverage_pct&#x27;])}&quot;, f&quot;mapped per course {_fmt(res[&#x27;mapped_per_course&#x27;])}&quot;, f&quot;unmapped outcomes {_fmt(res[&#x27;outcomes_unmapped&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        total = rng.randrange(1, 10001)
+        mapped = rng.randrange(0, total + 1)
+        courses = rng.randrange(1, 1001)
+        if _r5(mapped / total * 100) &gt;= 80:
+            over += 1
+    return f&#x27;100 seeded curricula: {over} with a coverage of eighty percent or more and {100 - over} below it.&#x27;
+
+inputs = {&#x27;outcomes_total&#x27;: 50, &#x27;outcomes_mapped&#x27;: 25, &#x27;courses&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;mapped per course&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;mapped_per_course&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a curriculum with 50 outcomes, 25 of them mapped, across 5 courses gives coverage 50, mapped per course 5, unmapped outcomes 25.
+Equation: The coverage is the mapped outcomes over the total outcomes, times one hundred, which is 50.
+Focus: The focus here is the mapped per course: 5.</pre></li><li><h2>The Unmapped Outcomes</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the unmapped outcomes of a curriculum mapping calculator: the inputs below give the unmapped outcomes step by step. a curriculum with 100 outcomes, 90 of them mapped, across 20 courses gives coverage 90, mapped per course 4.50000, unmapped outcomes 10. The focus here is the unmapped outcomes: 10.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre># curriculum-mapping-calculator record 4: The Unmapped Outcomes
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    total = inp.get(&quot;outcomes_total&quot;)
+    mapped = inp.get(&quot;outcomes_mapped&quot;)
+    courses = inp.get(&quot;courses&quot;)
+    if not _is_whole(total) or total &lt; 1 or total &gt; 10000:
+        return {&quot;error&quot;: &quot;The total outcomes must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(mapped) or mapped &lt; 0 or mapped &gt; 10000 or mapped &gt; total:
+        return {&quot;error&quot;: &quot;The mapped outcomes must be a whole number from zero to the total outcomes.&quot;}
+    if not _is_whole(courses) or courses &lt; 1 or courses &gt; 1000:
+        return {&quot;error&quot;: &quot;The courses must be a whole number from one to one thousand.&quot;}
+    cov = _r5(mapped / total * 100)
+    pc = _r5(mapped / courses)
+    unm = _r5(total - mapped)
+    return {&quot;outcomes_total&quot;: int(total), &quot;outcomes_mapped&quot;: int(mapped), &quot;courses&quot;: int(courses),
+            &quot;coverage_pct&quot;: cov, &quot;mapped_per_course&quot;: pc, &quot;outcomes_unmapped&quot;: unm}
+def _inputs_phrase(inp):
+    return f&quot;a curriculum with {_fmt(inp.get(&#x27;outcomes_total&#x27;))} outcomes, {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} of them mapped, across {_fmt(inp.get(&#x27;courses&#x27;))} courses&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The coverage is the mapped outcomes over the total outcomes, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The coverage is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))}, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; , f&quot;The mapped per course is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the courses {_fmt(inp.get(&#x27;courses&#x27;))}, which is {_fmt(res[&#x27;mapped_per_course&#x27;])}.&quot; , f&quot;The unmapped outcomes are the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))} minus the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))}, which is {_fmt(res[&#x27;outcomes_unmapped&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is {_fmt(_r5(res[&#x27;outcomes_mapped&#x27;] + res[&#x27;outcomes_unmapped&#x27;]))}, which is the total outcomes.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;outcomes_total&quot;] - _r5(res[&quot;outcomes_mapped&quot;] + res[&quot;outcomes_unmapped&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;coverage {_fmt(res[&#x27;coverage_pct&#x27;])}&quot;, f&quot;mapped per course {_fmt(res[&#x27;mapped_per_course&#x27;])}&quot;, f&quot;unmapped outcomes {_fmt(res[&#x27;outcomes_unmapped&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        total = rng.randrange(1, 10001)
+        mapped = rng.randrange(0, total + 1)
+        courses = rng.randrange(1, 1001)
+        if _r5(mapped / total * 100) &gt;= 80:
+            over += 1
+    return f&#x27;100 seeded curricula: {over} with a coverage of eighty percent or more and {100 - over} below it.&#x27;
+
+inputs = {&#x27;outcomes_total&#x27;: 100, &#x27;outcomes_mapped&#x27;: 90, &#x27;courses&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;unmapped outcomes&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;outcomes_unmapped&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a curriculum with 100 outcomes, 90 of them mapped, across 20 courses gives coverage 90, mapped per course 4.50000, unmapped outcomes 10.
+Equation: The coverage is the mapped outcomes over the total outcomes, times one hundred, which is 90.
+Focus: The focus here is the unmapped outcomes: 10.</pre></li><li><h2>A Blank Map</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. a curriculum with 1 outcomes, 0 of them mapped, across 1 courses gives coverage 0, mapped per course 0, unmapped outcomes 1.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre># curriculum-mapping-calculator record 5: A Blank Map
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    total = inp.get(&quot;outcomes_total&quot;)
+    mapped = inp.get(&quot;outcomes_mapped&quot;)
+    courses = inp.get(&quot;courses&quot;)
+    if not _is_whole(total) or total &lt; 1 or total &gt; 10000:
+        return {&quot;error&quot;: &quot;The total outcomes must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(mapped) or mapped &lt; 0 or mapped &gt; 10000 or mapped &gt; total:
+        return {&quot;error&quot;: &quot;The mapped outcomes must be a whole number from zero to the total outcomes.&quot;}
+    if not _is_whole(courses) or courses &lt; 1 or courses &gt; 1000:
+        return {&quot;error&quot;: &quot;The courses must be a whole number from one to one thousand.&quot;}
+    cov = _r5(mapped / total * 100)
+    pc = _r5(mapped / courses)
+    unm = _r5(total - mapped)
+    return {&quot;outcomes_total&quot;: int(total), &quot;outcomes_mapped&quot;: int(mapped), &quot;courses&quot;: int(courses),
+            &quot;coverage_pct&quot;: cov, &quot;mapped_per_course&quot;: pc, &quot;outcomes_unmapped&quot;: unm}
+def _inputs_phrase(inp):
+    return f&quot;a curriculum with {_fmt(inp.get(&#x27;outcomes_total&#x27;))} outcomes, {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} of them mapped, across {_fmt(inp.get(&#x27;courses&#x27;))} courses&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The coverage is the mapped outcomes over the total outcomes, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The coverage is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))}, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; , f&quot;The mapped per course is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the courses {_fmt(inp.get(&#x27;courses&#x27;))}, which is {_fmt(res[&#x27;mapped_per_course&#x27;])}.&quot; , f&quot;The unmapped outcomes are the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))} minus the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))}, which is {_fmt(res[&#x27;outcomes_unmapped&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is {_fmt(_r5(res[&#x27;outcomes_mapped&#x27;] + res[&#x27;outcomes_unmapped&#x27;]))}, which is the total outcomes.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;outcomes_total&quot;] - _r5(res[&quot;outcomes_mapped&quot;] + res[&quot;outcomes_unmapped&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;coverage {_fmt(res[&#x27;coverage_pct&#x27;])}&quot;, f&quot;mapped per course {_fmt(res[&#x27;mapped_per_course&#x27;])}&quot;, f&quot;unmapped outcomes {_fmt(res[&#x27;outcomes_unmapped&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        total = rng.randrange(1, 10001)
+        mapped = rng.randrange(0, total + 1)
+        courses = rng.randrange(1, 1001)
+        if _r5(mapped / total * 100) &gt;= 80:
+            over += 1
+    return f&#x27;100 seeded curricula: {over} with a coverage of eighty percent or more and {100 - over} below it.&#x27;
+
+inputs = {&#x27;outcomes_total&#x27;: 1, &#x27;outcomes_mapped&#x27;: 0, &#x27;courses&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a curriculum with 1 outcomes, 0 of them mapped, across 1 courses gives coverage 0, mapped per course 0, unmapped outcomes 1.
+Equation: The coverage is the mapped outcomes over the total outcomes, times one hundred, which is 0.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. a curriculum with 40 outcomes, 41 of them mapped, across 8 courses is rejected: The mapped outcomes must be a whole number from zero to the total outcomes.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre># curriculum-mapping-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    total = inp.get(&quot;outcomes_total&quot;)
+    mapped = inp.get(&quot;outcomes_mapped&quot;)
+    courses = inp.get(&quot;courses&quot;)
+    if not _is_whole(total) or total &lt; 1 or total &gt; 10000:
+        return {&quot;error&quot;: &quot;The total outcomes must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(mapped) or mapped &lt; 0 or mapped &gt; 10000 or mapped &gt; total:
+        return {&quot;error&quot;: &quot;The mapped outcomes must be a whole number from zero to the total outcomes.&quot;}
+    if not _is_whole(courses) or courses &lt; 1 or courses &gt; 1000:
+        return {&quot;error&quot;: &quot;The courses must be a whole number from one to one thousand.&quot;}
+    cov = _r5(mapped / total * 100)
+    pc = _r5(mapped / courses)
+    unm = _r5(total - mapped)
+    return {&quot;outcomes_total&quot;: int(total), &quot;outcomes_mapped&quot;: int(mapped), &quot;courses&quot;: int(courses),
+            &quot;coverage_pct&quot;: cov, &quot;mapped_per_course&quot;: pc, &quot;outcomes_unmapped&quot;: unm}
+def _inputs_phrase(inp):
+    return f&quot;a curriculum with {_fmt(inp.get(&#x27;outcomes_total&#x27;))} outcomes, {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} of them mapped, across {_fmt(inp.get(&#x27;courses&#x27;))} courses&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The coverage is the mapped outcomes over the total outcomes, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The coverage is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))}, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; , f&quot;The mapped per course is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the courses {_fmt(inp.get(&#x27;courses&#x27;))}, which is {_fmt(res[&#x27;mapped_per_course&#x27;])}.&quot; , f&quot;The unmapped outcomes are the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))} minus the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))}, which is {_fmt(res[&#x27;outcomes_unmapped&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is {_fmt(_r5(res[&#x27;outcomes_mapped&#x27;] + res[&#x27;outcomes_unmapped&#x27;]))}, which is the total outcomes.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;outcomes_total&quot;] - _r5(res[&quot;outcomes_mapped&quot;] + res[&quot;outcomes_unmapped&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;coverage {_fmt(res[&#x27;coverage_pct&#x27;])}&quot;, f&quot;mapped per course {_fmt(res[&#x27;mapped_per_course&#x27;])}&quot;, f&quot;unmapped outcomes {_fmt(res[&#x27;outcomes_unmapped&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        total = rng.randrange(1, 10001)
+        mapped = rng.randrange(0, total + 1)
+        courses = rng.randrange(1, 1001)
+        if _r5(mapped / total * 100) &gt;= 80:
+            over += 1
+    return f&#x27;100 seeded curricula: {over} with a coverage of eighty percent or more and {100 - over} below it.&#x27;
+
+inputs = {&#x27;outcomes_total&#x27;: 40, &#x27;outcomes_mapped&#x27;: 41, &#x27;courses&#x27;: 8}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a curriculum with 40 outcomes, 41 of them mapped, across 8 courses is rejected: The mapped outcomes must be a whole number from zero to the total outcomes.</pre></li><li><h2>The Fullest Map</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. a curriculum with 10000 outcomes, 10000 of them mapped, across 1000 courses gives coverage 100, mapped per course 10, unmapped outcomes 0.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre># curriculum-mapping-calculator record 7: The Fullest Map
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    total = inp.get(&quot;outcomes_total&quot;)
+    mapped = inp.get(&quot;outcomes_mapped&quot;)
+    courses = inp.get(&quot;courses&quot;)
+    if not _is_whole(total) or total &lt; 1 or total &gt; 10000:
+        return {&quot;error&quot;: &quot;The total outcomes must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(mapped) or mapped &lt; 0 or mapped &gt; 10000 or mapped &gt; total:
+        return {&quot;error&quot;: &quot;The mapped outcomes must be a whole number from zero to the total outcomes.&quot;}
+    if not _is_whole(courses) or courses &lt; 1 or courses &gt; 1000:
+        return {&quot;error&quot;: &quot;The courses must be a whole number from one to one thousand.&quot;}
+    cov = _r5(mapped / total * 100)
+    pc = _r5(mapped / courses)
+    unm = _r5(total - mapped)
+    return {&quot;outcomes_total&quot;: int(total), &quot;outcomes_mapped&quot;: int(mapped), &quot;courses&quot;: int(courses),
+            &quot;coverage_pct&quot;: cov, &quot;mapped_per_course&quot;: pc, &quot;outcomes_unmapped&quot;: unm}
+def _inputs_phrase(inp):
+    return f&quot;a curriculum with {_fmt(inp.get(&#x27;outcomes_total&#x27;))} outcomes, {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} of them mapped, across {_fmt(inp.get(&#x27;courses&#x27;))} courses&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The coverage is the mapped outcomes over the total outcomes, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The coverage is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))}, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; , f&quot;The mapped per course is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the courses {_fmt(inp.get(&#x27;courses&#x27;))}, which is {_fmt(res[&#x27;mapped_per_course&#x27;])}.&quot; , f&quot;The unmapped outcomes are the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))} minus the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))}, which is {_fmt(res[&#x27;outcomes_unmapped&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is {_fmt(_r5(res[&#x27;outcomes_mapped&#x27;] + res[&#x27;outcomes_unmapped&#x27;]))}, which is the total outcomes.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;outcomes_total&quot;] - _r5(res[&quot;outcomes_mapped&quot;] + res[&quot;outcomes_unmapped&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;coverage {_fmt(res[&#x27;coverage_pct&#x27;])}&quot;, f&quot;mapped per course {_fmt(res[&#x27;mapped_per_course&#x27;])}&quot;, f&quot;unmapped outcomes {_fmt(res[&#x27;outcomes_unmapped&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        total = rng.randrange(1, 10001)
+        mapped = rng.randrange(0, total + 1)
+        courses = rng.randrange(1, 1001)
+        if _r5(mapped / total * 100) &gt;= 80:
+            over += 1
+    return f&#x27;100 seeded curricula: {over} with a coverage of eighty percent or more and {100 - over} below it.&#x27;
+
+inputs = {&#x27;outcomes_total&#x27;: 10000, &#x27;outcomes_mapped&#x27;: 10000, &#x27;courses&#x27;: 1000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a curriculum with 10000 outcomes, 10000 of them mapped, across 1000 courses gives coverage 100, mapped per course 10, unmapped outcomes 0.
+Equation: The coverage is the mapped outcomes over the total outcomes, times one hundred, which is 100.</pre></li><li><h2>A Large Curriculum Mapping Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large curriculum mapping calculator follows the same rules as a small one: only the size changes. a curriculum with 5000 outcomes, 4000 of them mapped, across 500 courses gives coverage 80, mapped per course 8, unmapped outcomes 1000.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre># curriculum-mapping-calculator record 8: A Large Curriculum Mapping Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    total = inp.get(&quot;outcomes_total&quot;)
+    mapped = inp.get(&quot;outcomes_mapped&quot;)
+    courses = inp.get(&quot;courses&quot;)
+    if not _is_whole(total) or total &lt; 1 or total &gt; 10000:
+        return {&quot;error&quot;: &quot;The total outcomes must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(mapped) or mapped &lt; 0 or mapped &gt; 10000 or mapped &gt; total:
+        return {&quot;error&quot;: &quot;The mapped outcomes must be a whole number from zero to the total outcomes.&quot;}
+    if not _is_whole(courses) or courses &lt; 1 or courses &gt; 1000:
+        return {&quot;error&quot;: &quot;The courses must be a whole number from one to one thousand.&quot;}
+    cov = _r5(mapped / total * 100)
+    pc = _r5(mapped / courses)
+    unm = _r5(total - mapped)
+    return {&quot;outcomes_total&quot;: int(total), &quot;outcomes_mapped&quot;: int(mapped), &quot;courses&quot;: int(courses),
+            &quot;coverage_pct&quot;: cov, &quot;mapped_per_course&quot;: pc, &quot;outcomes_unmapped&quot;: unm}
+def _inputs_phrase(inp):
+    return f&quot;a curriculum with {_fmt(inp.get(&#x27;outcomes_total&#x27;))} outcomes, {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} of them mapped, across {_fmt(inp.get(&#x27;courses&#x27;))} courses&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The coverage is the mapped outcomes over the total outcomes, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The coverage is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))}, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; , f&quot;The mapped per course is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the courses {_fmt(inp.get(&#x27;courses&#x27;))}, which is {_fmt(res[&#x27;mapped_per_course&#x27;])}.&quot; , f&quot;The unmapped outcomes are the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))} minus the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))}, which is {_fmt(res[&#x27;outcomes_unmapped&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is {_fmt(_r5(res[&#x27;outcomes_mapped&#x27;] + res[&#x27;outcomes_unmapped&#x27;]))}, which is the total outcomes.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;outcomes_total&quot;] - _r5(res[&quot;outcomes_mapped&quot;] + res[&quot;outcomes_unmapped&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;coverage {_fmt(res[&#x27;coverage_pct&#x27;])}&quot;, f&quot;mapped per course {_fmt(res[&#x27;mapped_per_course&#x27;])}&quot;, f&quot;unmapped outcomes {_fmt(res[&#x27;outcomes_unmapped&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        total = rng.randrange(1, 10001)
+        mapped = rng.randrange(0, total + 1)
+        courses = rng.randrange(1, 1001)
+        if _r5(mapped / total * 100) &gt;= 80:
+            over += 1
+    return f&#x27;100 seeded curricula: {over} with a coverage of eighty percent or more and {100 - over} below it.&#x27;
+
+inputs = {&#x27;outcomes_total&#x27;: 5000, &#x27;outcomes_mapped&#x27;: 4000, &#x27;courses&#x27;: 500}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a curriculum with 5000 outcomes, 4000 of them mapped, across 500 courses gives coverage 80, mapped per course 8, unmapped outcomes 1000.
+Equation: The coverage is the mapped outcomes over the total outcomes, times one hundred, which is 80.</pre></li><li><h2>A Small Curriculum Mapping Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small curriculum mapping calculator follows the same rules as a large one: only the size changes. a curriculum with 5 outcomes, 2 of them mapped, across 2 courses gives coverage 40, mapped per course 1, unmapped outcomes 3.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre># curriculum-mapping-calculator record 9: A Small Curriculum Mapping Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    total = inp.get(&quot;outcomes_total&quot;)
+    mapped = inp.get(&quot;outcomes_mapped&quot;)
+    courses = inp.get(&quot;courses&quot;)
+    if not _is_whole(total) or total &lt; 1 or total &gt; 10000:
+        return {&quot;error&quot;: &quot;The total outcomes must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(mapped) or mapped &lt; 0 or mapped &gt; 10000 or mapped &gt; total:
+        return {&quot;error&quot;: &quot;The mapped outcomes must be a whole number from zero to the total outcomes.&quot;}
+    if not _is_whole(courses) or courses &lt; 1 or courses &gt; 1000:
+        return {&quot;error&quot;: &quot;The courses must be a whole number from one to one thousand.&quot;}
+    cov = _r5(mapped / total * 100)
+    pc = _r5(mapped / courses)
+    unm = _r5(total - mapped)
+    return {&quot;outcomes_total&quot;: int(total), &quot;outcomes_mapped&quot;: int(mapped), &quot;courses&quot;: int(courses),
+            &quot;coverage_pct&quot;: cov, &quot;mapped_per_course&quot;: pc, &quot;outcomes_unmapped&quot;: unm}
+def _inputs_phrase(inp):
+    return f&quot;a curriculum with {_fmt(inp.get(&#x27;outcomes_total&#x27;))} outcomes, {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} of them mapped, across {_fmt(inp.get(&#x27;courses&#x27;))} courses&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The coverage is the mapped outcomes over the total outcomes, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The coverage is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))}, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; , f&quot;The mapped per course is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the courses {_fmt(inp.get(&#x27;courses&#x27;))}, which is {_fmt(res[&#x27;mapped_per_course&#x27;])}.&quot; , f&quot;The unmapped outcomes are the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))} minus the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))}, which is {_fmt(res[&#x27;outcomes_unmapped&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is {_fmt(_r5(res[&#x27;outcomes_mapped&#x27;] + res[&#x27;outcomes_unmapped&#x27;]))}, which is the total outcomes.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;outcomes_total&quot;] - _r5(res[&quot;outcomes_mapped&quot;] + res[&quot;outcomes_unmapped&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;coverage {_fmt(res[&#x27;coverage_pct&#x27;])}&quot;, f&quot;mapped per course {_fmt(res[&#x27;mapped_per_course&#x27;])}&quot;, f&quot;unmapped outcomes {_fmt(res[&#x27;outcomes_unmapped&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        total = rng.randrange(1, 10001)
+        mapped = rng.randrange(0, total + 1)
+        courses = rng.randrange(1, 1001)
+        if _r5(mapped / total * 100) &gt;= 80:
+            over += 1
+    return f&#x27;100 seeded curricula: {over} with a coverage of eighty percent or more and {100 - over} below it.&#x27;
+
+inputs = {&#x27;outcomes_total&#x27;: 5, &#x27;outcomes_mapped&#x27;: 2, &#x27;courses&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a curriculum with 5 outcomes, 2 of them mapped, across 2 courses gives coverage 40, mapped per course 1, unmapped outcomes 3.
+Equation: The coverage is the mapped outcomes over the total outcomes, times one hundred, which is 40.</pre></li><li><h2>A Whole-Number Curriculum Mapping Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. a curriculum with 80 outcomes, 60 of them mapped, across 16 courses gives coverage 75, mapped per course 3.75000, unmapped outcomes 20.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre># curriculum-mapping-calculator record 10: A Whole-Number Curriculum Mapping Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    total = inp.get(&quot;outcomes_total&quot;)
+    mapped = inp.get(&quot;outcomes_mapped&quot;)
+    courses = inp.get(&quot;courses&quot;)
+    if not _is_whole(total) or total &lt; 1 or total &gt; 10000:
+        return {&quot;error&quot;: &quot;The total outcomes must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(mapped) or mapped &lt; 0 or mapped &gt; 10000 or mapped &gt; total:
+        return {&quot;error&quot;: &quot;The mapped outcomes must be a whole number from zero to the total outcomes.&quot;}
+    if not _is_whole(courses) or courses &lt; 1 or courses &gt; 1000:
+        return {&quot;error&quot;: &quot;The courses must be a whole number from one to one thousand.&quot;}
+    cov = _r5(mapped / total * 100)
+    pc = _r5(mapped / courses)
+    unm = _r5(total - mapped)
+    return {&quot;outcomes_total&quot;: int(total), &quot;outcomes_mapped&quot;: int(mapped), &quot;courses&quot;: int(courses),
+            &quot;coverage_pct&quot;: cov, &quot;mapped_per_course&quot;: pc, &quot;outcomes_unmapped&quot;: unm}
+def _inputs_phrase(inp):
+    return f&quot;a curriculum with {_fmt(inp.get(&#x27;outcomes_total&#x27;))} outcomes, {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} of them mapped, across {_fmt(inp.get(&#x27;courses&#x27;))} courses&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The coverage is the mapped outcomes over the total outcomes, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The coverage is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))}, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; , f&quot;The mapped per course is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the courses {_fmt(inp.get(&#x27;courses&#x27;))}, which is {_fmt(res[&#x27;mapped_per_course&#x27;])}.&quot; , f&quot;The unmapped outcomes are the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))} minus the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))}, which is {_fmt(res[&#x27;outcomes_unmapped&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is {_fmt(_r5(res[&#x27;outcomes_mapped&#x27;] + res[&#x27;outcomes_unmapped&#x27;]))}, which is the total outcomes.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;outcomes_total&quot;] - _r5(res[&quot;outcomes_mapped&quot;] + res[&quot;outcomes_unmapped&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;coverage {_fmt(res[&#x27;coverage_pct&#x27;])}&quot;, f&quot;mapped per course {_fmt(res[&#x27;mapped_per_course&#x27;])}&quot;, f&quot;unmapped outcomes {_fmt(res[&#x27;outcomes_unmapped&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        total = rng.randrange(1, 10001)
+        mapped = rng.randrange(0, total + 1)
+        courses = rng.randrange(1, 1001)
+        if _r5(mapped / total * 100) &gt;= 80:
+            over += 1
+    return f&#x27;100 seeded curricula: {over} with a coverage of eighty percent or more and {100 - over} below it.&#x27;
+
+inputs = {&#x27;outcomes_total&#x27;: 80, &#x27;outcomes_mapped&#x27;: 60, &#x27;courses&#x27;: 16}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a curriculum with 80 outcomes, 60 of them mapped, across 16 courses gives coverage 75, mapped per course 3.75000, unmapped outcomes 20.
+Equation: The coverage is the mapped outcomes over the total outcomes, times one hundred, which is 75.</pre></li><li><h2>A Decimal Map</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. a curriculum with 40 outcomes, 32 of them mapped, across 8 courses gives coverage 80, mapped per course 4, unmapped outcomes 8.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre># curriculum-mapping-calculator record 11: A Decimal Map
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    total = inp.get(&quot;outcomes_total&quot;)
+    mapped = inp.get(&quot;outcomes_mapped&quot;)
+    courses = inp.get(&quot;courses&quot;)
+    if not _is_whole(total) or total &lt; 1 or total &gt; 10000:
+        return {&quot;error&quot;: &quot;The total outcomes must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(mapped) or mapped &lt; 0 or mapped &gt; 10000 or mapped &gt; total:
+        return {&quot;error&quot;: &quot;The mapped outcomes must be a whole number from zero to the total outcomes.&quot;}
+    if not _is_whole(courses) or courses &lt; 1 or courses &gt; 1000:
+        return {&quot;error&quot;: &quot;The courses must be a whole number from one to one thousand.&quot;}
+    cov = _r5(mapped / total * 100)
+    pc = _r5(mapped / courses)
+    unm = _r5(total - mapped)
+    return {&quot;outcomes_total&quot;: int(total), &quot;outcomes_mapped&quot;: int(mapped), &quot;courses&quot;: int(courses),
+            &quot;coverage_pct&quot;: cov, &quot;mapped_per_course&quot;: pc, &quot;outcomes_unmapped&quot;: unm}
+def _inputs_phrase(inp):
+    return f&quot;a curriculum with {_fmt(inp.get(&#x27;outcomes_total&#x27;))} outcomes, {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} of them mapped, across {_fmt(inp.get(&#x27;courses&#x27;))} courses&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The coverage is the mapped outcomes over the total outcomes, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The coverage is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))}, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; , f&quot;The mapped per course is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the courses {_fmt(inp.get(&#x27;courses&#x27;))}, which is {_fmt(res[&#x27;mapped_per_course&#x27;])}.&quot; , f&quot;The unmapped outcomes are the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))} minus the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))}, which is {_fmt(res[&#x27;outcomes_unmapped&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is {_fmt(_r5(res[&#x27;outcomes_mapped&#x27;] + res[&#x27;outcomes_unmapped&#x27;]))}, which is the total outcomes.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;outcomes_total&quot;] - _r5(res[&quot;outcomes_mapped&quot;] + res[&quot;outcomes_unmapped&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;coverage {_fmt(res[&#x27;coverage_pct&#x27;])}&quot;, f&quot;mapped per course {_fmt(res[&#x27;mapped_per_course&#x27;])}&quot;, f&quot;unmapped outcomes {_fmt(res[&#x27;outcomes_unmapped&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        total = rng.randrange(1, 10001)
+        mapped = rng.randrange(0, total + 1)
+        courses = rng.randrange(1, 1001)
+        if _r5(mapped / total * 100) &gt;= 80:
+            over += 1
+    return f&#x27;100 seeded curricula: {over} with a coverage of eighty percent or more and {100 - over} below it.&#x27;
+
+inputs = {&#x27;outcomes_total&#x27;: 40, &#x27;outcomes_mapped&#x27;: 32, &#x27;courses&#x27;: 8}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a curriculum with 40 outcomes, 32 of them mapped, across 8 courses gives coverage 80, mapped per course 4, unmapped outcomes 8.
+Equation: The coverage is the mapped outcomes over the total outcomes, times one hundred, which is 80.</pre></li><li><h2>The Coverage, Again</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the coverage, again of a curriculum mapping calculator: the inputs below give the coverage, again step by step. a curriculum with 60 outcomes, 45 of them mapped, across 10 courses gives coverage 75, mapped per course 4.50000, unmapped outcomes 15. The focus here is the coverage, again: 75.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre># curriculum-mapping-calculator record 12: The Coverage, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    total = inp.get(&quot;outcomes_total&quot;)
+    mapped = inp.get(&quot;outcomes_mapped&quot;)
+    courses = inp.get(&quot;courses&quot;)
+    if not _is_whole(total) or total &lt; 1 or total &gt; 10000:
+        return {&quot;error&quot;: &quot;The total outcomes must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(mapped) or mapped &lt; 0 or mapped &gt; 10000 or mapped &gt; total:
+        return {&quot;error&quot;: &quot;The mapped outcomes must be a whole number from zero to the total outcomes.&quot;}
+    if not _is_whole(courses) or courses &lt; 1 or courses &gt; 1000:
+        return {&quot;error&quot;: &quot;The courses must be a whole number from one to one thousand.&quot;}
+    cov = _r5(mapped / total * 100)
+    pc = _r5(mapped / courses)
+    unm = _r5(total - mapped)
+    return {&quot;outcomes_total&quot;: int(total), &quot;outcomes_mapped&quot;: int(mapped), &quot;courses&quot;: int(courses),
+            &quot;coverage_pct&quot;: cov, &quot;mapped_per_course&quot;: pc, &quot;outcomes_unmapped&quot;: unm}
+def _inputs_phrase(inp):
+    return f&quot;a curriculum with {_fmt(inp.get(&#x27;outcomes_total&#x27;))} outcomes, {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} of them mapped, across {_fmt(inp.get(&#x27;courses&#x27;))} courses&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The coverage is the mapped outcomes over the total outcomes, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The coverage is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))}, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; , f&quot;The mapped per course is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the courses {_fmt(inp.get(&#x27;courses&#x27;))}, which is {_fmt(res[&#x27;mapped_per_course&#x27;])}.&quot; , f&quot;The unmapped outcomes are the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))} minus the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))}, which is {_fmt(res[&#x27;outcomes_unmapped&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is {_fmt(_r5(res[&#x27;outcomes_mapped&#x27;] + res[&#x27;outcomes_unmapped&#x27;]))}, which is the total outcomes.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;outcomes_total&quot;] - _r5(res[&quot;outcomes_mapped&quot;] + res[&quot;outcomes_unmapped&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;coverage {_fmt(res[&#x27;coverage_pct&#x27;])}&quot;, f&quot;mapped per course {_fmt(res[&#x27;mapped_per_course&#x27;])}&quot;, f&quot;unmapped outcomes {_fmt(res[&#x27;outcomes_unmapped&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        total = rng.randrange(1, 10001)
+        mapped = rng.randrange(0, total + 1)
+        courses = rng.randrange(1, 1001)
+        if _r5(mapped / total * 100) &gt;= 80:
+            over += 1
+    return f&#x27;100 seeded curricula: {over} with a coverage of eighty percent or more and {100 - over} below it.&#x27;
+
+inputs = {&#x27;outcomes_total&#x27;: 60, &#x27;outcomes_mapped&#x27;: 45, &#x27;courses&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;coverage, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;coverage_pct&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a curriculum with 60 outcomes, 45 of them mapped, across 10 courses gives coverage 75, mapped per course 4.50000, unmapped outcomes 15.
+Equation: The coverage is the mapped outcomes over the total outcomes, times one hundred, which is 75.
+Focus: The focus here is the coverage, again: 75.</pre></li><li><h2>The Per-Course Count, Once More</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the per-course count, once more of a curriculum mapping calculator: the inputs below give the per-course count, once more step by step. a curriculum with 50 outcomes, 25 of them mapped, across 5 courses gives coverage 50, mapped per course 5, unmapped outcomes 25. The focus here is the per-course count, once more: 5.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre># curriculum-mapping-calculator record 13: The Per-Course Count, Once More
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    total = inp.get(&quot;outcomes_total&quot;)
+    mapped = inp.get(&quot;outcomes_mapped&quot;)
+    courses = inp.get(&quot;courses&quot;)
+    if not _is_whole(total) or total &lt; 1 or total &gt; 10000:
+        return {&quot;error&quot;: &quot;The total outcomes must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(mapped) or mapped &lt; 0 or mapped &gt; 10000 or mapped &gt; total:
+        return {&quot;error&quot;: &quot;The mapped outcomes must be a whole number from zero to the total outcomes.&quot;}
+    if not _is_whole(courses) or courses &lt; 1 or courses &gt; 1000:
+        return {&quot;error&quot;: &quot;The courses must be a whole number from one to one thousand.&quot;}
+    cov = _r5(mapped / total * 100)
+    pc = _r5(mapped / courses)
+    unm = _r5(total - mapped)
+    return {&quot;outcomes_total&quot;: int(total), &quot;outcomes_mapped&quot;: int(mapped), &quot;courses&quot;: int(courses),
+            &quot;coverage_pct&quot;: cov, &quot;mapped_per_course&quot;: pc, &quot;outcomes_unmapped&quot;: unm}
+def _inputs_phrase(inp):
+    return f&quot;a curriculum with {_fmt(inp.get(&#x27;outcomes_total&#x27;))} outcomes, {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} of them mapped, across {_fmt(inp.get(&#x27;courses&#x27;))} courses&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The coverage is the mapped outcomes over the total outcomes, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The coverage is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))}, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; , f&quot;The mapped per course is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the courses {_fmt(inp.get(&#x27;courses&#x27;))}, which is {_fmt(res[&#x27;mapped_per_course&#x27;])}.&quot; , f&quot;The unmapped outcomes are the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))} minus the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))}, which is {_fmt(res[&#x27;outcomes_unmapped&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is {_fmt(_r5(res[&#x27;outcomes_mapped&#x27;] + res[&#x27;outcomes_unmapped&#x27;]))}, which is the total outcomes.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;outcomes_total&quot;] - _r5(res[&quot;outcomes_mapped&quot;] + res[&quot;outcomes_unmapped&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;coverage {_fmt(res[&#x27;coverage_pct&#x27;])}&quot;, f&quot;mapped per course {_fmt(res[&#x27;mapped_per_course&#x27;])}&quot;, f&quot;unmapped outcomes {_fmt(res[&#x27;outcomes_unmapped&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        total = rng.randrange(1, 10001)
+        mapped = rng.randrange(0, total + 1)
+        courses = rng.randrange(1, 1001)
+        if _r5(mapped / total * 100) &gt;= 80:
+            over += 1
+    return f&#x27;100 seeded curricula: {over} with a coverage of eighty percent or more and {100 - over} below it.&#x27;
+
+inputs = {&#x27;outcomes_total&#x27;: 50, &#x27;outcomes_mapped&#x27;: 25, &#x27;courses&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;per-course count, once more&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;mapped_per_course&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a curriculum with 50 outcomes, 25 of them mapped, across 5 courses gives coverage 50, mapped per course 5, unmapped outcomes 25.
+Equation: The coverage is the mapped outcomes over the total outcomes, times one hundred, which is 50.
+Focus: The focus here is the per-course count, once more: 5.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. a curriculum with 40 outcomes, 32 of them mapped, across 8 courses gives coverage 80, mapped per course 4, unmapped outcomes 8.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre># curriculum-mapping-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    total = inp.get(&quot;outcomes_total&quot;)
+    mapped = inp.get(&quot;outcomes_mapped&quot;)
+    courses = inp.get(&quot;courses&quot;)
+    if not _is_whole(total) or total &lt; 1 or total &gt; 10000:
+        return {&quot;error&quot;: &quot;The total outcomes must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(mapped) or mapped &lt; 0 or mapped &gt; 10000 or mapped &gt; total:
+        return {&quot;error&quot;: &quot;The mapped outcomes must be a whole number from zero to the total outcomes.&quot;}
+    if not _is_whole(courses) or courses &lt; 1 or courses &gt; 1000:
+        return {&quot;error&quot;: &quot;The courses must be a whole number from one to one thousand.&quot;}
+    cov = _r5(mapped / total * 100)
+    pc = _r5(mapped / courses)
+    unm = _r5(total - mapped)
+    return {&quot;outcomes_total&quot;: int(total), &quot;outcomes_mapped&quot;: int(mapped), &quot;courses&quot;: int(courses),
+            &quot;coverage_pct&quot;: cov, &quot;mapped_per_course&quot;: pc, &quot;outcomes_unmapped&quot;: unm}
+def _inputs_phrase(inp):
+    return f&quot;a curriculum with {_fmt(inp.get(&#x27;outcomes_total&#x27;))} outcomes, {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} of them mapped, across {_fmt(inp.get(&#x27;courses&#x27;))} courses&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The coverage is the mapped outcomes over the total outcomes, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The coverage is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))}, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; , f&quot;The mapped per course is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the courses {_fmt(inp.get(&#x27;courses&#x27;))}, which is {_fmt(res[&#x27;mapped_per_course&#x27;])}.&quot; , f&quot;The unmapped outcomes are the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))} minus the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))}, which is {_fmt(res[&#x27;outcomes_unmapped&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is {_fmt(_r5(res[&#x27;outcomes_mapped&#x27;] + res[&#x27;outcomes_unmapped&#x27;]))}, which is the total outcomes.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;outcomes_total&quot;] - _r5(res[&quot;outcomes_mapped&quot;] + res[&quot;outcomes_unmapped&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;coverage {_fmt(res[&#x27;coverage_pct&#x27;])}&quot;, f&quot;mapped per course {_fmt(res[&#x27;mapped_per_course&#x27;])}&quot;, f&quot;unmapped outcomes {_fmt(res[&#x27;outcomes_unmapped&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        total = rng.randrange(1, 10001)
+        mapped = rng.randrange(0, total + 1)
+        courses = rng.randrange(1, 1001)
+        if _r5(mapped / total * 100) &gt;= 80:
+            over += 1
+    return f&#x27;100 seeded curricula: {over} with a coverage of eighty percent or more and {100 - over} below it.&#x27;
+
+inputs = {&#x27;outcomes_total&#x27;: 40, &#x27;outcomes_mapped&#x27;: 32, &#x27;courses&#x27;: 8}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: a curriculum with 40 outcomes, 32 of them mapped, across 8 courses gives coverage 80, mapped per course 4, unmapped outcomes 8.
+Equation: The coverage is the mapped outcomes over the total outcomes, times one hundred, which is 80.
+Step: The coverage is the mapped outcomes 32 over the total outcomes 40, times one hundred, which is 80.
+Step: The mapped per course is the mapped outcomes 32 over the courses 8, which is 4.
+Step: The unmapped outcomes are the total outcomes 40 minus the mapped outcomes 32, which is 8.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. a curriculum with 40 outcomes, 32 of them mapped, across 8 courses gives coverage 80, mapped per course 4, unmapped outcomes 8.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre># curriculum-mapping-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    total = inp.get(&quot;outcomes_total&quot;)
+    mapped = inp.get(&quot;outcomes_mapped&quot;)
+    courses = inp.get(&quot;courses&quot;)
+    if not _is_whole(total) or total &lt; 1 or total &gt; 10000:
+        return {&quot;error&quot;: &quot;The total outcomes must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(mapped) or mapped &lt; 0 or mapped &gt; 10000 or mapped &gt; total:
+        return {&quot;error&quot;: &quot;The mapped outcomes must be a whole number from zero to the total outcomes.&quot;}
+    if not _is_whole(courses) or courses &lt; 1 or courses &gt; 1000:
+        return {&quot;error&quot;: &quot;The courses must be a whole number from one to one thousand.&quot;}
+    cov = _r5(mapped / total * 100)
+    pc = _r5(mapped / courses)
+    unm = _r5(total - mapped)
+    return {&quot;outcomes_total&quot;: int(total), &quot;outcomes_mapped&quot;: int(mapped), &quot;courses&quot;: int(courses),
+            &quot;coverage_pct&quot;: cov, &quot;mapped_per_course&quot;: pc, &quot;outcomes_unmapped&quot;: unm}
+def _inputs_phrase(inp):
+    return f&quot;a curriculum with {_fmt(inp.get(&#x27;outcomes_total&#x27;))} outcomes, {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} of them mapped, across {_fmt(inp.get(&#x27;courses&#x27;))} courses&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The coverage is the mapped outcomes over the total outcomes, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The coverage is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))}, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; , f&quot;The mapped per course is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the courses {_fmt(inp.get(&#x27;courses&#x27;))}, which is {_fmt(res[&#x27;mapped_per_course&#x27;])}.&quot; , f&quot;The unmapped outcomes are the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))} minus the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))}, which is {_fmt(res[&#x27;outcomes_unmapped&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is {_fmt(_r5(res[&#x27;outcomes_mapped&#x27;] + res[&#x27;outcomes_unmapped&#x27;]))}, which is the total outcomes.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;outcomes_total&quot;] - _r5(res[&quot;outcomes_mapped&quot;] + res[&quot;outcomes_unmapped&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;coverage {_fmt(res[&#x27;coverage_pct&#x27;])}&quot;, f&quot;mapped per course {_fmt(res[&#x27;mapped_per_course&#x27;])}&quot;, f&quot;unmapped outcomes {_fmt(res[&#x27;outcomes_unmapped&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        total = rng.randrange(1, 10001)
+        mapped = rng.randrange(0, total + 1)
+        courses = rng.randrange(1, 1001)
+        if _r5(mapped / total * 100) &gt;= 80:
+            over += 1
+    return f&#x27;100 seeded curricula: {over} with a coverage of eighty percent or more and {100 - over} below it.&#x27;
+
+inputs = {&#x27;outcomes_total&#x27;: 40, &#x27;outcomes_mapped&#x27;: 32, &#x27;courses&#x27;: 8}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a curriculum with 40 outcomes, 32 of them mapped, across 8 courses gives coverage 80, mapped per course 4, unmapped outcomes 8.
+Equation: The coverage is the mapped outcomes over the total outcomes, times one hundred, which is 80.
+Second way: Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is 40, which is the total outcomes.
+The two ways agree: True.</pre></li><li><h2>A Curriculum Mapping Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A curriculum mapping calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. a curriculum with 120 outcomes, 96 of them mapped, across 12 courses gives coverage 80, mapped per course 8, unmapped outcomes 24.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre># curriculum-mapping-calculator record 16: A Curriculum Mapping Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    total = inp.get(&quot;outcomes_total&quot;)
+    mapped = inp.get(&quot;outcomes_mapped&quot;)
+    courses = inp.get(&quot;courses&quot;)
+    if not _is_whole(total) or total &lt; 1 or total &gt; 10000:
+        return {&quot;error&quot;: &quot;The total outcomes must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(mapped) or mapped &lt; 0 or mapped &gt; 10000 or mapped &gt; total:
+        return {&quot;error&quot;: &quot;The mapped outcomes must be a whole number from zero to the total outcomes.&quot;}
+    if not _is_whole(courses) or courses &lt; 1 or courses &gt; 1000:
+        return {&quot;error&quot;: &quot;The courses must be a whole number from one to one thousand.&quot;}
+    cov = _r5(mapped / total * 100)
+    pc = _r5(mapped / courses)
+    unm = _r5(total - mapped)
+    return {&quot;outcomes_total&quot;: int(total), &quot;outcomes_mapped&quot;: int(mapped), &quot;courses&quot;: int(courses),
+            &quot;coverage_pct&quot;: cov, &quot;mapped_per_course&quot;: pc, &quot;outcomes_unmapped&quot;: unm}
+def _inputs_phrase(inp):
+    return f&quot;a curriculum with {_fmt(inp.get(&#x27;outcomes_total&#x27;))} outcomes, {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} of them mapped, across {_fmt(inp.get(&#x27;courses&#x27;))} courses&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The coverage is the mapped outcomes over the total outcomes, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The coverage is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))}, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; , f&quot;The mapped per course is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the courses {_fmt(inp.get(&#x27;courses&#x27;))}, which is {_fmt(res[&#x27;mapped_per_course&#x27;])}.&quot; , f&quot;The unmapped outcomes are the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))} minus the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))}, which is {_fmt(res[&#x27;outcomes_unmapped&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is {_fmt(_r5(res[&#x27;outcomes_mapped&#x27;] + res[&#x27;outcomes_unmapped&#x27;]))}, which is the total outcomes.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;outcomes_total&quot;] - _r5(res[&quot;outcomes_mapped&quot;] + res[&quot;outcomes_unmapped&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;coverage {_fmt(res[&#x27;coverage_pct&#x27;])}&quot;, f&quot;mapped per course {_fmt(res[&#x27;mapped_per_course&#x27;])}&quot;, f&quot;unmapped outcomes {_fmt(res[&#x27;outcomes_unmapped&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        total = rng.randrange(1, 10001)
+        mapped = rng.randrange(0, total + 1)
+        courses = rng.randrange(1, 1001)
+        if _r5(mapped / total * 100) &gt;= 80:
+            over += 1
+    return f&#x27;100 seeded curricula: {over} with a coverage of eighty percent or more and {100 - over} below it.&#x27;
+
+inputs = {&#x27;outcomes_total&#x27;: 120, &#x27;outcomes_mapped&#x27;: 96, &#x27;courses&#x27;: 12}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a curriculum with 120 outcomes, 96 of them mapped, across 12 courses gives coverage 80, mapped per course 8, unmapped outcomes 24.
+Equation: The coverage is the mapped outcomes over the total outcomes, times one hundred, which is 80.</pre></li><li><h2>The Unmapped, Once More</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the unmapped, once more of a curriculum mapping calculator: the inputs below give the unmapped, once more step by step. a curriculum with 100 outcomes, 90 of them mapped, across 20 courses gives coverage 90, mapped per course 4.50000, unmapped outcomes 10. The focus here is the unmapped, once more: 10.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre># curriculum-mapping-calculator record 17: The Unmapped, Once More
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    total = inp.get(&quot;outcomes_total&quot;)
+    mapped = inp.get(&quot;outcomes_mapped&quot;)
+    courses = inp.get(&quot;courses&quot;)
+    if not _is_whole(total) or total &lt; 1 or total &gt; 10000:
+        return {&quot;error&quot;: &quot;The total outcomes must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(mapped) or mapped &lt; 0 or mapped &gt; 10000 or mapped &gt; total:
+        return {&quot;error&quot;: &quot;The mapped outcomes must be a whole number from zero to the total outcomes.&quot;}
+    if not _is_whole(courses) or courses &lt; 1 or courses &gt; 1000:
+        return {&quot;error&quot;: &quot;The courses must be a whole number from one to one thousand.&quot;}
+    cov = _r5(mapped / total * 100)
+    pc = _r5(mapped / courses)
+    unm = _r5(total - mapped)
+    return {&quot;outcomes_total&quot;: int(total), &quot;outcomes_mapped&quot;: int(mapped), &quot;courses&quot;: int(courses),
+            &quot;coverage_pct&quot;: cov, &quot;mapped_per_course&quot;: pc, &quot;outcomes_unmapped&quot;: unm}
+def _inputs_phrase(inp):
+    return f&quot;a curriculum with {_fmt(inp.get(&#x27;outcomes_total&#x27;))} outcomes, {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} of them mapped, across {_fmt(inp.get(&#x27;courses&#x27;))} courses&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The coverage is the mapped outcomes over the total outcomes, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The coverage is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))}, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; , f&quot;The mapped per course is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the courses {_fmt(inp.get(&#x27;courses&#x27;))}, which is {_fmt(res[&#x27;mapped_per_course&#x27;])}.&quot; , f&quot;The unmapped outcomes are the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))} minus the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))}, which is {_fmt(res[&#x27;outcomes_unmapped&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is {_fmt(_r5(res[&#x27;outcomes_mapped&#x27;] + res[&#x27;outcomes_unmapped&#x27;]))}, which is the total outcomes.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;outcomes_total&quot;] - _r5(res[&quot;outcomes_mapped&quot;] + res[&quot;outcomes_unmapped&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;coverage {_fmt(res[&#x27;coverage_pct&#x27;])}&quot;, f&quot;mapped per course {_fmt(res[&#x27;mapped_per_course&#x27;])}&quot;, f&quot;unmapped outcomes {_fmt(res[&#x27;outcomes_unmapped&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        total = rng.randrange(1, 10001)
+        mapped = rng.randrange(0, total + 1)
+        courses = rng.randrange(1, 1001)
+        if _r5(mapped / total * 100) &gt;= 80:
+            over += 1
+    return f&#x27;100 seeded curricula: {over} with a coverage of eighty percent or more and {100 - over} below it.&#x27;
+
+inputs = {&#x27;outcomes_total&#x27;: 100, &#x27;outcomes_mapped&#x27;: 90, &#x27;courses&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;unmapped, once more&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;outcomes_unmapped&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a curriculum with 100 outcomes, 90 of them mapped, across 20 courses gives coverage 90, mapped per course 4.50000, unmapped outcomes 10.
+Equation: The coverage is the mapped outcomes over the total outcomes, times one hundred, which is 90.
+Focus: The focus here is the unmapped, once more: 10.</pre></li><li><h2>A Longer Term</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. a curriculum with 200 outcomes, 150 of them mapped, across 25 courses gives coverage 75, mapped per course 6, unmapped outcomes 50.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre># curriculum-mapping-calculator record 18: A Longer Term
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    total = inp.get(&quot;outcomes_total&quot;)
+    mapped = inp.get(&quot;outcomes_mapped&quot;)
+    courses = inp.get(&quot;courses&quot;)
+    if not _is_whole(total) or total &lt; 1 or total &gt; 10000:
+        return {&quot;error&quot;: &quot;The total outcomes must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(mapped) or mapped &lt; 0 or mapped &gt; 10000 or mapped &gt; total:
+        return {&quot;error&quot;: &quot;The mapped outcomes must be a whole number from zero to the total outcomes.&quot;}
+    if not _is_whole(courses) or courses &lt; 1 or courses &gt; 1000:
+        return {&quot;error&quot;: &quot;The courses must be a whole number from one to one thousand.&quot;}
+    cov = _r5(mapped / total * 100)
+    pc = _r5(mapped / courses)
+    unm = _r5(total - mapped)
+    return {&quot;outcomes_total&quot;: int(total), &quot;outcomes_mapped&quot;: int(mapped), &quot;courses&quot;: int(courses),
+            &quot;coverage_pct&quot;: cov, &quot;mapped_per_course&quot;: pc, &quot;outcomes_unmapped&quot;: unm}
+def _inputs_phrase(inp):
+    return f&quot;a curriculum with {_fmt(inp.get(&#x27;outcomes_total&#x27;))} outcomes, {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} of them mapped, across {_fmt(inp.get(&#x27;courses&#x27;))} courses&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The coverage is the mapped outcomes over the total outcomes, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The coverage is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))}, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; , f&quot;The mapped per course is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the courses {_fmt(inp.get(&#x27;courses&#x27;))}, which is {_fmt(res[&#x27;mapped_per_course&#x27;])}.&quot; , f&quot;The unmapped outcomes are the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))} minus the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))}, which is {_fmt(res[&#x27;outcomes_unmapped&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is {_fmt(_r5(res[&#x27;outcomes_mapped&#x27;] + res[&#x27;outcomes_unmapped&#x27;]))}, which is the total outcomes.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;outcomes_total&quot;] - _r5(res[&quot;outcomes_mapped&quot;] + res[&quot;outcomes_unmapped&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;coverage {_fmt(res[&#x27;coverage_pct&#x27;])}&quot;, f&quot;mapped per course {_fmt(res[&#x27;mapped_per_course&#x27;])}&quot;, f&quot;unmapped outcomes {_fmt(res[&#x27;outcomes_unmapped&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        total = rng.randrange(1, 10001)
+        mapped = rng.randrange(0, total + 1)
+        courses = rng.randrange(1, 1001)
+        if _r5(mapped / total * 100) &gt;= 80:
+            over += 1
+    return f&#x27;100 seeded curricula: {over} with a coverage of eighty percent or more and {100 - over} below it.&#x27;
+
+inputs = {&#x27;outcomes_total&#x27;: 200, &#x27;outcomes_mapped&#x27;: 150, &#x27;courses&#x27;: 25}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a curriculum with 200 outcomes, 150 of them mapped, across 25 courses gives coverage 75, mapped per course 6, unmapped outcomes 50.
+Equation: The coverage is the mapped outcomes over the total outcomes, times one hundred, which is 75.</pre></li><li><h2>The Map Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. a curriculum with 80 outcomes, 64 of them mapped, across 16 courses gives coverage 80, mapped per course 4, unmapped outcomes 16. Each input is twice the textbook input.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre># curriculum-mapping-calculator record 19: The Map Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    total = inp.get(&quot;outcomes_total&quot;)
+    mapped = inp.get(&quot;outcomes_mapped&quot;)
+    courses = inp.get(&quot;courses&quot;)
+    if not _is_whole(total) or total &lt; 1 or total &gt; 10000:
+        return {&quot;error&quot;: &quot;The total outcomes must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(mapped) or mapped &lt; 0 or mapped &gt; 10000 or mapped &gt; total:
+        return {&quot;error&quot;: &quot;The mapped outcomes must be a whole number from zero to the total outcomes.&quot;}
+    if not _is_whole(courses) or courses &lt; 1 or courses &gt; 1000:
+        return {&quot;error&quot;: &quot;The courses must be a whole number from one to one thousand.&quot;}
+    cov = _r5(mapped / total * 100)
+    pc = _r5(mapped / courses)
+    unm = _r5(total - mapped)
+    return {&quot;outcomes_total&quot;: int(total), &quot;outcomes_mapped&quot;: int(mapped), &quot;courses&quot;: int(courses),
+            &quot;coverage_pct&quot;: cov, &quot;mapped_per_course&quot;: pc, &quot;outcomes_unmapped&quot;: unm}
+def _inputs_phrase(inp):
+    return f&quot;a curriculum with {_fmt(inp.get(&#x27;outcomes_total&#x27;))} outcomes, {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} of them mapped, across {_fmt(inp.get(&#x27;courses&#x27;))} courses&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The coverage is the mapped outcomes over the total outcomes, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The coverage is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))}, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; , f&quot;The mapped per course is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the courses {_fmt(inp.get(&#x27;courses&#x27;))}, which is {_fmt(res[&#x27;mapped_per_course&#x27;])}.&quot; , f&quot;The unmapped outcomes are the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))} minus the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))}, which is {_fmt(res[&#x27;outcomes_unmapped&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is {_fmt(_r5(res[&#x27;outcomes_mapped&#x27;] + res[&#x27;outcomes_unmapped&#x27;]))}, which is the total outcomes.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;outcomes_total&quot;] - _r5(res[&quot;outcomes_mapped&quot;] + res[&quot;outcomes_unmapped&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;coverage {_fmt(res[&#x27;coverage_pct&#x27;])}&quot;, f&quot;mapped per course {_fmt(res[&#x27;mapped_per_course&#x27;])}&quot;, f&quot;unmapped outcomes {_fmt(res[&#x27;outcomes_unmapped&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        total = rng.randrange(1, 10001)
+        mapped = rng.randrange(0, total + 1)
+        courses = rng.randrange(1, 1001)
+        if _r5(mapped / total * 100) &gt;= 80:
+            over += 1
+    return f&#x27;100 seeded curricula: {over} with a coverage of eighty percent or more and {100 - over} below it.&#x27;
+
+inputs = {&#x27;outcomes_total&#x27;: 80, &#x27;outcomes_mapped&#x27;: 64, &#x27;courses&#x27;: 16}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a curriculum with 80 outcomes, 64 of them mapped, across 16 courses gives coverage 80, mapped per course 4, unmapped outcomes 16.
+Equation: The coverage is the mapped outcomes over the total outcomes, times one hundred, which is 80.
+Each input is twice the textbook input.</pre></li><li><h2>The Map Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. a curriculum with 20 outcomes, 16 of them mapped, across 4 courses gives coverage 80, mapped per course 4, unmapped outcomes 4. Each input is half the textbook input.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre># curriculum-mapping-calculator record 20: The Map Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    total = inp.get(&quot;outcomes_total&quot;)
+    mapped = inp.get(&quot;outcomes_mapped&quot;)
+    courses = inp.get(&quot;courses&quot;)
+    if not _is_whole(total) or total &lt; 1 or total &gt; 10000:
+        return {&quot;error&quot;: &quot;The total outcomes must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(mapped) or mapped &lt; 0 or mapped &gt; 10000 or mapped &gt; total:
+        return {&quot;error&quot;: &quot;The mapped outcomes must be a whole number from zero to the total outcomes.&quot;}
+    if not _is_whole(courses) or courses &lt; 1 or courses &gt; 1000:
+        return {&quot;error&quot;: &quot;The courses must be a whole number from one to one thousand.&quot;}
+    cov = _r5(mapped / total * 100)
+    pc = _r5(mapped / courses)
+    unm = _r5(total - mapped)
+    return {&quot;outcomes_total&quot;: int(total), &quot;outcomes_mapped&quot;: int(mapped), &quot;courses&quot;: int(courses),
+            &quot;coverage_pct&quot;: cov, &quot;mapped_per_course&quot;: pc, &quot;outcomes_unmapped&quot;: unm}
+def _inputs_phrase(inp):
+    return f&quot;a curriculum with {_fmt(inp.get(&#x27;outcomes_total&#x27;))} outcomes, {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} of them mapped, across {_fmt(inp.get(&#x27;courses&#x27;))} courses&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The coverage is the mapped outcomes over the total outcomes, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The coverage is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))}, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; , f&quot;The mapped per course is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the courses {_fmt(inp.get(&#x27;courses&#x27;))}, which is {_fmt(res[&#x27;mapped_per_course&#x27;])}.&quot; , f&quot;The unmapped outcomes are the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))} minus the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))}, which is {_fmt(res[&#x27;outcomes_unmapped&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is {_fmt(_r5(res[&#x27;outcomes_mapped&#x27;] + res[&#x27;outcomes_unmapped&#x27;]))}, which is the total outcomes.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;outcomes_total&quot;] - _r5(res[&quot;outcomes_mapped&quot;] + res[&quot;outcomes_unmapped&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;coverage {_fmt(res[&#x27;coverage_pct&#x27;])}&quot;, f&quot;mapped per course {_fmt(res[&#x27;mapped_per_course&#x27;])}&quot;, f&quot;unmapped outcomes {_fmt(res[&#x27;outcomes_unmapped&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        total = rng.randrange(1, 10001)
+        mapped = rng.randrange(0, total + 1)
+        courses = rng.randrange(1, 1001)
+        if _r5(mapped / total * 100) &gt;= 80:
+            over += 1
+    return f&#x27;100 seeded curricula: {over} with a coverage of eighty percent or more and {100 - over} below it.&#x27;
+
+inputs = {&#x27;outcomes_total&#x27;: 20, &#x27;outcomes_mapped&#x27;: 16, &#x27;courses&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a curriculum with 20 outcomes, 16 of them mapped, across 4 courses gives coverage 80, mapped per course 4, unmapped outcomes 4.
+Equation: The coverage is the mapped outcomes over the total outcomes, times one hundred, which is 80.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Curriculum Mapping Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded curriculum mapping calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded curricula: 17 with a coverage of eighty percent or more and 83 below it.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre># curriculum-mapping-calculator record 21: A Hundred Curriculum Mapping Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    total = inp.get(&quot;outcomes_total&quot;)
+    mapped = inp.get(&quot;outcomes_mapped&quot;)
+    courses = inp.get(&quot;courses&quot;)
+    if not _is_whole(total) or total &lt; 1 or total &gt; 10000:
+        return {&quot;error&quot;: &quot;The total outcomes must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(mapped) or mapped &lt; 0 or mapped &gt; 10000 or mapped &gt; total:
+        return {&quot;error&quot;: &quot;The mapped outcomes must be a whole number from zero to the total outcomes.&quot;}
+    if not _is_whole(courses) or courses &lt; 1 or courses &gt; 1000:
+        return {&quot;error&quot;: &quot;The courses must be a whole number from one to one thousand.&quot;}
+    cov = _r5(mapped / total * 100)
+    pc = _r5(mapped / courses)
+    unm = _r5(total - mapped)
+    return {&quot;outcomes_total&quot;: int(total), &quot;outcomes_mapped&quot;: int(mapped), &quot;courses&quot;: int(courses),
+            &quot;coverage_pct&quot;: cov, &quot;mapped_per_course&quot;: pc, &quot;outcomes_unmapped&quot;: unm}
+def _inputs_phrase(inp):
+    return f&quot;a curriculum with {_fmt(inp.get(&#x27;outcomes_total&#x27;))} outcomes, {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} of them mapped, across {_fmt(inp.get(&#x27;courses&#x27;))} courses&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The coverage is the mapped outcomes over the total outcomes, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The coverage is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))}, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; , f&quot;The mapped per course is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the courses {_fmt(inp.get(&#x27;courses&#x27;))}, which is {_fmt(res[&#x27;mapped_per_course&#x27;])}.&quot; , f&quot;The unmapped outcomes are the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))} minus the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))}, which is {_fmt(res[&#x27;outcomes_unmapped&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is {_fmt(_r5(res[&#x27;outcomes_mapped&#x27;] + res[&#x27;outcomes_unmapped&#x27;]))}, which is the total outcomes.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;outcomes_total&quot;] - _r5(res[&quot;outcomes_mapped&quot;] + res[&quot;outcomes_unmapped&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;coverage {_fmt(res[&#x27;coverage_pct&#x27;])}&quot;, f&quot;mapped per course {_fmt(res[&#x27;mapped_per_course&#x27;])}&quot;, f&quot;unmapped outcomes {_fmt(res[&#x27;outcomes_unmapped&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        total = rng.randrange(1, 10001)
+        mapped = rng.randrange(0, total + 1)
+        courses = rng.randrange(1, 1001)
+        if _r5(mapped / total * 100) &gt;= 80:
+            over += 1
+    return f&#x27;100 seeded curricula: {over} with a coverage of eighty percent or more and {100 - over} below it.&#x27;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded curricula: 17 with a coverage of eighty percent or more and 83 below it.</pre></li><li><h2>A Final Curriculum Mapping Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final curriculum mapping calculator gathers every measure at once, so the whole calculator can be seen in one worked example. a curriculum with 40 outcomes, 32 of them mapped, across 8 courses gives coverage 80, mapped per course 4, unmapped outcomes 8. All measures above come from the same inputs.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre># curriculum-mapping-calculator record 22: A Final Curriculum Mapping Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    total = inp.get(&quot;outcomes_total&quot;)
+    mapped = inp.get(&quot;outcomes_mapped&quot;)
+    courses = inp.get(&quot;courses&quot;)
+    if not _is_whole(total) or total &lt; 1 or total &gt; 10000:
+        return {&quot;error&quot;: &quot;The total outcomes must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(mapped) or mapped &lt; 0 or mapped &gt; 10000 or mapped &gt; total:
+        return {&quot;error&quot;: &quot;The mapped outcomes must be a whole number from zero to the total outcomes.&quot;}
+    if not _is_whole(courses) or courses &lt; 1 or courses &gt; 1000:
+        return {&quot;error&quot;: &quot;The courses must be a whole number from one to one thousand.&quot;}
+    cov = _r5(mapped / total * 100)
+    pc = _r5(mapped / courses)
+    unm = _r5(total - mapped)
+    return {&quot;outcomes_total&quot;: int(total), &quot;outcomes_mapped&quot;: int(mapped), &quot;courses&quot;: int(courses),
+            &quot;coverage_pct&quot;: cov, &quot;mapped_per_course&quot;: pc, &quot;outcomes_unmapped&quot;: unm}
+def _inputs_phrase(inp):
+    return f&quot;a curriculum with {_fmt(inp.get(&#x27;outcomes_total&#x27;))} outcomes, {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} of them mapped, across {_fmt(inp.get(&#x27;courses&#x27;))} courses&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The coverage is the mapped outcomes over the total outcomes, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The coverage is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))}, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; , f&quot;The mapped per course is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the courses {_fmt(inp.get(&#x27;courses&#x27;))}, which is {_fmt(res[&#x27;mapped_per_course&#x27;])}.&quot; , f&quot;The unmapped outcomes are the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))} minus the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))}, which is {_fmt(res[&#x27;outcomes_unmapped&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is {_fmt(_r5(res[&#x27;outcomes_mapped&#x27;] + res[&#x27;outcomes_unmapped&#x27;]))}, which is the total outcomes.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;outcomes_total&quot;] - _r5(res[&quot;outcomes_mapped&quot;] + res[&quot;outcomes_unmapped&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;coverage {_fmt(res[&#x27;coverage_pct&#x27;])}&quot;, f&quot;mapped per course {_fmt(res[&#x27;mapped_per_course&#x27;])}&quot;, f&quot;unmapped outcomes {_fmt(res[&#x27;outcomes_unmapped&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        total = rng.randrange(1, 10001)
+        mapped = rng.randrange(0, total + 1)
+        courses = rng.randrange(1, 1001)
+        if _r5(mapped / total * 100) &gt;= 80:
+            over += 1
+    return f&#x27;100 seeded curricula: {over} with a coverage of eighty percent or more and {100 - over} below it.&#x27;
+
+inputs = {&#x27;outcomes_total&#x27;: 40, &#x27;outcomes_mapped&#x27;: 32, &#x27;courses&#x27;: 8}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a curriculum with 40 outcomes, 32 of them mapped, across 8 courses gives coverage 80, mapped per course 4, unmapped outcomes 8.
+Equation: The coverage is the mapped outcomes over the total outcomes, times one hundred, which is 80.
+All measures above come from the same inputs.</pre></li><li><h2>The Curriculum Mapping Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. a curriculum with 40 outcomes, 32 of them mapped, across 8 courses gives coverage 80, mapped per course 4, unmapped outcomes 8. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre># curriculum-mapping-calculator record 23: The Curriculum Mapping Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    total = inp.get(&quot;outcomes_total&quot;)
+    mapped = inp.get(&quot;outcomes_mapped&quot;)
+    courses = inp.get(&quot;courses&quot;)
+    if not _is_whole(total) or total &lt; 1 or total &gt; 10000:
+        return {&quot;error&quot;: &quot;The total outcomes must be a whole number from one to ten thousand.&quot;}
+    if not _is_whole(mapped) or mapped &lt; 0 or mapped &gt; 10000 or mapped &gt; total:
+        return {&quot;error&quot;: &quot;The mapped outcomes must be a whole number from zero to the total outcomes.&quot;}
+    if not _is_whole(courses) or courses &lt; 1 or courses &gt; 1000:
+        return {&quot;error&quot;: &quot;The courses must be a whole number from one to one thousand.&quot;}
+    cov = _r5(mapped / total * 100)
+    pc = _r5(mapped / courses)
+    unm = _r5(total - mapped)
+    return {&quot;outcomes_total&quot;: int(total), &quot;outcomes_mapped&quot;: int(mapped), &quot;courses&quot;: int(courses),
+            &quot;coverage_pct&quot;: cov, &quot;mapped_per_course&quot;: pc, &quot;outcomes_unmapped&quot;: unm}
+def _inputs_phrase(inp):
+    return f&quot;a curriculum with {_fmt(inp.get(&#x27;outcomes_total&#x27;))} outcomes, {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} of them mapped, across {_fmt(inp.get(&#x27;courses&#x27;))} courses&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The coverage is the mapped outcomes over the total outcomes, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The coverage is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))}, times one hundred, which is {_fmt(res[&#x27;coverage_pct&#x27;])}.&quot; , f&quot;The mapped per course is the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))} over the courses {_fmt(inp.get(&#x27;courses&#x27;))}, which is {_fmt(res[&#x27;mapped_per_course&#x27;])}.&quot; , f&quot;The unmapped outcomes are the total outcomes {_fmt(inp.get(&#x27;outcomes_total&#x27;))} minus the mapped outcomes {_fmt(inp.get(&#x27;outcomes_mapped&#x27;))}, which is {_fmt(res[&#x27;outcomes_unmapped&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the coverage the other way: the mapped outcomes plus the unmapped outcomes is {_fmt(_r5(res[&#x27;outcomes_mapped&#x27;] + res[&#x27;outcomes_unmapped&#x27;]))}, which is the total outcomes.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;outcomes_total&quot;] - _r5(res[&quot;outcomes_mapped&quot;] + res[&quot;outcomes_unmapped&quot;])) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;coverage {_fmt(res[&#x27;coverage_pct&#x27;])}&quot;, f&quot;mapped per course {_fmt(res[&#x27;mapped_per_course&#x27;])}&quot;, f&quot;unmapped outcomes {_fmt(res[&#x27;outcomes_unmapped&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        total = rng.randrange(1, 10001)
+        mapped = rng.randrange(0, total + 1)
+        courses = rng.randrange(1, 1001)
+        if _r5(mapped / total * 100) &gt;= 80:
+            over += 1
+    return f&#x27;100 seeded curricula: {over} with a coverage of eighty percent or more and {100 - over} below it.&#x27;
+
+inputs = {&#x27;outcomes_total&#x27;: 40, &#x27;outcomes_mapped&#x27;: 32, &#x27;courses&#x27;: 8}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a curriculum with 40 outcomes, 32 of them mapped, across 8 courses gives coverage 80, mapped per course 4, unmapped outcomes 8.
+Equation: The coverage is the mapped outcomes over the total outcomes, times one hundred, which is 80.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Curriculum Mapping Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole curriculum mapping calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A Curriculum Mapping Calculator Is; The Coverage; The Mapped Per Course; The Unmapped Outcomes; A Blank Map; A Rejected Input; The Fullest Map; A Large Curriculum Mapping Calculator; A Small Curriculum Mapping Calculator; A Whole-Number Curriculum Mapping Calculator; A Decimal Map; The Coverage, Again; The Per-Course Count, Once More; Checking by Hand; Two Ways to the Same Answer; A Curriculum Mapping Calculator in the Workshop; The Unmapped, Once More; A Longer Term; The Map Doubled; The Map Halved; A Hundred Curriculum Mapping Calculators; A Final Curriculum Mapping Calculator; The Curriculum Mapping Calculator&#x27;s Limit.</p><p><b>Math proof:</b> The coverage is the mapped outcomes over the total outcomes, times one hundred. The mapped per course is the mapped outcomes over the courses. The unmapped outcomes are the total outcomes minus the mapped outcomes. The mapped outcomes plus the unmapped outcomes returns the total outcomes, which is how the answers are checked.</p><p><b>Science proof:</b> A curriculum is a promise that every outcome a student should reach is taught somewhere, and the map shows where each promise is kept. High coverage means no outcome is left floating without a course to carry it, and the unmapped count shows exactly how many promises still need a home.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A Curriculum Mapping Calculator Is; last: The Curriculum Mapping Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A Curriculum Mapping Calculator Is; last: The Curriculum Mapping Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

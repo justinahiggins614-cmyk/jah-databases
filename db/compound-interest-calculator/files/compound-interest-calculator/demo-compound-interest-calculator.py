@@ -1,5 +1,16 @@
 """Demo program for the Compound Interest Calculator Database (compound-interest-calculator).
 Run: python3 demo-compound-interest-calculator.py
+The calculator computes from the numbers given.
 """
-principal, rate = 100, 0.05
-print(f"{principal} at 5 percent for 1 year is {principal * (1 + rate):.2f}")
+# compound-interest-calculator record 1: Compound Interest, Worked: A Ten-Year Sum
+import math
+def fmt(v):
+    return f"{v:.5f}" if isinstance(v, float) else str(v)
+P = 1000
+r = 0.05
+t = 10
+n = 12
+future_value = P * (1 + r / n) ** (n * t)
+interest_earned = future_value - P
+print(f"Worked example: principal {P}, rate {r}, years {t}, {n} times a year — future value {fmt(future_value)}, interest earned {fmt(interest_earned)}.")
+print(f"Equation: future value = {P} at rate {r} for {t} years, {n} times a year = {fmt(future_value)}.")

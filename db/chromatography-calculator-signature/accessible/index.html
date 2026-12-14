@@ -1,0 +1,2842 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Chromatography Calculator Database (Signature) (Accessible)</title></head><body>
+<h1>The Chromatography Calculator Database (Signature)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. A chromatography calculator takes the retention time, the void time, the peak width, and the column length of a run, and returns the capacity factor, the plates, the plate height, and the plates per centimetre. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-1/data/chromatography-calculator-signature/index.jsonl.gz</p>
+<ol>
+<li><h2>What A Chromatography Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One chromatography calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. a chromatography of retention 10 and void 2 with peak width 0.50000 on a column of 25 gives capacity factor 4, plates 6400, plate height 0.00391, plates per centimetre 256.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre># chromatography-calculator-signature record 1: What A Chromatography Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rt = inp.get(&quot;retention_time&quot;)
+    t0 = inp.get(&quot;void_time&quot;)
+    w = inp.get(&quot;peak_width&quot;)
+    l = inp.get(&quot;column_length&quot;)
+    if not _is_num(rt) or rt &lt; 0 or rt &gt; 1000000:
+        return {&quot;error&quot;: &quot;The retention time must be a number from zero to one million.&quot;}
+    if not _is_num(t0) or t0 &lt; 0 or t0 &gt; 1000000:
+        return {&quot;error&quot;: &quot;The void time must be a number from zero to one million.&quot;}
+    if t0 &gt; rt:
+        return {&quot;error&quot;: &quot;The void time must not exceed the retention time.&quot;}
+    if not _is_num(w) or w &lt; 0 or w &gt; 1000000:
+        return {&quot;error&quot;: &quot;The peak width must be a number from zero to one million.&quot;}
+    if not _is_num(l) or l &lt;= 0 or l &gt; 1000000:
+        return {&quot;error&quot;: &quot;The column length must be a number greater than zero and no more than one million.&quot;}
+    cf = _r5((rt - t0) / t0) if t0 != 0 else 0.0
+    plates = _r5(16 * (rt / w) ** 2) if w != 0 else 0.0
+    hetp = _r5(l / plates) if plates != 0 else 0.0
+    ppcm = _r5(plates / l)
+    return {&quot;retention_time&quot;: rt, &quot;void_time&quot;: t0,
+            &quot;peak_width&quot;: w, &quot;column_length&quot;: l,
+            &quot;capacity_factor&quot;: cf, &quot;plates&quot;: plates,
+            &quot;plate_height&quot;: hetp, &quot;plates_per_cm&quot;: ppcm}
+def _inputs_phrase(inp):
+    return f&quot;a chromatography of retention {_fmt(inp.get(&#x27;retention_time&#x27;))} and void {_fmt(inp.get(&#x27;void_time&#x27;))} with peak width {_fmt(inp.get(&#x27;peak_width&#x27;))} on a column of {_fmt(inp.get(&#x27;column_length&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; , f&quot;The plates are sixteen times {_fmt(inp.get(&#x27;retention_time&#x27;))} over {_fmt(inp.get(&#x27;peak_width&#x27;))} squared, which is {_fmt(res[&#x27;plates&#x27;])}.&quot; , f&quot;The plate height is {_fmt(inp.get(&#x27;column_length&#x27;))} over {_fmt(res[&#x27;plates&#x27;])}, which is {_fmt(res[&#x27;plate_height&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the plates the other way: the plates per centimetre times the column length is {_fmt(_r5(res[&#x27;plates_per_cm&#x27;] * res[&#x27;column_length&#x27;]))}, which is the plates.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;plates_per_cm&quot;] * res[&quot;column_length&quot;]) - res[&quot;plates&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity factor {_fmt(res[&#x27;capacity_factor&#x27;])}&quot;, f&quot;plates {_fmt(res[&#x27;plates&#x27;])}&quot;, f&quot;plate height {_fmt(res[&#x27;plate_height&#x27;])}&quot;, f&quot;plates per centimetre {_fmt(res[&#x27;plates_per_cm&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rt = rng.randrange(0, 100000001) / 100
+        w = rng.randrange(1, 100000001) / 100
+        if 16 * (rt / w) ** 2 &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded runs: {over} with more than one thousand plates and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;retention_time&#x27;: 10, &#x27;void_time&#x27;: 2, &#x27;peak_width&#x27;: 0.5, &#x27;column_length&#x27;: 25}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a chromatography of retention 10 and void 2 with peak width 0.50000 on a column of 25 gives capacity factor 4, plates 6400, plate height 0.00391, plates per centimetre 256.
+Equation: The capacity factor is 10 minus 2 over 2, which is 4.</pre></li><li><h2>The Capacity Factor</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the capacity factor of a chromatography calculator: the inputs below give the capacity factor step by step. a chromatography of retention 20 and void 4 with peak width 1 on a column of 50 gives capacity factor 4, plates 6400, plate height 0.00781, plates per centimetre 128. The focus here is the capacity factor: 4.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre># chromatography-calculator-signature record 2: The Capacity Factor
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rt = inp.get(&quot;retention_time&quot;)
+    t0 = inp.get(&quot;void_time&quot;)
+    w = inp.get(&quot;peak_width&quot;)
+    l = inp.get(&quot;column_length&quot;)
+    if not _is_num(rt) or rt &lt; 0 or rt &gt; 1000000:
+        return {&quot;error&quot;: &quot;The retention time must be a number from zero to one million.&quot;}
+    if not _is_num(t0) or t0 &lt; 0 or t0 &gt; 1000000:
+        return {&quot;error&quot;: &quot;The void time must be a number from zero to one million.&quot;}
+    if t0 &gt; rt:
+        return {&quot;error&quot;: &quot;The void time must not exceed the retention time.&quot;}
+    if not _is_num(w) or w &lt; 0 or w &gt; 1000000:
+        return {&quot;error&quot;: &quot;The peak width must be a number from zero to one million.&quot;}
+    if not _is_num(l) or l &lt;= 0 or l &gt; 1000000:
+        return {&quot;error&quot;: &quot;The column length must be a number greater than zero and no more than one million.&quot;}
+    cf = _r5((rt - t0) / t0) if t0 != 0 else 0.0
+    plates = _r5(16 * (rt / w) ** 2) if w != 0 else 0.0
+    hetp = _r5(l / plates) if plates != 0 else 0.0
+    ppcm = _r5(plates / l)
+    return {&quot;retention_time&quot;: rt, &quot;void_time&quot;: t0,
+            &quot;peak_width&quot;: w, &quot;column_length&quot;: l,
+            &quot;capacity_factor&quot;: cf, &quot;plates&quot;: plates,
+            &quot;plate_height&quot;: hetp, &quot;plates_per_cm&quot;: ppcm}
+def _inputs_phrase(inp):
+    return f&quot;a chromatography of retention {_fmt(inp.get(&#x27;retention_time&#x27;))} and void {_fmt(inp.get(&#x27;void_time&#x27;))} with peak width {_fmt(inp.get(&#x27;peak_width&#x27;))} on a column of {_fmt(inp.get(&#x27;column_length&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; , f&quot;The plates are sixteen times {_fmt(inp.get(&#x27;retention_time&#x27;))} over {_fmt(inp.get(&#x27;peak_width&#x27;))} squared, which is {_fmt(res[&#x27;plates&#x27;])}.&quot; , f&quot;The plate height is {_fmt(inp.get(&#x27;column_length&#x27;))} over {_fmt(res[&#x27;plates&#x27;])}, which is {_fmt(res[&#x27;plate_height&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the plates the other way: the plates per centimetre times the column length is {_fmt(_r5(res[&#x27;plates_per_cm&#x27;] * res[&#x27;column_length&#x27;]))}, which is the plates.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;plates_per_cm&quot;] * res[&quot;column_length&quot;]) - res[&quot;plates&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity factor {_fmt(res[&#x27;capacity_factor&#x27;])}&quot;, f&quot;plates {_fmt(res[&#x27;plates&#x27;])}&quot;, f&quot;plate height {_fmt(res[&#x27;plate_height&#x27;])}&quot;, f&quot;plates per centimetre {_fmt(res[&#x27;plates_per_cm&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rt = rng.randrange(0, 100000001) / 100
+        w = rng.randrange(1, 100000001) / 100
+        if 16 * (rt / w) ** 2 &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded runs: {over} with more than one thousand plates and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;retention_time&#x27;: 20, &#x27;void_time&#x27;: 4, &#x27;peak_width&#x27;: 1, &#x27;column_length&#x27;: 50}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;capacity factor&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;capacity_factor&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a chromatography of retention 20 and void 4 with peak width 1 on a column of 50 gives capacity factor 4, plates 6400, plate height 0.00781, plates per centimetre 128.
+Equation: The capacity factor is 20 minus 4 over 4, which is 4.
+Focus: The focus here is the capacity factor: 4.</pre></li><li><h2>The Plates</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the plates of a chromatography calculator: the inputs below give the plates step by step. a chromatography of retention 5 and void 1 with peak width 0.25000 on a column of 12.50000 gives capacity factor 4, plates 6400, plate height 0.00195, plates per centimetre 512. The focus here is the plates: 6400.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre># chromatography-calculator-signature record 3: The Plates
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rt = inp.get(&quot;retention_time&quot;)
+    t0 = inp.get(&quot;void_time&quot;)
+    w = inp.get(&quot;peak_width&quot;)
+    l = inp.get(&quot;column_length&quot;)
+    if not _is_num(rt) or rt &lt; 0 or rt &gt; 1000000:
+        return {&quot;error&quot;: &quot;The retention time must be a number from zero to one million.&quot;}
+    if not _is_num(t0) or t0 &lt; 0 or t0 &gt; 1000000:
+        return {&quot;error&quot;: &quot;The void time must be a number from zero to one million.&quot;}
+    if t0 &gt; rt:
+        return {&quot;error&quot;: &quot;The void time must not exceed the retention time.&quot;}
+    if not _is_num(w) or w &lt; 0 or w &gt; 1000000:
+        return {&quot;error&quot;: &quot;The peak width must be a number from zero to one million.&quot;}
+    if not _is_num(l) or l &lt;= 0 or l &gt; 1000000:
+        return {&quot;error&quot;: &quot;The column length must be a number greater than zero and no more than one million.&quot;}
+    cf = _r5((rt - t0) / t0) if t0 != 0 else 0.0
+    plates = _r5(16 * (rt / w) ** 2) if w != 0 else 0.0
+    hetp = _r5(l / plates) if plates != 0 else 0.0
+    ppcm = _r5(plates / l)
+    return {&quot;retention_time&quot;: rt, &quot;void_time&quot;: t0,
+            &quot;peak_width&quot;: w, &quot;column_length&quot;: l,
+            &quot;capacity_factor&quot;: cf, &quot;plates&quot;: plates,
+            &quot;plate_height&quot;: hetp, &quot;plates_per_cm&quot;: ppcm}
+def _inputs_phrase(inp):
+    return f&quot;a chromatography of retention {_fmt(inp.get(&#x27;retention_time&#x27;))} and void {_fmt(inp.get(&#x27;void_time&#x27;))} with peak width {_fmt(inp.get(&#x27;peak_width&#x27;))} on a column of {_fmt(inp.get(&#x27;column_length&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; , f&quot;The plates are sixteen times {_fmt(inp.get(&#x27;retention_time&#x27;))} over {_fmt(inp.get(&#x27;peak_width&#x27;))} squared, which is {_fmt(res[&#x27;plates&#x27;])}.&quot; , f&quot;The plate height is {_fmt(inp.get(&#x27;column_length&#x27;))} over {_fmt(res[&#x27;plates&#x27;])}, which is {_fmt(res[&#x27;plate_height&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the plates the other way: the plates per centimetre times the column length is {_fmt(_r5(res[&#x27;plates_per_cm&#x27;] * res[&#x27;column_length&#x27;]))}, which is the plates.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;plates_per_cm&quot;] * res[&quot;column_length&quot;]) - res[&quot;plates&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity factor {_fmt(res[&#x27;capacity_factor&#x27;])}&quot;, f&quot;plates {_fmt(res[&#x27;plates&#x27;])}&quot;, f&quot;plate height {_fmt(res[&#x27;plate_height&#x27;])}&quot;, f&quot;plates per centimetre {_fmt(res[&#x27;plates_per_cm&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rt = rng.randrange(0, 100000001) / 100
+        w = rng.randrange(1, 100000001) / 100
+        if 16 * (rt / w) ** 2 &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded runs: {over} with more than one thousand plates and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;retention_time&#x27;: 5, &#x27;void_time&#x27;: 1, &#x27;peak_width&#x27;: 0.25, &#x27;column_length&#x27;: 12.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;plates&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;plates&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a chromatography of retention 5 and void 1 with peak width 0.25000 on a column of 12.50000 gives capacity factor 4, plates 6400, plate height 0.00195, plates per centimetre 512.
+Equation: The capacity factor is 5 minus 1 over 1, which is 4.
+Focus: The focus here is the plates: 6400.</pre></li><li><h2>The Plate Height</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the plate height of a chromatography calculator: the inputs below give the plate height step by step. a chromatography of retention 40 and void 8 with peak width 2 on a column of 100 gives capacity factor 4, plates 6400, plate height 0.01563, plates per centimetre 64. The focus here is the plate height: 0.01563.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre># chromatography-calculator-signature record 4: The Plate Height
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rt = inp.get(&quot;retention_time&quot;)
+    t0 = inp.get(&quot;void_time&quot;)
+    w = inp.get(&quot;peak_width&quot;)
+    l = inp.get(&quot;column_length&quot;)
+    if not _is_num(rt) or rt &lt; 0 or rt &gt; 1000000:
+        return {&quot;error&quot;: &quot;The retention time must be a number from zero to one million.&quot;}
+    if not _is_num(t0) or t0 &lt; 0 or t0 &gt; 1000000:
+        return {&quot;error&quot;: &quot;The void time must be a number from zero to one million.&quot;}
+    if t0 &gt; rt:
+        return {&quot;error&quot;: &quot;The void time must not exceed the retention time.&quot;}
+    if not _is_num(w) or w &lt; 0 or w &gt; 1000000:
+        return {&quot;error&quot;: &quot;The peak width must be a number from zero to one million.&quot;}
+    if not _is_num(l) or l &lt;= 0 or l &gt; 1000000:
+        return {&quot;error&quot;: &quot;The column length must be a number greater than zero and no more than one million.&quot;}
+    cf = _r5((rt - t0) / t0) if t0 != 0 else 0.0
+    plates = _r5(16 * (rt / w) ** 2) if w != 0 else 0.0
+    hetp = _r5(l / plates) if plates != 0 else 0.0
+    ppcm = _r5(plates / l)
+    return {&quot;retention_time&quot;: rt, &quot;void_time&quot;: t0,
+            &quot;peak_width&quot;: w, &quot;column_length&quot;: l,
+            &quot;capacity_factor&quot;: cf, &quot;plates&quot;: plates,
+            &quot;plate_height&quot;: hetp, &quot;plates_per_cm&quot;: ppcm}
+def _inputs_phrase(inp):
+    return f&quot;a chromatography of retention {_fmt(inp.get(&#x27;retention_time&#x27;))} and void {_fmt(inp.get(&#x27;void_time&#x27;))} with peak width {_fmt(inp.get(&#x27;peak_width&#x27;))} on a column of {_fmt(inp.get(&#x27;column_length&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; , f&quot;The plates are sixteen times {_fmt(inp.get(&#x27;retention_time&#x27;))} over {_fmt(inp.get(&#x27;peak_width&#x27;))} squared, which is {_fmt(res[&#x27;plates&#x27;])}.&quot; , f&quot;The plate height is {_fmt(inp.get(&#x27;column_length&#x27;))} over {_fmt(res[&#x27;plates&#x27;])}, which is {_fmt(res[&#x27;plate_height&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the plates the other way: the plates per centimetre times the column length is {_fmt(_r5(res[&#x27;plates_per_cm&#x27;] * res[&#x27;column_length&#x27;]))}, which is the plates.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;plates_per_cm&quot;] * res[&quot;column_length&quot;]) - res[&quot;plates&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity factor {_fmt(res[&#x27;capacity_factor&#x27;])}&quot;, f&quot;plates {_fmt(res[&#x27;plates&#x27;])}&quot;, f&quot;plate height {_fmt(res[&#x27;plate_height&#x27;])}&quot;, f&quot;plates per centimetre {_fmt(res[&#x27;plates_per_cm&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rt = rng.randrange(0, 100000001) / 100
+        w = rng.randrange(1, 100000001) / 100
+        if 16 * (rt / w) ** 2 &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded runs: {over} with more than one thousand plates and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;retention_time&#x27;: 40, &#x27;void_time&#x27;: 8, &#x27;peak_width&#x27;: 2, &#x27;column_length&#x27;: 100}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;plate height&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;plate_height&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a chromatography of retention 40 and void 8 with peak width 2 on a column of 100 gives capacity factor 4, plates 6400, plate height 0.01563, plates per centimetre 64.
+Equation: The capacity factor is 40 minus 8 over 8, which is 4.
+Focus: The focus here is the plate height: 0.01563.</pre></li><li><h2>A Swift Peak</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. a chromatography of retention 0.10000 and void 0 with peak width 0.10000 on a column of 0.10000 gives capacity factor 0, plates 16, plate height 0.00625, plates per centimetre 160.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre># chromatography-calculator-signature record 5: A Swift Peak
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rt = inp.get(&quot;retention_time&quot;)
+    t0 = inp.get(&quot;void_time&quot;)
+    w = inp.get(&quot;peak_width&quot;)
+    l = inp.get(&quot;column_length&quot;)
+    if not _is_num(rt) or rt &lt; 0 or rt &gt; 1000000:
+        return {&quot;error&quot;: &quot;The retention time must be a number from zero to one million.&quot;}
+    if not _is_num(t0) or t0 &lt; 0 or t0 &gt; 1000000:
+        return {&quot;error&quot;: &quot;The void time must be a number from zero to one million.&quot;}
+    if t0 &gt; rt:
+        return {&quot;error&quot;: &quot;The void time must not exceed the retention time.&quot;}
+    if not _is_num(w) or w &lt; 0 or w &gt; 1000000:
+        return {&quot;error&quot;: &quot;The peak width must be a number from zero to one million.&quot;}
+    if not _is_num(l) or l &lt;= 0 or l &gt; 1000000:
+        return {&quot;error&quot;: &quot;The column length must be a number greater than zero and no more than one million.&quot;}
+    cf = _r5((rt - t0) / t0) if t0 != 0 else 0.0
+    plates = _r5(16 * (rt / w) ** 2) if w != 0 else 0.0
+    hetp = _r5(l / plates) if plates != 0 else 0.0
+    ppcm = _r5(plates / l)
+    return {&quot;retention_time&quot;: rt, &quot;void_time&quot;: t0,
+            &quot;peak_width&quot;: w, &quot;column_length&quot;: l,
+            &quot;capacity_factor&quot;: cf, &quot;plates&quot;: plates,
+            &quot;plate_height&quot;: hetp, &quot;plates_per_cm&quot;: ppcm}
+def _inputs_phrase(inp):
+    return f&quot;a chromatography of retention {_fmt(inp.get(&#x27;retention_time&#x27;))} and void {_fmt(inp.get(&#x27;void_time&#x27;))} with peak width {_fmt(inp.get(&#x27;peak_width&#x27;))} on a column of {_fmt(inp.get(&#x27;column_length&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; , f&quot;The plates are sixteen times {_fmt(inp.get(&#x27;retention_time&#x27;))} over {_fmt(inp.get(&#x27;peak_width&#x27;))} squared, which is {_fmt(res[&#x27;plates&#x27;])}.&quot; , f&quot;The plate height is {_fmt(inp.get(&#x27;column_length&#x27;))} over {_fmt(res[&#x27;plates&#x27;])}, which is {_fmt(res[&#x27;plate_height&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the plates the other way: the plates per centimetre times the column length is {_fmt(_r5(res[&#x27;plates_per_cm&#x27;] * res[&#x27;column_length&#x27;]))}, which is the plates.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;plates_per_cm&quot;] * res[&quot;column_length&quot;]) - res[&quot;plates&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity factor {_fmt(res[&#x27;capacity_factor&#x27;])}&quot;, f&quot;plates {_fmt(res[&#x27;plates&#x27;])}&quot;, f&quot;plate height {_fmt(res[&#x27;plate_height&#x27;])}&quot;, f&quot;plates per centimetre {_fmt(res[&#x27;plates_per_cm&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rt = rng.randrange(0, 100000001) / 100
+        w = rng.randrange(1, 100000001) / 100
+        if 16 * (rt / w) ** 2 &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded runs: {over} with more than one thousand plates and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;retention_time&#x27;: 0.1, &#x27;void_time&#x27;: 0, &#x27;peak_width&#x27;: 0.1, &#x27;column_length&#x27;: 0.1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a chromatography of retention 0.10000 and void 0 with peak width 0.10000 on a column of 0.10000 gives capacity factor 0, plates 16, plate height 0.00625, plates per centimetre 160.
+Equation: The capacity factor is 0.10000 minus 0 over 0, which is 0.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. a chromatography of retention 10 and void 11 with peak width 0.50000 on a column of 25 is rejected: The void time must not exceed the retention time.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre># chromatography-calculator-signature record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rt = inp.get(&quot;retention_time&quot;)
+    t0 = inp.get(&quot;void_time&quot;)
+    w = inp.get(&quot;peak_width&quot;)
+    l = inp.get(&quot;column_length&quot;)
+    if not _is_num(rt) or rt &lt; 0 or rt &gt; 1000000:
+        return {&quot;error&quot;: &quot;The retention time must be a number from zero to one million.&quot;}
+    if not _is_num(t0) or t0 &lt; 0 or t0 &gt; 1000000:
+        return {&quot;error&quot;: &quot;The void time must be a number from zero to one million.&quot;}
+    if t0 &gt; rt:
+        return {&quot;error&quot;: &quot;The void time must not exceed the retention time.&quot;}
+    if not _is_num(w) or w &lt; 0 or w &gt; 1000000:
+        return {&quot;error&quot;: &quot;The peak width must be a number from zero to one million.&quot;}
+    if not _is_num(l) or l &lt;= 0 or l &gt; 1000000:
+        return {&quot;error&quot;: &quot;The column length must be a number greater than zero and no more than one million.&quot;}
+    cf = _r5((rt - t0) / t0) if t0 != 0 else 0.0
+    plates = _r5(16 * (rt / w) ** 2) if w != 0 else 0.0
+    hetp = _r5(l / plates) if plates != 0 else 0.0
+    ppcm = _r5(plates / l)
+    return {&quot;retention_time&quot;: rt, &quot;void_time&quot;: t0,
+            &quot;peak_width&quot;: w, &quot;column_length&quot;: l,
+            &quot;capacity_factor&quot;: cf, &quot;plates&quot;: plates,
+            &quot;plate_height&quot;: hetp, &quot;plates_per_cm&quot;: ppcm}
+def _inputs_phrase(inp):
+    return f&quot;a chromatography of retention {_fmt(inp.get(&#x27;retention_time&#x27;))} and void {_fmt(inp.get(&#x27;void_time&#x27;))} with peak width {_fmt(inp.get(&#x27;peak_width&#x27;))} on a column of {_fmt(inp.get(&#x27;column_length&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; , f&quot;The plates are sixteen times {_fmt(inp.get(&#x27;retention_time&#x27;))} over {_fmt(inp.get(&#x27;peak_width&#x27;))} squared, which is {_fmt(res[&#x27;plates&#x27;])}.&quot; , f&quot;The plate height is {_fmt(inp.get(&#x27;column_length&#x27;))} over {_fmt(res[&#x27;plates&#x27;])}, which is {_fmt(res[&#x27;plate_height&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the plates the other way: the plates per centimetre times the column length is {_fmt(_r5(res[&#x27;plates_per_cm&#x27;] * res[&#x27;column_length&#x27;]))}, which is the plates.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;plates_per_cm&quot;] * res[&quot;column_length&quot;]) - res[&quot;plates&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity factor {_fmt(res[&#x27;capacity_factor&#x27;])}&quot;, f&quot;plates {_fmt(res[&#x27;plates&#x27;])}&quot;, f&quot;plate height {_fmt(res[&#x27;plate_height&#x27;])}&quot;, f&quot;plates per centimetre {_fmt(res[&#x27;plates_per_cm&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rt = rng.randrange(0, 100000001) / 100
+        w = rng.randrange(1, 100000001) / 100
+        if 16 * (rt / w) ** 2 &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded runs: {over} with more than one thousand plates and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;retention_time&#x27;: 10, &#x27;void_time&#x27;: 11, &#x27;peak_width&#x27;: 0.5, &#x27;column_length&#x27;: 25}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a chromatography of retention 10 and void 11 with peak width 0.50000 on a column of 25 is rejected: The void time must not exceed the retention time.</pre></li><li><h2>The Longest Column</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. a chromatography of retention 1000000 and void 1000000 with peak width 1000000 on a column of 1000000 gives capacity factor 0, plates 16, plate height 62500, plates per centimetre 0.00002.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre># chromatography-calculator-signature record 7: The Longest Column
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rt = inp.get(&quot;retention_time&quot;)
+    t0 = inp.get(&quot;void_time&quot;)
+    w = inp.get(&quot;peak_width&quot;)
+    l = inp.get(&quot;column_length&quot;)
+    if not _is_num(rt) or rt &lt; 0 or rt &gt; 1000000:
+        return {&quot;error&quot;: &quot;The retention time must be a number from zero to one million.&quot;}
+    if not _is_num(t0) or t0 &lt; 0 or t0 &gt; 1000000:
+        return {&quot;error&quot;: &quot;The void time must be a number from zero to one million.&quot;}
+    if t0 &gt; rt:
+        return {&quot;error&quot;: &quot;The void time must not exceed the retention time.&quot;}
+    if not _is_num(w) or w &lt; 0 or w &gt; 1000000:
+        return {&quot;error&quot;: &quot;The peak width must be a number from zero to one million.&quot;}
+    if not _is_num(l) or l &lt;= 0 or l &gt; 1000000:
+        return {&quot;error&quot;: &quot;The column length must be a number greater than zero and no more than one million.&quot;}
+    cf = _r5((rt - t0) / t0) if t0 != 0 else 0.0
+    plates = _r5(16 * (rt / w) ** 2) if w != 0 else 0.0
+    hetp = _r5(l / plates) if plates != 0 else 0.0
+    ppcm = _r5(plates / l)
+    return {&quot;retention_time&quot;: rt, &quot;void_time&quot;: t0,
+            &quot;peak_width&quot;: w, &quot;column_length&quot;: l,
+            &quot;capacity_factor&quot;: cf, &quot;plates&quot;: plates,
+            &quot;plate_height&quot;: hetp, &quot;plates_per_cm&quot;: ppcm}
+def _inputs_phrase(inp):
+    return f&quot;a chromatography of retention {_fmt(inp.get(&#x27;retention_time&#x27;))} and void {_fmt(inp.get(&#x27;void_time&#x27;))} with peak width {_fmt(inp.get(&#x27;peak_width&#x27;))} on a column of {_fmt(inp.get(&#x27;column_length&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; , f&quot;The plates are sixteen times {_fmt(inp.get(&#x27;retention_time&#x27;))} over {_fmt(inp.get(&#x27;peak_width&#x27;))} squared, which is {_fmt(res[&#x27;plates&#x27;])}.&quot; , f&quot;The plate height is {_fmt(inp.get(&#x27;column_length&#x27;))} over {_fmt(res[&#x27;plates&#x27;])}, which is {_fmt(res[&#x27;plate_height&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the plates the other way: the plates per centimetre times the column length is {_fmt(_r5(res[&#x27;plates_per_cm&#x27;] * res[&#x27;column_length&#x27;]))}, which is the plates.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;plates_per_cm&quot;] * res[&quot;column_length&quot;]) - res[&quot;plates&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity factor {_fmt(res[&#x27;capacity_factor&#x27;])}&quot;, f&quot;plates {_fmt(res[&#x27;plates&#x27;])}&quot;, f&quot;plate height {_fmt(res[&#x27;plate_height&#x27;])}&quot;, f&quot;plates per centimetre {_fmt(res[&#x27;plates_per_cm&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rt = rng.randrange(0, 100000001) / 100
+        w = rng.randrange(1, 100000001) / 100
+        if 16 * (rt / w) ** 2 &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded runs: {over} with more than one thousand plates and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;retention_time&#x27;: 1000000, &#x27;void_time&#x27;: 1000000, &#x27;peak_width&#x27;: 1000000, &#x27;column_length&#x27;: 1000000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a chromatography of retention 1000000 and void 1000000 with peak width 1000000 on a column of 1000000 gives capacity factor 0, plates 16, plate height 62500, plates per centimetre 0.00002.
+Equation: The capacity factor is 1000000 minus 1000000 over 1000000, which is 0.</pre></li><li><h2>A Large Chromatography Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large chromatography calculator follows the same rules as a small one: only the size changes. a chromatography of retention 500000 and void 250000 with peak width 50000 on a column of 500000 gives capacity factor 1, plates 1600, plate height 312.50000, plates per centimetre 0.00320.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre># chromatography-calculator-signature record 8: A Large Chromatography Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rt = inp.get(&quot;retention_time&quot;)
+    t0 = inp.get(&quot;void_time&quot;)
+    w = inp.get(&quot;peak_width&quot;)
+    l = inp.get(&quot;column_length&quot;)
+    if not _is_num(rt) or rt &lt; 0 or rt &gt; 1000000:
+        return {&quot;error&quot;: &quot;The retention time must be a number from zero to one million.&quot;}
+    if not _is_num(t0) or t0 &lt; 0 or t0 &gt; 1000000:
+        return {&quot;error&quot;: &quot;The void time must be a number from zero to one million.&quot;}
+    if t0 &gt; rt:
+        return {&quot;error&quot;: &quot;The void time must not exceed the retention time.&quot;}
+    if not _is_num(w) or w &lt; 0 or w &gt; 1000000:
+        return {&quot;error&quot;: &quot;The peak width must be a number from zero to one million.&quot;}
+    if not _is_num(l) or l &lt;= 0 or l &gt; 1000000:
+        return {&quot;error&quot;: &quot;The column length must be a number greater than zero and no more than one million.&quot;}
+    cf = _r5((rt - t0) / t0) if t0 != 0 else 0.0
+    plates = _r5(16 * (rt / w) ** 2) if w != 0 else 0.0
+    hetp = _r5(l / plates) if plates != 0 else 0.0
+    ppcm = _r5(plates / l)
+    return {&quot;retention_time&quot;: rt, &quot;void_time&quot;: t0,
+            &quot;peak_width&quot;: w, &quot;column_length&quot;: l,
+            &quot;capacity_factor&quot;: cf, &quot;plates&quot;: plates,
+            &quot;plate_height&quot;: hetp, &quot;plates_per_cm&quot;: ppcm}
+def _inputs_phrase(inp):
+    return f&quot;a chromatography of retention {_fmt(inp.get(&#x27;retention_time&#x27;))} and void {_fmt(inp.get(&#x27;void_time&#x27;))} with peak width {_fmt(inp.get(&#x27;peak_width&#x27;))} on a column of {_fmt(inp.get(&#x27;column_length&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; , f&quot;The plates are sixteen times {_fmt(inp.get(&#x27;retention_time&#x27;))} over {_fmt(inp.get(&#x27;peak_width&#x27;))} squared, which is {_fmt(res[&#x27;plates&#x27;])}.&quot; , f&quot;The plate height is {_fmt(inp.get(&#x27;column_length&#x27;))} over {_fmt(res[&#x27;plates&#x27;])}, which is {_fmt(res[&#x27;plate_height&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the plates the other way: the plates per centimetre times the column length is {_fmt(_r5(res[&#x27;plates_per_cm&#x27;] * res[&#x27;column_length&#x27;]))}, which is the plates.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;plates_per_cm&quot;] * res[&quot;column_length&quot;]) - res[&quot;plates&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity factor {_fmt(res[&#x27;capacity_factor&#x27;])}&quot;, f&quot;plates {_fmt(res[&#x27;plates&#x27;])}&quot;, f&quot;plate height {_fmt(res[&#x27;plate_height&#x27;])}&quot;, f&quot;plates per centimetre {_fmt(res[&#x27;plates_per_cm&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rt = rng.randrange(0, 100000001) / 100
+        w = rng.randrange(1, 100000001) / 100
+        if 16 * (rt / w) ** 2 &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded runs: {over} with more than one thousand plates and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;retention_time&#x27;: 500000, &#x27;void_time&#x27;: 250000, &#x27;peak_width&#x27;: 50000, &#x27;column_length&#x27;: 500000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a chromatography of retention 500000 and void 250000 with peak width 50000 on a column of 500000 gives capacity factor 1, plates 1600, plate height 312.50000, plates per centimetre 0.00320.
+Equation: The capacity factor is 500000 minus 250000 over 250000, which is 1.</pre></li><li><h2>A Small Chromatography Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small chromatography calculator follows the same rules as a large one: only the size changes. a chromatography of retention 1 and void 0.50000 with peak width 0.10000 on a column of 5 gives capacity factor 1, plates 1600, plate height 0.00313, plates per centimetre 320.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre># chromatography-calculator-signature record 9: A Small Chromatography Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rt = inp.get(&quot;retention_time&quot;)
+    t0 = inp.get(&quot;void_time&quot;)
+    w = inp.get(&quot;peak_width&quot;)
+    l = inp.get(&quot;column_length&quot;)
+    if not _is_num(rt) or rt &lt; 0 or rt &gt; 1000000:
+        return {&quot;error&quot;: &quot;The retention time must be a number from zero to one million.&quot;}
+    if not _is_num(t0) or t0 &lt; 0 or t0 &gt; 1000000:
+        return {&quot;error&quot;: &quot;The void time must be a number from zero to one million.&quot;}
+    if t0 &gt; rt:
+        return {&quot;error&quot;: &quot;The void time must not exceed the retention time.&quot;}
+    if not _is_num(w) or w &lt; 0 or w &gt; 1000000:
+        return {&quot;error&quot;: &quot;The peak width must be a number from zero to one million.&quot;}
+    if not _is_num(l) or l &lt;= 0 or l &gt; 1000000:
+        return {&quot;error&quot;: &quot;The column length must be a number greater than zero and no more than one million.&quot;}
+    cf = _r5((rt - t0) / t0) if t0 != 0 else 0.0
+    plates = _r5(16 * (rt / w) ** 2) if w != 0 else 0.0
+    hetp = _r5(l / plates) if plates != 0 else 0.0
+    ppcm = _r5(plates / l)
+    return {&quot;retention_time&quot;: rt, &quot;void_time&quot;: t0,
+            &quot;peak_width&quot;: w, &quot;column_length&quot;: l,
+            &quot;capacity_factor&quot;: cf, &quot;plates&quot;: plates,
+            &quot;plate_height&quot;: hetp, &quot;plates_per_cm&quot;: ppcm}
+def _inputs_phrase(inp):
+    return f&quot;a chromatography of retention {_fmt(inp.get(&#x27;retention_time&#x27;))} and void {_fmt(inp.get(&#x27;void_time&#x27;))} with peak width {_fmt(inp.get(&#x27;peak_width&#x27;))} on a column of {_fmt(inp.get(&#x27;column_length&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; , f&quot;The plates are sixteen times {_fmt(inp.get(&#x27;retention_time&#x27;))} over {_fmt(inp.get(&#x27;peak_width&#x27;))} squared, which is {_fmt(res[&#x27;plates&#x27;])}.&quot; , f&quot;The plate height is {_fmt(inp.get(&#x27;column_length&#x27;))} over {_fmt(res[&#x27;plates&#x27;])}, which is {_fmt(res[&#x27;plate_height&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the plates the other way: the plates per centimetre times the column length is {_fmt(_r5(res[&#x27;plates_per_cm&#x27;] * res[&#x27;column_length&#x27;]))}, which is the plates.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;plates_per_cm&quot;] * res[&quot;column_length&quot;]) - res[&quot;plates&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity factor {_fmt(res[&#x27;capacity_factor&#x27;])}&quot;, f&quot;plates {_fmt(res[&#x27;plates&#x27;])}&quot;, f&quot;plate height {_fmt(res[&#x27;plate_height&#x27;])}&quot;, f&quot;plates per centimetre {_fmt(res[&#x27;plates_per_cm&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rt = rng.randrange(0, 100000001) / 100
+        w = rng.randrange(1, 100000001) / 100
+        if 16 * (rt / w) ** 2 &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded runs: {over} with more than one thousand plates and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;retention_time&#x27;: 1, &#x27;void_time&#x27;: 0.5, &#x27;peak_width&#x27;: 0.1, &#x27;column_length&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a chromatography of retention 1 and void 0.50000 with peak width 0.10000 on a column of 5 gives capacity factor 1, plates 1600, plate height 0.00313, plates per centimetre 320.
+Equation: The capacity factor is 1 minus 0.50000 over 0.50000, which is 1.</pre></li><li><h2>A Whole-Number Chromatography Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. a chromatography of retention 20 and void 4 with peak width 1 on a column of 50 gives capacity factor 4, plates 6400, plate height 0.00781, plates per centimetre 128.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre># chromatography-calculator-signature record 10: A Whole-Number Chromatography Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rt = inp.get(&quot;retention_time&quot;)
+    t0 = inp.get(&quot;void_time&quot;)
+    w = inp.get(&quot;peak_width&quot;)
+    l = inp.get(&quot;column_length&quot;)
+    if not _is_num(rt) or rt &lt; 0 or rt &gt; 1000000:
+        return {&quot;error&quot;: &quot;The retention time must be a number from zero to one million.&quot;}
+    if not _is_num(t0) or t0 &lt; 0 or t0 &gt; 1000000:
+        return {&quot;error&quot;: &quot;The void time must be a number from zero to one million.&quot;}
+    if t0 &gt; rt:
+        return {&quot;error&quot;: &quot;The void time must not exceed the retention time.&quot;}
+    if not _is_num(w) or w &lt; 0 or w &gt; 1000000:
+        return {&quot;error&quot;: &quot;The peak width must be a number from zero to one million.&quot;}
+    if not _is_num(l) or l &lt;= 0 or l &gt; 1000000:
+        return {&quot;error&quot;: &quot;The column length must be a number greater than zero and no more than one million.&quot;}
+    cf = _r5((rt - t0) / t0) if t0 != 0 else 0.0
+    plates = _r5(16 * (rt / w) ** 2) if w != 0 else 0.0
+    hetp = _r5(l / plates) if plates != 0 else 0.0
+    ppcm = _r5(plates / l)
+    return {&quot;retention_time&quot;: rt, &quot;void_time&quot;: t0,
+            &quot;peak_width&quot;: w, &quot;column_length&quot;: l,
+            &quot;capacity_factor&quot;: cf, &quot;plates&quot;: plates,
+            &quot;plate_height&quot;: hetp, &quot;plates_per_cm&quot;: ppcm}
+def _inputs_phrase(inp):
+    return f&quot;a chromatography of retention {_fmt(inp.get(&#x27;retention_time&#x27;))} and void {_fmt(inp.get(&#x27;void_time&#x27;))} with peak width {_fmt(inp.get(&#x27;peak_width&#x27;))} on a column of {_fmt(inp.get(&#x27;column_length&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; , f&quot;The plates are sixteen times {_fmt(inp.get(&#x27;retention_time&#x27;))} over {_fmt(inp.get(&#x27;peak_width&#x27;))} squared, which is {_fmt(res[&#x27;plates&#x27;])}.&quot; , f&quot;The plate height is {_fmt(inp.get(&#x27;column_length&#x27;))} over {_fmt(res[&#x27;plates&#x27;])}, which is {_fmt(res[&#x27;plate_height&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the plates the other way: the plates per centimetre times the column length is {_fmt(_r5(res[&#x27;plates_per_cm&#x27;] * res[&#x27;column_length&#x27;]))}, which is the plates.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;plates_per_cm&quot;] * res[&quot;column_length&quot;]) - res[&quot;plates&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity factor {_fmt(res[&#x27;capacity_factor&#x27;])}&quot;, f&quot;plates {_fmt(res[&#x27;plates&#x27;])}&quot;, f&quot;plate height {_fmt(res[&#x27;plate_height&#x27;])}&quot;, f&quot;plates per centimetre {_fmt(res[&#x27;plates_per_cm&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rt = rng.randrange(0, 100000001) / 100
+        w = rng.randrange(1, 100000001) / 100
+        if 16 * (rt / w) ** 2 &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded runs: {over} with more than one thousand plates and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;retention_time&#x27;: 20, &#x27;void_time&#x27;: 4, &#x27;peak_width&#x27;: 1, &#x27;column_length&#x27;: 50}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a chromatography of retention 20 and void 4 with peak width 1 on a column of 50 gives capacity factor 4, plates 6400, plate height 0.00781, plates per centimetre 128.
+Equation: The capacity factor is 20 minus 4 over 4, which is 4.</pre></li><li><h2>A Decimal Run</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. a chromatography of retention 10.50000 and void 2 with peak width 0.50000 on a column of 25 gives capacity factor 4.25000, plates 7056, plate height 0.00354, plates per centimetre 282.24000.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre># chromatography-calculator-signature record 11: A Decimal Run
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rt = inp.get(&quot;retention_time&quot;)
+    t0 = inp.get(&quot;void_time&quot;)
+    w = inp.get(&quot;peak_width&quot;)
+    l = inp.get(&quot;column_length&quot;)
+    if not _is_num(rt) or rt &lt; 0 or rt &gt; 1000000:
+        return {&quot;error&quot;: &quot;The retention time must be a number from zero to one million.&quot;}
+    if not _is_num(t0) or t0 &lt; 0 or t0 &gt; 1000000:
+        return {&quot;error&quot;: &quot;The void time must be a number from zero to one million.&quot;}
+    if t0 &gt; rt:
+        return {&quot;error&quot;: &quot;The void time must not exceed the retention time.&quot;}
+    if not _is_num(w) or w &lt; 0 or w &gt; 1000000:
+        return {&quot;error&quot;: &quot;The peak width must be a number from zero to one million.&quot;}
+    if not _is_num(l) or l &lt;= 0 or l &gt; 1000000:
+        return {&quot;error&quot;: &quot;The column length must be a number greater than zero and no more than one million.&quot;}
+    cf = _r5((rt - t0) / t0) if t0 != 0 else 0.0
+    plates = _r5(16 * (rt / w) ** 2) if w != 0 else 0.0
+    hetp = _r5(l / plates) if plates != 0 else 0.0
+    ppcm = _r5(plates / l)
+    return {&quot;retention_time&quot;: rt, &quot;void_time&quot;: t0,
+            &quot;peak_width&quot;: w, &quot;column_length&quot;: l,
+            &quot;capacity_factor&quot;: cf, &quot;plates&quot;: plates,
+            &quot;plate_height&quot;: hetp, &quot;plates_per_cm&quot;: ppcm}
+def _inputs_phrase(inp):
+    return f&quot;a chromatography of retention {_fmt(inp.get(&#x27;retention_time&#x27;))} and void {_fmt(inp.get(&#x27;void_time&#x27;))} with peak width {_fmt(inp.get(&#x27;peak_width&#x27;))} on a column of {_fmt(inp.get(&#x27;column_length&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; , f&quot;The plates are sixteen times {_fmt(inp.get(&#x27;retention_time&#x27;))} over {_fmt(inp.get(&#x27;peak_width&#x27;))} squared, which is {_fmt(res[&#x27;plates&#x27;])}.&quot; , f&quot;The plate height is {_fmt(inp.get(&#x27;column_length&#x27;))} over {_fmt(res[&#x27;plates&#x27;])}, which is {_fmt(res[&#x27;plate_height&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the plates the other way: the plates per centimetre times the column length is {_fmt(_r5(res[&#x27;plates_per_cm&#x27;] * res[&#x27;column_length&#x27;]))}, which is the plates.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;plates_per_cm&quot;] * res[&quot;column_length&quot;]) - res[&quot;plates&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity factor {_fmt(res[&#x27;capacity_factor&#x27;])}&quot;, f&quot;plates {_fmt(res[&#x27;plates&#x27;])}&quot;, f&quot;plate height {_fmt(res[&#x27;plate_height&#x27;])}&quot;, f&quot;plates per centimetre {_fmt(res[&#x27;plates_per_cm&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rt = rng.randrange(0, 100000001) / 100
+        w = rng.randrange(1, 100000001) / 100
+        if 16 * (rt / w) ** 2 &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded runs: {over} with more than one thousand plates and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;retention_time&#x27;: 10.5, &#x27;void_time&#x27;: 2, &#x27;peak_width&#x27;: 0.5, &#x27;column_length&#x27;: 25}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a chromatography of retention 10.50000 and void 2 with peak width 0.50000 on a column of 25 gives capacity factor 4.25000, plates 7056, plate height 0.00354, plates per centimetre 282.24000.
+Equation: The capacity factor is 10.50000 minus 2 over 2, which is 4.25000.</pre></li><li><h2>The Plates Per Centimetre</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the plates per centimetre of a chromatography calculator: the inputs below give the plates per centimetre step by step. a chromatography of retention 20 and void 4 with peak width 1 on a column of 50 gives capacity factor 4, plates 6400, plate height 0.00781, plates per centimetre 128. The focus here is the plates per centimetre: 128.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre># chromatography-calculator-signature record 12: The Plates Per Centimetre
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rt = inp.get(&quot;retention_time&quot;)
+    t0 = inp.get(&quot;void_time&quot;)
+    w = inp.get(&quot;peak_width&quot;)
+    l = inp.get(&quot;column_length&quot;)
+    if not _is_num(rt) or rt &lt; 0 or rt &gt; 1000000:
+        return {&quot;error&quot;: &quot;The retention time must be a number from zero to one million.&quot;}
+    if not _is_num(t0) or t0 &lt; 0 or t0 &gt; 1000000:
+        return {&quot;error&quot;: &quot;The void time must be a number from zero to one million.&quot;}
+    if t0 &gt; rt:
+        return {&quot;error&quot;: &quot;The void time must not exceed the retention time.&quot;}
+    if not _is_num(w) or w &lt; 0 or w &gt; 1000000:
+        return {&quot;error&quot;: &quot;The peak width must be a number from zero to one million.&quot;}
+    if not _is_num(l) or l &lt;= 0 or l &gt; 1000000:
+        return {&quot;error&quot;: &quot;The column length must be a number greater than zero and no more than one million.&quot;}
+    cf = _r5((rt - t0) / t0) if t0 != 0 else 0.0
+    plates = _r5(16 * (rt / w) ** 2) if w != 0 else 0.0
+    hetp = _r5(l / plates) if plates != 0 else 0.0
+    ppcm = _r5(plates / l)
+    return {&quot;retention_time&quot;: rt, &quot;void_time&quot;: t0,
+            &quot;peak_width&quot;: w, &quot;column_length&quot;: l,
+            &quot;capacity_factor&quot;: cf, &quot;plates&quot;: plates,
+            &quot;plate_height&quot;: hetp, &quot;plates_per_cm&quot;: ppcm}
+def _inputs_phrase(inp):
+    return f&quot;a chromatography of retention {_fmt(inp.get(&#x27;retention_time&#x27;))} and void {_fmt(inp.get(&#x27;void_time&#x27;))} with peak width {_fmt(inp.get(&#x27;peak_width&#x27;))} on a column of {_fmt(inp.get(&#x27;column_length&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; , f&quot;The plates are sixteen times {_fmt(inp.get(&#x27;retention_time&#x27;))} over {_fmt(inp.get(&#x27;peak_width&#x27;))} squared, which is {_fmt(res[&#x27;plates&#x27;])}.&quot; , f&quot;The plate height is {_fmt(inp.get(&#x27;column_length&#x27;))} over {_fmt(res[&#x27;plates&#x27;])}, which is {_fmt(res[&#x27;plate_height&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the plates the other way: the plates per centimetre times the column length is {_fmt(_r5(res[&#x27;plates_per_cm&#x27;] * res[&#x27;column_length&#x27;]))}, which is the plates.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;plates_per_cm&quot;] * res[&quot;column_length&quot;]) - res[&quot;plates&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity factor {_fmt(res[&#x27;capacity_factor&#x27;])}&quot;, f&quot;plates {_fmt(res[&#x27;plates&#x27;])}&quot;, f&quot;plate height {_fmt(res[&#x27;plate_height&#x27;])}&quot;, f&quot;plates per centimetre {_fmt(res[&#x27;plates_per_cm&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rt = rng.randrange(0, 100000001) / 100
+        w = rng.randrange(1, 100000001) / 100
+        if 16 * (rt / w) ** 2 &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded runs: {over} with more than one thousand plates and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;retention_time&#x27;: 20, &#x27;void_time&#x27;: 4, &#x27;peak_width&#x27;: 1, &#x27;column_length&#x27;: 50}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;plates per centimetre&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;plates_per_cm&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a chromatography of retention 20 and void 4 with peak width 1 on a column of 50 gives capacity factor 4, plates 6400, plate height 0.00781, plates per centimetre 128.
+Equation: The capacity factor is 20 minus 4 over 4, which is 4.
+Focus: The focus here is the plates per centimetre: 128.</pre></li><li><h2>The Capacity Factor, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the capacity factor, again of a chromatography calculator: the inputs below give the capacity factor, again step by step. a chromatography of retention 5 and void 1 with peak width 0.25000 on a column of 12.50000 gives capacity factor 4, plates 6400, plate height 0.00195, plates per centimetre 512. The focus here is the capacity factor, again: 4.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre># chromatography-calculator-signature record 13: The Capacity Factor, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rt = inp.get(&quot;retention_time&quot;)
+    t0 = inp.get(&quot;void_time&quot;)
+    w = inp.get(&quot;peak_width&quot;)
+    l = inp.get(&quot;column_length&quot;)
+    if not _is_num(rt) or rt &lt; 0 or rt &gt; 1000000:
+        return {&quot;error&quot;: &quot;The retention time must be a number from zero to one million.&quot;}
+    if not _is_num(t0) or t0 &lt; 0 or t0 &gt; 1000000:
+        return {&quot;error&quot;: &quot;The void time must be a number from zero to one million.&quot;}
+    if t0 &gt; rt:
+        return {&quot;error&quot;: &quot;The void time must not exceed the retention time.&quot;}
+    if not _is_num(w) or w &lt; 0 or w &gt; 1000000:
+        return {&quot;error&quot;: &quot;The peak width must be a number from zero to one million.&quot;}
+    if not _is_num(l) or l &lt;= 0 or l &gt; 1000000:
+        return {&quot;error&quot;: &quot;The column length must be a number greater than zero and no more than one million.&quot;}
+    cf = _r5((rt - t0) / t0) if t0 != 0 else 0.0
+    plates = _r5(16 * (rt / w) ** 2) if w != 0 else 0.0
+    hetp = _r5(l / plates) if plates != 0 else 0.0
+    ppcm = _r5(plates / l)
+    return {&quot;retention_time&quot;: rt, &quot;void_time&quot;: t0,
+            &quot;peak_width&quot;: w, &quot;column_length&quot;: l,
+            &quot;capacity_factor&quot;: cf, &quot;plates&quot;: plates,
+            &quot;plate_height&quot;: hetp, &quot;plates_per_cm&quot;: ppcm}
+def _inputs_phrase(inp):
+    return f&quot;a chromatography of retention {_fmt(inp.get(&#x27;retention_time&#x27;))} and void {_fmt(inp.get(&#x27;void_time&#x27;))} with peak width {_fmt(inp.get(&#x27;peak_width&#x27;))} on a column of {_fmt(inp.get(&#x27;column_length&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; , f&quot;The plates are sixteen times {_fmt(inp.get(&#x27;retention_time&#x27;))} over {_fmt(inp.get(&#x27;peak_width&#x27;))} squared, which is {_fmt(res[&#x27;plates&#x27;])}.&quot; , f&quot;The plate height is {_fmt(inp.get(&#x27;column_length&#x27;))} over {_fmt(res[&#x27;plates&#x27;])}, which is {_fmt(res[&#x27;plate_height&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the plates the other way: the plates per centimetre times the column length is {_fmt(_r5(res[&#x27;plates_per_cm&#x27;] * res[&#x27;column_length&#x27;]))}, which is the plates.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;plates_per_cm&quot;] * res[&quot;column_length&quot;]) - res[&quot;plates&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity factor {_fmt(res[&#x27;capacity_factor&#x27;])}&quot;, f&quot;plates {_fmt(res[&#x27;plates&#x27;])}&quot;, f&quot;plate height {_fmt(res[&#x27;plate_height&#x27;])}&quot;, f&quot;plates per centimetre {_fmt(res[&#x27;plates_per_cm&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rt = rng.randrange(0, 100000001) / 100
+        w = rng.randrange(1, 100000001) / 100
+        if 16 * (rt / w) ** 2 &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded runs: {over} with more than one thousand plates and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;retention_time&#x27;: 5, &#x27;void_time&#x27;: 1, &#x27;peak_width&#x27;: 0.25, &#x27;column_length&#x27;: 12.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;capacity factor, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;capacity_factor&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a chromatography of retention 5 and void 1 with peak width 0.25000 on a column of 12.50000 gives capacity factor 4, plates 6400, plate height 0.00195, plates per centimetre 512.
+Equation: The capacity factor is 5 minus 1 over 1, which is 4.
+Focus: The focus here is the capacity factor, again: 4.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. a chromatography of retention 10 and void 2 with peak width 0.50000 on a column of 25 gives capacity factor 4, plates 6400, plate height 0.00391, plates per centimetre 256.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre># chromatography-calculator-signature record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rt = inp.get(&quot;retention_time&quot;)
+    t0 = inp.get(&quot;void_time&quot;)
+    w = inp.get(&quot;peak_width&quot;)
+    l = inp.get(&quot;column_length&quot;)
+    if not _is_num(rt) or rt &lt; 0 or rt &gt; 1000000:
+        return {&quot;error&quot;: &quot;The retention time must be a number from zero to one million.&quot;}
+    if not _is_num(t0) or t0 &lt; 0 or t0 &gt; 1000000:
+        return {&quot;error&quot;: &quot;The void time must be a number from zero to one million.&quot;}
+    if t0 &gt; rt:
+        return {&quot;error&quot;: &quot;The void time must not exceed the retention time.&quot;}
+    if not _is_num(w) or w &lt; 0 or w &gt; 1000000:
+        return {&quot;error&quot;: &quot;The peak width must be a number from zero to one million.&quot;}
+    if not _is_num(l) or l &lt;= 0 or l &gt; 1000000:
+        return {&quot;error&quot;: &quot;The column length must be a number greater than zero and no more than one million.&quot;}
+    cf = _r5((rt - t0) / t0) if t0 != 0 else 0.0
+    plates = _r5(16 * (rt / w) ** 2) if w != 0 else 0.0
+    hetp = _r5(l / plates) if plates != 0 else 0.0
+    ppcm = _r5(plates / l)
+    return {&quot;retention_time&quot;: rt, &quot;void_time&quot;: t0,
+            &quot;peak_width&quot;: w, &quot;column_length&quot;: l,
+            &quot;capacity_factor&quot;: cf, &quot;plates&quot;: plates,
+            &quot;plate_height&quot;: hetp, &quot;plates_per_cm&quot;: ppcm}
+def _inputs_phrase(inp):
+    return f&quot;a chromatography of retention {_fmt(inp.get(&#x27;retention_time&#x27;))} and void {_fmt(inp.get(&#x27;void_time&#x27;))} with peak width {_fmt(inp.get(&#x27;peak_width&#x27;))} on a column of {_fmt(inp.get(&#x27;column_length&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; , f&quot;The plates are sixteen times {_fmt(inp.get(&#x27;retention_time&#x27;))} over {_fmt(inp.get(&#x27;peak_width&#x27;))} squared, which is {_fmt(res[&#x27;plates&#x27;])}.&quot; , f&quot;The plate height is {_fmt(inp.get(&#x27;column_length&#x27;))} over {_fmt(res[&#x27;plates&#x27;])}, which is {_fmt(res[&#x27;plate_height&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the plates the other way: the plates per centimetre times the column length is {_fmt(_r5(res[&#x27;plates_per_cm&#x27;] * res[&#x27;column_length&#x27;]))}, which is the plates.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;plates_per_cm&quot;] * res[&quot;column_length&quot;]) - res[&quot;plates&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity factor {_fmt(res[&#x27;capacity_factor&#x27;])}&quot;, f&quot;plates {_fmt(res[&#x27;plates&#x27;])}&quot;, f&quot;plate height {_fmt(res[&#x27;plate_height&#x27;])}&quot;, f&quot;plates per centimetre {_fmt(res[&#x27;plates_per_cm&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rt = rng.randrange(0, 100000001) / 100
+        w = rng.randrange(1, 100000001) / 100
+        if 16 * (rt / w) ** 2 &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded runs: {over} with more than one thousand plates and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;retention_time&#x27;: 10, &#x27;void_time&#x27;: 2, &#x27;peak_width&#x27;: 0.5, &#x27;column_length&#x27;: 25}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: a chromatography of retention 10 and void 2 with peak width 0.50000 on a column of 25 gives capacity factor 4, plates 6400, plate height 0.00391, plates per centimetre 256.
+Equation: The capacity factor is 10 minus 2 over 2, which is 4.
+Step: The capacity factor is 10 minus 2 over 2, which is 4.
+Step: The plates are sixteen times 10 over 0.50000 squared, which is 6400.
+Step: The plate height is 25 over 6400, which is 0.00391.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. a chromatography of retention 10 and void 2 with peak width 0.50000 on a column of 25 gives capacity factor 4, plates 6400, plate height 0.00391, plates per centimetre 256.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre># chromatography-calculator-signature record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rt = inp.get(&quot;retention_time&quot;)
+    t0 = inp.get(&quot;void_time&quot;)
+    w = inp.get(&quot;peak_width&quot;)
+    l = inp.get(&quot;column_length&quot;)
+    if not _is_num(rt) or rt &lt; 0 or rt &gt; 1000000:
+        return {&quot;error&quot;: &quot;The retention time must be a number from zero to one million.&quot;}
+    if not _is_num(t0) or t0 &lt; 0 or t0 &gt; 1000000:
+        return {&quot;error&quot;: &quot;The void time must be a number from zero to one million.&quot;}
+    if t0 &gt; rt:
+        return {&quot;error&quot;: &quot;The void time must not exceed the retention time.&quot;}
+    if not _is_num(w) or w &lt; 0 or w &gt; 1000000:
+        return {&quot;error&quot;: &quot;The peak width must be a number from zero to one million.&quot;}
+    if not _is_num(l) or l &lt;= 0 or l &gt; 1000000:
+        return {&quot;error&quot;: &quot;The column length must be a number greater than zero and no more than one million.&quot;}
+    cf = _r5((rt - t0) / t0) if t0 != 0 else 0.0
+    plates = _r5(16 * (rt / w) ** 2) if w != 0 else 0.0
+    hetp = _r5(l / plates) if plates != 0 else 0.0
+    ppcm = _r5(plates / l)
+    return {&quot;retention_time&quot;: rt, &quot;void_time&quot;: t0,
+            &quot;peak_width&quot;: w, &quot;column_length&quot;: l,
+            &quot;capacity_factor&quot;: cf, &quot;plates&quot;: plates,
+            &quot;plate_height&quot;: hetp, &quot;plates_per_cm&quot;: ppcm}
+def _inputs_phrase(inp):
+    return f&quot;a chromatography of retention {_fmt(inp.get(&#x27;retention_time&#x27;))} and void {_fmt(inp.get(&#x27;void_time&#x27;))} with peak width {_fmt(inp.get(&#x27;peak_width&#x27;))} on a column of {_fmt(inp.get(&#x27;column_length&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; , f&quot;The plates are sixteen times {_fmt(inp.get(&#x27;retention_time&#x27;))} over {_fmt(inp.get(&#x27;peak_width&#x27;))} squared, which is {_fmt(res[&#x27;plates&#x27;])}.&quot; , f&quot;The plate height is {_fmt(inp.get(&#x27;column_length&#x27;))} over {_fmt(res[&#x27;plates&#x27;])}, which is {_fmt(res[&#x27;plate_height&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the plates the other way: the plates per centimetre times the column length is {_fmt(_r5(res[&#x27;plates_per_cm&#x27;] * res[&#x27;column_length&#x27;]))}, which is the plates.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;plates_per_cm&quot;] * res[&quot;column_length&quot;]) - res[&quot;plates&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity factor {_fmt(res[&#x27;capacity_factor&#x27;])}&quot;, f&quot;plates {_fmt(res[&#x27;plates&#x27;])}&quot;, f&quot;plate height {_fmt(res[&#x27;plate_height&#x27;])}&quot;, f&quot;plates per centimetre {_fmt(res[&#x27;plates_per_cm&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rt = rng.randrange(0, 100000001) / 100
+        w = rng.randrange(1, 100000001) / 100
+        if 16 * (rt / w) ** 2 &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded runs: {over} with more than one thousand plates and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;retention_time&#x27;: 10, &#x27;void_time&#x27;: 2, &#x27;peak_width&#x27;: 0.5, &#x27;column_length&#x27;: 25}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a chromatography of retention 10 and void 2 with peak width 0.50000 on a column of 25 gives capacity factor 4, plates 6400, plate height 0.00391, plates per centimetre 256.
+Equation: The capacity factor is 10 minus 2 over 2, which is 4.
+Second way: Check the plates the other way: the plates per centimetre times the column length is 6400, which is the plates.
+The two ways agree: True.</pre></li><li><h2>A Chromatography Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A chromatography calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. a chromatography of retention 15 and void 3 with peak width 0.75000 on a column of 37.50000 gives capacity factor 4, plates 6400, plate height 0.00586, plates per centimetre 170.66667.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre># chromatography-calculator-signature record 16: A Chromatography Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rt = inp.get(&quot;retention_time&quot;)
+    t0 = inp.get(&quot;void_time&quot;)
+    w = inp.get(&quot;peak_width&quot;)
+    l = inp.get(&quot;column_length&quot;)
+    if not _is_num(rt) or rt &lt; 0 or rt &gt; 1000000:
+        return {&quot;error&quot;: &quot;The retention time must be a number from zero to one million.&quot;}
+    if not _is_num(t0) or t0 &lt; 0 or t0 &gt; 1000000:
+        return {&quot;error&quot;: &quot;The void time must be a number from zero to one million.&quot;}
+    if t0 &gt; rt:
+        return {&quot;error&quot;: &quot;The void time must not exceed the retention time.&quot;}
+    if not _is_num(w) or w &lt; 0 or w &gt; 1000000:
+        return {&quot;error&quot;: &quot;The peak width must be a number from zero to one million.&quot;}
+    if not _is_num(l) or l &lt;= 0 or l &gt; 1000000:
+        return {&quot;error&quot;: &quot;The column length must be a number greater than zero and no more than one million.&quot;}
+    cf = _r5((rt - t0) / t0) if t0 != 0 else 0.0
+    plates = _r5(16 * (rt / w) ** 2) if w != 0 else 0.0
+    hetp = _r5(l / plates) if plates != 0 else 0.0
+    ppcm = _r5(plates / l)
+    return {&quot;retention_time&quot;: rt, &quot;void_time&quot;: t0,
+            &quot;peak_width&quot;: w, &quot;column_length&quot;: l,
+            &quot;capacity_factor&quot;: cf, &quot;plates&quot;: plates,
+            &quot;plate_height&quot;: hetp, &quot;plates_per_cm&quot;: ppcm}
+def _inputs_phrase(inp):
+    return f&quot;a chromatography of retention {_fmt(inp.get(&#x27;retention_time&#x27;))} and void {_fmt(inp.get(&#x27;void_time&#x27;))} with peak width {_fmt(inp.get(&#x27;peak_width&#x27;))} on a column of {_fmt(inp.get(&#x27;column_length&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; , f&quot;The plates are sixteen times {_fmt(inp.get(&#x27;retention_time&#x27;))} over {_fmt(inp.get(&#x27;peak_width&#x27;))} squared, which is {_fmt(res[&#x27;plates&#x27;])}.&quot; , f&quot;The plate height is {_fmt(inp.get(&#x27;column_length&#x27;))} over {_fmt(res[&#x27;plates&#x27;])}, which is {_fmt(res[&#x27;plate_height&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the plates the other way: the plates per centimetre times the column length is {_fmt(_r5(res[&#x27;plates_per_cm&#x27;] * res[&#x27;column_length&#x27;]))}, which is the plates.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;plates_per_cm&quot;] * res[&quot;column_length&quot;]) - res[&quot;plates&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity factor {_fmt(res[&#x27;capacity_factor&#x27;])}&quot;, f&quot;plates {_fmt(res[&#x27;plates&#x27;])}&quot;, f&quot;plate height {_fmt(res[&#x27;plate_height&#x27;])}&quot;, f&quot;plates per centimetre {_fmt(res[&#x27;plates_per_cm&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rt = rng.randrange(0, 100000001) / 100
+        w = rng.randrange(1, 100000001) / 100
+        if 16 * (rt / w) ** 2 &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded runs: {over} with more than one thousand plates and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;retention_time&#x27;: 15, &#x27;void_time&#x27;: 3, &#x27;peak_width&#x27;: 0.75, &#x27;column_length&#x27;: 37.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a chromatography of retention 15 and void 3 with peak width 0.75000 on a column of 37.50000 gives capacity factor 4, plates 6400, plate height 0.00586, plates per centimetre 170.66667.
+Equation: The capacity factor is 15 minus 3 over 3, which is 4.</pre></li><li><h2>The Plates, Once More</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the plates, once more of a chromatography calculator: the inputs below give the plates, once more step by step. a chromatography of retention 40 and void 8 with peak width 2 on a column of 100 gives capacity factor 4, plates 6400, plate height 0.01563, plates per centimetre 64. The focus here is the plates, once more: 6400.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre># chromatography-calculator-signature record 17: The Plates, Once More
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rt = inp.get(&quot;retention_time&quot;)
+    t0 = inp.get(&quot;void_time&quot;)
+    w = inp.get(&quot;peak_width&quot;)
+    l = inp.get(&quot;column_length&quot;)
+    if not _is_num(rt) or rt &lt; 0 or rt &gt; 1000000:
+        return {&quot;error&quot;: &quot;The retention time must be a number from zero to one million.&quot;}
+    if not _is_num(t0) or t0 &lt; 0 or t0 &gt; 1000000:
+        return {&quot;error&quot;: &quot;The void time must be a number from zero to one million.&quot;}
+    if t0 &gt; rt:
+        return {&quot;error&quot;: &quot;The void time must not exceed the retention time.&quot;}
+    if not _is_num(w) or w &lt; 0 or w &gt; 1000000:
+        return {&quot;error&quot;: &quot;The peak width must be a number from zero to one million.&quot;}
+    if not _is_num(l) or l &lt;= 0 or l &gt; 1000000:
+        return {&quot;error&quot;: &quot;The column length must be a number greater than zero and no more than one million.&quot;}
+    cf = _r5((rt - t0) / t0) if t0 != 0 else 0.0
+    plates = _r5(16 * (rt / w) ** 2) if w != 0 else 0.0
+    hetp = _r5(l / plates) if plates != 0 else 0.0
+    ppcm = _r5(plates / l)
+    return {&quot;retention_time&quot;: rt, &quot;void_time&quot;: t0,
+            &quot;peak_width&quot;: w, &quot;column_length&quot;: l,
+            &quot;capacity_factor&quot;: cf, &quot;plates&quot;: plates,
+            &quot;plate_height&quot;: hetp, &quot;plates_per_cm&quot;: ppcm}
+def _inputs_phrase(inp):
+    return f&quot;a chromatography of retention {_fmt(inp.get(&#x27;retention_time&#x27;))} and void {_fmt(inp.get(&#x27;void_time&#x27;))} with peak width {_fmt(inp.get(&#x27;peak_width&#x27;))} on a column of {_fmt(inp.get(&#x27;column_length&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; , f&quot;The plates are sixteen times {_fmt(inp.get(&#x27;retention_time&#x27;))} over {_fmt(inp.get(&#x27;peak_width&#x27;))} squared, which is {_fmt(res[&#x27;plates&#x27;])}.&quot; , f&quot;The plate height is {_fmt(inp.get(&#x27;column_length&#x27;))} over {_fmt(res[&#x27;plates&#x27;])}, which is {_fmt(res[&#x27;plate_height&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the plates the other way: the plates per centimetre times the column length is {_fmt(_r5(res[&#x27;plates_per_cm&#x27;] * res[&#x27;column_length&#x27;]))}, which is the plates.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;plates_per_cm&quot;] * res[&quot;column_length&quot;]) - res[&quot;plates&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity factor {_fmt(res[&#x27;capacity_factor&#x27;])}&quot;, f&quot;plates {_fmt(res[&#x27;plates&#x27;])}&quot;, f&quot;plate height {_fmt(res[&#x27;plate_height&#x27;])}&quot;, f&quot;plates per centimetre {_fmt(res[&#x27;plates_per_cm&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rt = rng.randrange(0, 100000001) / 100
+        w = rng.randrange(1, 100000001) / 100
+        if 16 * (rt / w) ** 2 &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded runs: {over} with more than one thousand plates and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;retention_time&#x27;: 40, &#x27;void_time&#x27;: 8, &#x27;peak_width&#x27;: 2, &#x27;column_length&#x27;: 100}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;plates, once more&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;plates&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a chromatography of retention 40 and void 8 with peak width 2 on a column of 100 gives capacity factor 4, plates 6400, plate height 0.01563, plates per centimetre 64.
+Equation: The capacity factor is 40 minus 8 over 8, which is 4.
+Focus: The focus here is the plates, once more: 6400.</pre></li><li><h2>A Longer Run</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. a chromatography of retention 100 and void 20 with peak width 5 on a column of 250 gives capacity factor 4, plates 6400, plate height 0.03906, plates per centimetre 25.60000.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre># chromatography-calculator-signature record 18: A Longer Run
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rt = inp.get(&quot;retention_time&quot;)
+    t0 = inp.get(&quot;void_time&quot;)
+    w = inp.get(&quot;peak_width&quot;)
+    l = inp.get(&quot;column_length&quot;)
+    if not _is_num(rt) or rt &lt; 0 or rt &gt; 1000000:
+        return {&quot;error&quot;: &quot;The retention time must be a number from zero to one million.&quot;}
+    if not _is_num(t0) or t0 &lt; 0 or t0 &gt; 1000000:
+        return {&quot;error&quot;: &quot;The void time must be a number from zero to one million.&quot;}
+    if t0 &gt; rt:
+        return {&quot;error&quot;: &quot;The void time must not exceed the retention time.&quot;}
+    if not _is_num(w) or w &lt; 0 or w &gt; 1000000:
+        return {&quot;error&quot;: &quot;The peak width must be a number from zero to one million.&quot;}
+    if not _is_num(l) or l &lt;= 0 or l &gt; 1000000:
+        return {&quot;error&quot;: &quot;The column length must be a number greater than zero and no more than one million.&quot;}
+    cf = _r5((rt - t0) / t0) if t0 != 0 else 0.0
+    plates = _r5(16 * (rt / w) ** 2) if w != 0 else 0.0
+    hetp = _r5(l / plates) if plates != 0 else 0.0
+    ppcm = _r5(plates / l)
+    return {&quot;retention_time&quot;: rt, &quot;void_time&quot;: t0,
+            &quot;peak_width&quot;: w, &quot;column_length&quot;: l,
+            &quot;capacity_factor&quot;: cf, &quot;plates&quot;: plates,
+            &quot;plate_height&quot;: hetp, &quot;plates_per_cm&quot;: ppcm}
+def _inputs_phrase(inp):
+    return f&quot;a chromatography of retention {_fmt(inp.get(&#x27;retention_time&#x27;))} and void {_fmt(inp.get(&#x27;void_time&#x27;))} with peak width {_fmt(inp.get(&#x27;peak_width&#x27;))} on a column of {_fmt(inp.get(&#x27;column_length&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; , f&quot;The plates are sixteen times {_fmt(inp.get(&#x27;retention_time&#x27;))} over {_fmt(inp.get(&#x27;peak_width&#x27;))} squared, which is {_fmt(res[&#x27;plates&#x27;])}.&quot; , f&quot;The plate height is {_fmt(inp.get(&#x27;column_length&#x27;))} over {_fmt(res[&#x27;plates&#x27;])}, which is {_fmt(res[&#x27;plate_height&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the plates the other way: the plates per centimetre times the column length is {_fmt(_r5(res[&#x27;plates_per_cm&#x27;] * res[&#x27;column_length&#x27;]))}, which is the plates.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;plates_per_cm&quot;] * res[&quot;column_length&quot;]) - res[&quot;plates&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity factor {_fmt(res[&#x27;capacity_factor&#x27;])}&quot;, f&quot;plates {_fmt(res[&#x27;plates&#x27;])}&quot;, f&quot;plate height {_fmt(res[&#x27;plate_height&#x27;])}&quot;, f&quot;plates per centimetre {_fmt(res[&#x27;plates_per_cm&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rt = rng.randrange(0, 100000001) / 100
+        w = rng.randrange(1, 100000001) / 100
+        if 16 * (rt / w) ** 2 &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded runs: {over} with more than one thousand plates and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;retention_time&#x27;: 100, &#x27;void_time&#x27;: 20, &#x27;peak_width&#x27;: 5, &#x27;column_length&#x27;: 250}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a chromatography of retention 100 and void 20 with peak width 5 on a column of 250 gives capacity factor 4, plates 6400, plate height 0.03906, plates per centimetre 25.60000.
+Equation: The capacity factor is 100 minus 20 over 20, which is 4.</pre></li><li><h2>The Run Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. a chromatography of retention 20 and void 4 with peak width 1 on a column of 50 gives capacity factor 4, plates 6400, plate height 0.00781, plates per centimetre 128. Each input is twice the textbook input.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre># chromatography-calculator-signature record 19: The Run Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rt = inp.get(&quot;retention_time&quot;)
+    t0 = inp.get(&quot;void_time&quot;)
+    w = inp.get(&quot;peak_width&quot;)
+    l = inp.get(&quot;column_length&quot;)
+    if not _is_num(rt) or rt &lt; 0 or rt &gt; 1000000:
+        return {&quot;error&quot;: &quot;The retention time must be a number from zero to one million.&quot;}
+    if not _is_num(t0) or t0 &lt; 0 or t0 &gt; 1000000:
+        return {&quot;error&quot;: &quot;The void time must be a number from zero to one million.&quot;}
+    if t0 &gt; rt:
+        return {&quot;error&quot;: &quot;The void time must not exceed the retention time.&quot;}
+    if not _is_num(w) or w &lt; 0 or w &gt; 1000000:
+        return {&quot;error&quot;: &quot;The peak width must be a number from zero to one million.&quot;}
+    if not _is_num(l) or l &lt;= 0 or l &gt; 1000000:
+        return {&quot;error&quot;: &quot;The column length must be a number greater than zero and no more than one million.&quot;}
+    cf = _r5((rt - t0) / t0) if t0 != 0 else 0.0
+    plates = _r5(16 * (rt / w) ** 2) if w != 0 else 0.0
+    hetp = _r5(l / plates) if plates != 0 else 0.0
+    ppcm = _r5(plates / l)
+    return {&quot;retention_time&quot;: rt, &quot;void_time&quot;: t0,
+            &quot;peak_width&quot;: w, &quot;column_length&quot;: l,
+            &quot;capacity_factor&quot;: cf, &quot;plates&quot;: plates,
+            &quot;plate_height&quot;: hetp, &quot;plates_per_cm&quot;: ppcm}
+def _inputs_phrase(inp):
+    return f&quot;a chromatography of retention {_fmt(inp.get(&#x27;retention_time&#x27;))} and void {_fmt(inp.get(&#x27;void_time&#x27;))} with peak width {_fmt(inp.get(&#x27;peak_width&#x27;))} on a column of {_fmt(inp.get(&#x27;column_length&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; , f&quot;The plates are sixteen times {_fmt(inp.get(&#x27;retention_time&#x27;))} over {_fmt(inp.get(&#x27;peak_width&#x27;))} squared, which is {_fmt(res[&#x27;plates&#x27;])}.&quot; , f&quot;The plate height is {_fmt(inp.get(&#x27;column_length&#x27;))} over {_fmt(res[&#x27;plates&#x27;])}, which is {_fmt(res[&#x27;plate_height&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the plates the other way: the plates per centimetre times the column length is {_fmt(_r5(res[&#x27;plates_per_cm&#x27;] * res[&#x27;column_length&#x27;]))}, which is the plates.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;plates_per_cm&quot;] * res[&quot;column_length&quot;]) - res[&quot;plates&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity factor {_fmt(res[&#x27;capacity_factor&#x27;])}&quot;, f&quot;plates {_fmt(res[&#x27;plates&#x27;])}&quot;, f&quot;plate height {_fmt(res[&#x27;plate_height&#x27;])}&quot;, f&quot;plates per centimetre {_fmt(res[&#x27;plates_per_cm&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rt = rng.randrange(0, 100000001) / 100
+        w = rng.randrange(1, 100000001) / 100
+        if 16 * (rt / w) ** 2 &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded runs: {over} with more than one thousand plates and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;retention_time&#x27;: 20, &#x27;void_time&#x27;: 4, &#x27;peak_width&#x27;: 1, &#x27;column_length&#x27;: 50}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a chromatography of retention 20 and void 4 with peak width 1 on a column of 50 gives capacity factor 4, plates 6400, plate height 0.00781, plates per centimetre 128.
+Equation: The capacity factor is 20 minus 4 over 4, which is 4.
+Each input is twice the textbook input.</pre></li><li><h2>The Run Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. a chromatography of retention 5 and void 1 with peak width 0.25000 on a column of 12.50000 gives capacity factor 4, plates 6400, plate height 0.00195, plates per centimetre 512. Each input is half the textbook input.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre># chromatography-calculator-signature record 20: The Run Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rt = inp.get(&quot;retention_time&quot;)
+    t0 = inp.get(&quot;void_time&quot;)
+    w = inp.get(&quot;peak_width&quot;)
+    l = inp.get(&quot;column_length&quot;)
+    if not _is_num(rt) or rt &lt; 0 or rt &gt; 1000000:
+        return {&quot;error&quot;: &quot;The retention time must be a number from zero to one million.&quot;}
+    if not _is_num(t0) or t0 &lt; 0 or t0 &gt; 1000000:
+        return {&quot;error&quot;: &quot;The void time must be a number from zero to one million.&quot;}
+    if t0 &gt; rt:
+        return {&quot;error&quot;: &quot;The void time must not exceed the retention time.&quot;}
+    if not _is_num(w) or w &lt; 0 or w &gt; 1000000:
+        return {&quot;error&quot;: &quot;The peak width must be a number from zero to one million.&quot;}
+    if not _is_num(l) or l &lt;= 0 or l &gt; 1000000:
+        return {&quot;error&quot;: &quot;The column length must be a number greater than zero and no more than one million.&quot;}
+    cf = _r5((rt - t0) / t0) if t0 != 0 else 0.0
+    plates = _r5(16 * (rt / w) ** 2) if w != 0 else 0.0
+    hetp = _r5(l / plates) if plates != 0 else 0.0
+    ppcm = _r5(plates / l)
+    return {&quot;retention_time&quot;: rt, &quot;void_time&quot;: t0,
+            &quot;peak_width&quot;: w, &quot;column_length&quot;: l,
+            &quot;capacity_factor&quot;: cf, &quot;plates&quot;: plates,
+            &quot;plate_height&quot;: hetp, &quot;plates_per_cm&quot;: ppcm}
+def _inputs_phrase(inp):
+    return f&quot;a chromatography of retention {_fmt(inp.get(&#x27;retention_time&#x27;))} and void {_fmt(inp.get(&#x27;void_time&#x27;))} with peak width {_fmt(inp.get(&#x27;peak_width&#x27;))} on a column of {_fmt(inp.get(&#x27;column_length&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; , f&quot;The plates are sixteen times {_fmt(inp.get(&#x27;retention_time&#x27;))} over {_fmt(inp.get(&#x27;peak_width&#x27;))} squared, which is {_fmt(res[&#x27;plates&#x27;])}.&quot; , f&quot;The plate height is {_fmt(inp.get(&#x27;column_length&#x27;))} over {_fmt(res[&#x27;plates&#x27;])}, which is {_fmt(res[&#x27;plate_height&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the plates the other way: the plates per centimetre times the column length is {_fmt(_r5(res[&#x27;plates_per_cm&#x27;] * res[&#x27;column_length&#x27;]))}, which is the plates.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;plates_per_cm&quot;] * res[&quot;column_length&quot;]) - res[&quot;plates&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity factor {_fmt(res[&#x27;capacity_factor&#x27;])}&quot;, f&quot;plates {_fmt(res[&#x27;plates&#x27;])}&quot;, f&quot;plate height {_fmt(res[&#x27;plate_height&#x27;])}&quot;, f&quot;plates per centimetre {_fmt(res[&#x27;plates_per_cm&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rt = rng.randrange(0, 100000001) / 100
+        w = rng.randrange(1, 100000001) / 100
+        if 16 * (rt / w) ** 2 &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded runs: {over} with more than one thousand plates and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;retention_time&#x27;: 5, &#x27;void_time&#x27;: 1, &#x27;peak_width&#x27;: 0.25, &#x27;column_length&#x27;: 12.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a chromatography of retention 5 and void 1 with peak width 0.25000 on a column of 12.50000 gives capacity factor 4, plates 6400, plate height 0.00195, plates per centimetre 512.
+Equation: The capacity factor is 5 minus 1 over 1, which is 4.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Chromatography Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded chromatography calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded runs: 9 with more than one thousand plates and 91 at or under it.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre># chromatography-calculator-signature record 21: A Hundred Chromatography Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rt = inp.get(&quot;retention_time&quot;)
+    t0 = inp.get(&quot;void_time&quot;)
+    w = inp.get(&quot;peak_width&quot;)
+    l = inp.get(&quot;column_length&quot;)
+    if not _is_num(rt) or rt &lt; 0 or rt &gt; 1000000:
+        return {&quot;error&quot;: &quot;The retention time must be a number from zero to one million.&quot;}
+    if not _is_num(t0) or t0 &lt; 0 or t0 &gt; 1000000:
+        return {&quot;error&quot;: &quot;The void time must be a number from zero to one million.&quot;}
+    if t0 &gt; rt:
+        return {&quot;error&quot;: &quot;The void time must not exceed the retention time.&quot;}
+    if not _is_num(w) or w &lt; 0 or w &gt; 1000000:
+        return {&quot;error&quot;: &quot;The peak width must be a number from zero to one million.&quot;}
+    if not _is_num(l) or l &lt;= 0 or l &gt; 1000000:
+        return {&quot;error&quot;: &quot;The column length must be a number greater than zero and no more than one million.&quot;}
+    cf = _r5((rt - t0) / t0) if t0 != 0 else 0.0
+    plates = _r5(16 * (rt / w) ** 2) if w != 0 else 0.0
+    hetp = _r5(l / plates) if plates != 0 else 0.0
+    ppcm = _r5(plates / l)
+    return {&quot;retention_time&quot;: rt, &quot;void_time&quot;: t0,
+            &quot;peak_width&quot;: w, &quot;column_length&quot;: l,
+            &quot;capacity_factor&quot;: cf, &quot;plates&quot;: plates,
+            &quot;plate_height&quot;: hetp, &quot;plates_per_cm&quot;: ppcm}
+def _inputs_phrase(inp):
+    return f&quot;a chromatography of retention {_fmt(inp.get(&#x27;retention_time&#x27;))} and void {_fmt(inp.get(&#x27;void_time&#x27;))} with peak width {_fmt(inp.get(&#x27;peak_width&#x27;))} on a column of {_fmt(inp.get(&#x27;column_length&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; , f&quot;The plates are sixteen times {_fmt(inp.get(&#x27;retention_time&#x27;))} over {_fmt(inp.get(&#x27;peak_width&#x27;))} squared, which is {_fmt(res[&#x27;plates&#x27;])}.&quot; , f&quot;The plate height is {_fmt(inp.get(&#x27;column_length&#x27;))} over {_fmt(res[&#x27;plates&#x27;])}, which is {_fmt(res[&#x27;plate_height&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the plates the other way: the plates per centimetre times the column length is {_fmt(_r5(res[&#x27;plates_per_cm&#x27;] * res[&#x27;column_length&#x27;]))}, which is the plates.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;plates_per_cm&quot;] * res[&quot;column_length&quot;]) - res[&quot;plates&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity factor {_fmt(res[&#x27;capacity_factor&#x27;])}&quot;, f&quot;plates {_fmt(res[&#x27;plates&#x27;])}&quot;, f&quot;plate height {_fmt(res[&#x27;plate_height&#x27;])}&quot;, f&quot;plates per centimetre {_fmt(res[&#x27;plates_per_cm&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rt = rng.randrange(0, 100000001) / 100
+        w = rng.randrange(1, 100000001) / 100
+        if 16 * (rt / w) ** 2 &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded runs: {over} with more than one thousand plates and {100 - over} at or under it.&#x27;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded runs: 9 with more than one thousand plates and 91 at or under it.</pre></li><li><h2>A Final Chromatography Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final chromatography calculator gathers every measure at once, so the whole calculator can be seen in one worked example. a chromatography of retention 10 and void 2 with peak width 0.50000 on a column of 25 gives capacity factor 4, plates 6400, plate height 0.00391, plates per centimetre 256. All measures above come from the same inputs.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre># chromatography-calculator-signature record 22: A Final Chromatography Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rt = inp.get(&quot;retention_time&quot;)
+    t0 = inp.get(&quot;void_time&quot;)
+    w = inp.get(&quot;peak_width&quot;)
+    l = inp.get(&quot;column_length&quot;)
+    if not _is_num(rt) or rt &lt; 0 or rt &gt; 1000000:
+        return {&quot;error&quot;: &quot;The retention time must be a number from zero to one million.&quot;}
+    if not _is_num(t0) or t0 &lt; 0 or t0 &gt; 1000000:
+        return {&quot;error&quot;: &quot;The void time must be a number from zero to one million.&quot;}
+    if t0 &gt; rt:
+        return {&quot;error&quot;: &quot;The void time must not exceed the retention time.&quot;}
+    if not _is_num(w) or w &lt; 0 or w &gt; 1000000:
+        return {&quot;error&quot;: &quot;The peak width must be a number from zero to one million.&quot;}
+    if not _is_num(l) or l &lt;= 0 or l &gt; 1000000:
+        return {&quot;error&quot;: &quot;The column length must be a number greater than zero and no more than one million.&quot;}
+    cf = _r5((rt - t0) / t0) if t0 != 0 else 0.0
+    plates = _r5(16 * (rt / w) ** 2) if w != 0 else 0.0
+    hetp = _r5(l / plates) if plates != 0 else 0.0
+    ppcm = _r5(plates / l)
+    return {&quot;retention_time&quot;: rt, &quot;void_time&quot;: t0,
+            &quot;peak_width&quot;: w, &quot;column_length&quot;: l,
+            &quot;capacity_factor&quot;: cf, &quot;plates&quot;: plates,
+            &quot;plate_height&quot;: hetp, &quot;plates_per_cm&quot;: ppcm}
+def _inputs_phrase(inp):
+    return f&quot;a chromatography of retention {_fmt(inp.get(&#x27;retention_time&#x27;))} and void {_fmt(inp.get(&#x27;void_time&#x27;))} with peak width {_fmt(inp.get(&#x27;peak_width&#x27;))} on a column of {_fmt(inp.get(&#x27;column_length&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; , f&quot;The plates are sixteen times {_fmt(inp.get(&#x27;retention_time&#x27;))} over {_fmt(inp.get(&#x27;peak_width&#x27;))} squared, which is {_fmt(res[&#x27;plates&#x27;])}.&quot; , f&quot;The plate height is {_fmt(inp.get(&#x27;column_length&#x27;))} over {_fmt(res[&#x27;plates&#x27;])}, which is {_fmt(res[&#x27;plate_height&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the plates the other way: the plates per centimetre times the column length is {_fmt(_r5(res[&#x27;plates_per_cm&#x27;] * res[&#x27;column_length&#x27;]))}, which is the plates.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;plates_per_cm&quot;] * res[&quot;column_length&quot;]) - res[&quot;plates&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity factor {_fmt(res[&#x27;capacity_factor&#x27;])}&quot;, f&quot;plates {_fmt(res[&#x27;plates&#x27;])}&quot;, f&quot;plate height {_fmt(res[&#x27;plate_height&#x27;])}&quot;, f&quot;plates per centimetre {_fmt(res[&#x27;plates_per_cm&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rt = rng.randrange(0, 100000001) / 100
+        w = rng.randrange(1, 100000001) / 100
+        if 16 * (rt / w) ** 2 &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded runs: {over} with more than one thousand plates and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;retention_time&#x27;: 10, &#x27;void_time&#x27;: 2, &#x27;peak_width&#x27;: 0.5, &#x27;column_length&#x27;: 25}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a chromatography of retention 10 and void 2 with peak width 0.50000 on a column of 25 gives capacity factor 4, plates 6400, plate height 0.00391, plates per centimetre 256.
+Equation: The capacity factor is 10 minus 2 over 2, which is 4.
+All measures above come from the same inputs.</pre></li><li><h2>The Chromatography Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. a chromatography of retention 10 and void 2 with peak width 0.50000 on a column of 25 gives capacity factor 4, plates 6400, plate height 0.00391, plates per centimetre 256. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre># chromatography-calculator-signature record 23: The Chromatography Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    rt = inp.get(&quot;retention_time&quot;)
+    t0 = inp.get(&quot;void_time&quot;)
+    w = inp.get(&quot;peak_width&quot;)
+    l = inp.get(&quot;column_length&quot;)
+    if not _is_num(rt) or rt &lt; 0 or rt &gt; 1000000:
+        return {&quot;error&quot;: &quot;The retention time must be a number from zero to one million.&quot;}
+    if not _is_num(t0) or t0 &lt; 0 or t0 &gt; 1000000:
+        return {&quot;error&quot;: &quot;The void time must be a number from zero to one million.&quot;}
+    if t0 &gt; rt:
+        return {&quot;error&quot;: &quot;The void time must not exceed the retention time.&quot;}
+    if not _is_num(w) or w &lt; 0 or w &gt; 1000000:
+        return {&quot;error&quot;: &quot;The peak width must be a number from zero to one million.&quot;}
+    if not _is_num(l) or l &lt;= 0 or l &gt; 1000000:
+        return {&quot;error&quot;: &quot;The column length must be a number greater than zero and no more than one million.&quot;}
+    cf = _r5((rt - t0) / t0) if t0 != 0 else 0.0
+    plates = _r5(16 * (rt / w) ** 2) if w != 0 else 0.0
+    hetp = _r5(l / plates) if plates != 0 else 0.0
+    ppcm = _r5(plates / l)
+    return {&quot;retention_time&quot;: rt, &quot;void_time&quot;: t0,
+            &quot;peak_width&quot;: w, &quot;column_length&quot;: l,
+            &quot;capacity_factor&quot;: cf, &quot;plates&quot;: plates,
+            &quot;plate_height&quot;: hetp, &quot;plates_per_cm&quot;: ppcm}
+def _inputs_phrase(inp):
+    return f&quot;a chromatography of retention {_fmt(inp.get(&#x27;retention_time&#x27;))} and void {_fmt(inp.get(&#x27;void_time&#x27;))} with peak width {_fmt(inp.get(&#x27;peak_width&#x27;))} on a column of {_fmt(inp.get(&#x27;column_length&#x27;))}&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The capacity factor is {_fmt(inp.get(&#x27;retention_time&#x27;))} minus {_fmt(inp.get(&#x27;void_time&#x27;))} over {_fmt(inp.get(&#x27;void_time&#x27;))}, which is {_fmt(res[&#x27;capacity_factor&#x27;])}.&quot; , f&quot;The plates are sixteen times {_fmt(inp.get(&#x27;retention_time&#x27;))} over {_fmt(inp.get(&#x27;peak_width&#x27;))} squared, which is {_fmt(res[&#x27;plates&#x27;])}.&quot; , f&quot;The plate height is {_fmt(inp.get(&#x27;column_length&#x27;))} over {_fmt(res[&#x27;plates&#x27;])}, which is {_fmt(res[&#x27;plate_height&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the plates the other way: the plates per centimetre times the column length is {_fmt(_r5(res[&#x27;plates_per_cm&#x27;] * res[&#x27;column_length&#x27;]))}, which is the plates.&quot; 
+def alt_agrees(inp, res):
+    return abs(_r5(res[&quot;plates_per_cm&quot;] * res[&quot;column_length&quot;]) - res[&quot;plates&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;capacity factor {_fmt(res[&#x27;capacity_factor&#x27;])}&quot;, f&quot;plates {_fmt(res[&#x27;plates&#x27;])}&quot;, f&quot;plate height {_fmt(res[&#x27;plate_height&#x27;])}&quot;, f&quot;plates per centimetre {_fmt(res[&#x27;plates_per_cm&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        rt = rng.randrange(0, 100000001) / 100
+        w = rng.randrange(1, 100000001) / 100
+        if 16 * (rt / w) ** 2 &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded runs: {over} with more than one thousand plates and {100 - over} at or under it.&#x27;
+
+inputs = {&#x27;retention_time&#x27;: 10, &#x27;void_time&#x27;: 2, &#x27;peak_width&#x27;: 0.5, &#x27;column_length&#x27;: 25}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a chromatography of retention 10 and void 2 with peak width 0.50000 on a column of 25 gives capacity factor 4, plates 6400, plate height 0.00391, plates per centimetre 256.
+Equation: The capacity factor is 10 minus 2 over 2, which is 4.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Chromatography Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole chromatography calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A Chromatography Calculator Is; The Capacity Factor; The Plates; The Plate Height; A Swift Peak; A Rejected Input; The Longest Column; A Large Chromatography Calculator; A Small Chromatography Calculator; A Whole-Number Chromatography Calculator; A Decimal Run; The Plates Per Centimetre; The Capacity Factor, Again; Checking by Hand; Two Ways to the Same Answer; A Chromatography Calculator in the Workshop; The Plates, Once More; A Longer Run; The Run Doubled; The Run Halved; A Hundred Chromatography Calculators; A Final Chromatography Calculator; The Chromatography Calculator&#x27;s Limit.</p><p><b>Math proof:</b> Capacity factor is the retention minus the void over the void. Plates are sixteen times the retention over the peak width squared. Plate height is the column length over the plates. Plates per centimetre are the plates over the column length. The plates per centimetre times the column length returns the plates, which is how the answers are checked.</p><p><b>Science proof:</b> Chromatography is a race through a column: each substance lingers its own time, and the sharpness of its peak says how cleanly it was separated. The calculator counts the plates that did the separating.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A Chromatography Calculator Is; last: The Chromatography Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A Chromatography Calculator Is; last: The Chromatography Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

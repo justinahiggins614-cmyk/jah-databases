@@ -1,0 +1,3164 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Database Scaling Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The Database Scaling Calculator Database (Public)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. A database scaling calculator works out how a database grows from its current rows, daily growth, day count, and shard count: the growth rows, projected rows, growth factor, rows per shard, and days to double. It runs entirely in the browser, with no sign-in and no payment, and each answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/database-scaling-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What A Database Scaling Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One database scaling calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. A database of 1000000 rows growing by 50000 rows a day for 30 days over 4 shards gives growth 1500000 rows, projected 2500000 rows, growth factor 2.50000, rows per shard 625000, days to double 20.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre># database-scaling-calculator record 1: What A Database Scaling Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    cur = inp.get(&quot;current_rows&quot;)
+    growth = inp.get(&quot;growth_rows_per_day&quot;)
+    days = inp.get(&quot;days&quot;)
+    shards = inp.get(&quot;shard_count&quot;)
+    if not _is_whole(cur) or cur &lt;= 0:
+        return {&quot;error&quot;: &quot;The current row count must be a whole number larger than zero.&quot;}
+    if not _is_whole(growth) or growth &lt; 0:
+        return {&quot;error&quot;: &quot;The daily growth must be a whole number zero or larger.&quot;}
+    if not _is_whole(days) or days &lt; 0:
+        return {&quot;error&quot;: &quot;The day count must be a whole number zero or larger.&quot;}
+    if not _is_whole(shards) or shards &lt;= 0:
+        return {&quot;error&quot;: &quot;The shard count must be a whole number larger than zero.&quot;}
+    g = growth * days
+    proj = cur + g
+    return {&quot;current_rows&quot;: cur, &quot;growth_rows_per_day&quot;: growth,
+            &quot;days&quot;: days, &quot;shard_count&quot;: shards,
+            &quot;growth_rows&quot;: g,
+            &quot;projected_rows&quot;: proj,
+            &quot;growth_factor&quot;: _r5(proj / cur),
+            &quot;rows_per_shard&quot;: _r5(proj / shards),
+            &quot;days_to_double&quot;: _r5(cur / growth) if growth &gt; 0 else 0}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A database of &quot; + _fmt(res[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(res[&quot;growth_rows_per_day&quot;]) + &quot; rows a day for &quot; +
+            _fmt(res[&quot;days&quot;]) + &quot; days over &quot; + _fmt(res[&quot;shard_count&quot;]) +
+            &quot; shards gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The projected rows are the current rows plus the growth: &quot; +
+            _fmt(res[&quot;current_rows&quot;]) + &quot; plus &quot; + _fmt(res[&quot;growth_rows&quot;]) +
+            &quot;, is &quot; + _fmt(res[&quot;projected_rows&quot;]) + &quot; rows.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A database of {_fmt(inp.get(&#x27;current_rows&#x27;))} rows growing by &quot;
+            f&quot;{_fmt(inp.get(&#x27;growth_rows_per_day&#x27;))} rows a day for {_fmt(inp.get(&#x27;days&#x27;))} &quot;
+            f&quot;days over {_fmt(inp.get(&#x27;shard_count&#x27;))} shards is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A database of &quot; + _fmt(inp[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(inp[&quot;growth_rows_per_day&quot;]) + &quot; rows a day grows by &quot; +
+            _fmt(res[&quot;growth_rows&quot;]) + &quot; rows in &quot; + _fmt(inp[&quot;days&quot;]) + &quot; days.&quot;,
+            &quot;The projected rows are &quot; + _fmt(res[&quot;projected_rows&quot;]) +
+            &quot;, a growth factor of &quot; + _fmt(res[&quot;growth_factor&quot;]) + &quot;.&quot;,
+            &quot;Over &quot; + _fmt(inp[&quot;shard_count&quot;]) + &quot; shards, each shard holds &quot; +
+            _fmt(res[&quot;rows_per_shard&quot;]) + &quot; rows.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The projected rows minus the growth rows is &quot; +
+            _fmt(res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;]) +
+            &quot; rows, the same current count.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;] == res[&quot;current_rows&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;growth {_fmt(res[&#x27;growth_rows&#x27;])} rows&quot;,
+            f&quot;projected {_fmt(res[&#x27;projected_rows&#x27;])} rows&quot;,
+            f&quot;growth factor {_fmt(res[&#x27;growth_factor&#x27;])}&quot;,
+            f&quot;rows per shard {_fmt(res[&#x27;rows_per_shard&#x27;])}&quot;,
+            f&quot;days to double {_fmt(res[&#x27;days_to_double&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        cur = rng.choice([100000, 1000000, 10000000])
+        growth = rng.choice([1000, 10000, 50000, 100000])
+        days = rng.choice([30, 90, 365])
+        if (cur + growth * days) / cur &gt; 2.0:
+            over += 1
+    return f&quot;100 seeded databases: {over} more than doubling and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;current_rows&#x27;: 1000000, &#x27;growth_rows_per_day&#x27;: 50000, &#x27;days&#x27;: 30, &#x27;shard_count&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A database of 1000000 rows growing by 50000 rows a day for 30 days over 4 shards gives growth 1500000 rows, projected 2500000 rows, growth factor 2.50000, rows per shard 625000, days to double 20.
+Equation: The projected rows are the current rows plus the growth: 1000000 plus 1500000, is 2500000 rows.</pre></li><li><h2>The Growth Rows</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the growth rows of a database scaling calculator: the inputs below give the growth rows step by step. A database of 100000 rows growing by 10000 rows a day for 90 days over 2 shards gives growth 900000 rows, projected 1000000 rows, growth factor 10, rows per shard 500000, days to double 10. The focus here is the growth rows: 900000.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre># database-scaling-calculator record 2: The Growth Rows
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    cur = inp.get(&quot;current_rows&quot;)
+    growth = inp.get(&quot;growth_rows_per_day&quot;)
+    days = inp.get(&quot;days&quot;)
+    shards = inp.get(&quot;shard_count&quot;)
+    if not _is_whole(cur) or cur &lt;= 0:
+        return {&quot;error&quot;: &quot;The current row count must be a whole number larger than zero.&quot;}
+    if not _is_whole(growth) or growth &lt; 0:
+        return {&quot;error&quot;: &quot;The daily growth must be a whole number zero or larger.&quot;}
+    if not _is_whole(days) or days &lt; 0:
+        return {&quot;error&quot;: &quot;The day count must be a whole number zero or larger.&quot;}
+    if not _is_whole(shards) or shards &lt;= 0:
+        return {&quot;error&quot;: &quot;The shard count must be a whole number larger than zero.&quot;}
+    g = growth * days
+    proj = cur + g
+    return {&quot;current_rows&quot;: cur, &quot;growth_rows_per_day&quot;: growth,
+            &quot;days&quot;: days, &quot;shard_count&quot;: shards,
+            &quot;growth_rows&quot;: g,
+            &quot;projected_rows&quot;: proj,
+            &quot;growth_factor&quot;: _r5(proj / cur),
+            &quot;rows_per_shard&quot;: _r5(proj / shards),
+            &quot;days_to_double&quot;: _r5(cur / growth) if growth &gt; 0 else 0}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A database of &quot; + _fmt(res[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(res[&quot;growth_rows_per_day&quot;]) + &quot; rows a day for &quot; +
+            _fmt(res[&quot;days&quot;]) + &quot; days over &quot; + _fmt(res[&quot;shard_count&quot;]) +
+            &quot; shards gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The projected rows are the current rows plus the growth: &quot; +
+            _fmt(res[&quot;current_rows&quot;]) + &quot; plus &quot; + _fmt(res[&quot;growth_rows&quot;]) +
+            &quot;, is &quot; + _fmt(res[&quot;projected_rows&quot;]) + &quot; rows.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A database of {_fmt(inp.get(&#x27;current_rows&#x27;))} rows growing by &quot;
+            f&quot;{_fmt(inp.get(&#x27;growth_rows_per_day&#x27;))} rows a day for {_fmt(inp.get(&#x27;days&#x27;))} &quot;
+            f&quot;days over {_fmt(inp.get(&#x27;shard_count&#x27;))} shards is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A database of &quot; + _fmt(inp[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(inp[&quot;growth_rows_per_day&quot;]) + &quot; rows a day grows by &quot; +
+            _fmt(res[&quot;growth_rows&quot;]) + &quot; rows in &quot; + _fmt(inp[&quot;days&quot;]) + &quot; days.&quot;,
+            &quot;The projected rows are &quot; + _fmt(res[&quot;projected_rows&quot;]) +
+            &quot;, a growth factor of &quot; + _fmt(res[&quot;growth_factor&quot;]) + &quot;.&quot;,
+            &quot;Over &quot; + _fmt(inp[&quot;shard_count&quot;]) + &quot; shards, each shard holds &quot; +
+            _fmt(res[&quot;rows_per_shard&quot;]) + &quot; rows.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The projected rows minus the growth rows is &quot; +
+            _fmt(res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;]) +
+            &quot; rows, the same current count.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;] == res[&quot;current_rows&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;growth {_fmt(res[&#x27;growth_rows&#x27;])} rows&quot;,
+            f&quot;projected {_fmt(res[&#x27;projected_rows&#x27;])} rows&quot;,
+            f&quot;growth factor {_fmt(res[&#x27;growth_factor&#x27;])}&quot;,
+            f&quot;rows per shard {_fmt(res[&#x27;rows_per_shard&#x27;])}&quot;,
+            f&quot;days to double {_fmt(res[&#x27;days_to_double&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        cur = rng.choice([100000, 1000000, 10000000])
+        growth = rng.choice([1000, 10000, 50000, 100000])
+        days = rng.choice([30, 90, 365])
+        if (cur + growth * days) / cur &gt; 2.0:
+            over += 1
+    return f&quot;100 seeded databases: {over} more than doubling and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;current_rows&#x27;: 100000, &#x27;growth_rows_per_day&#x27;: 10000, &#x27;days&#x27;: 90, &#x27;shard_count&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;growth rows&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;growth_rows&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A database of 100000 rows growing by 10000 rows a day for 90 days over 2 shards gives growth 900000 rows, projected 1000000 rows, growth factor 10, rows per shard 500000, days to double 10.
+Equation: The projected rows are the current rows plus the growth: 100000 plus 900000, is 1000000 rows.
+Focus: The focus here is the growth rows: 900000.</pre></li><li><h2>The Projected Rows</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the projected rows of a database scaling calculator: the inputs below give the projected rows step by step. A database of 10000000 rows growing by 100000 rows a day for 365 days over 8 shards gives growth 36500000 rows, projected 46500000 rows, growth factor 4.65000, rows per shard 5812500, days to double 100. The focus here is the projected rows: 46500000.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre># database-scaling-calculator record 3: The Projected Rows
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    cur = inp.get(&quot;current_rows&quot;)
+    growth = inp.get(&quot;growth_rows_per_day&quot;)
+    days = inp.get(&quot;days&quot;)
+    shards = inp.get(&quot;shard_count&quot;)
+    if not _is_whole(cur) or cur &lt;= 0:
+        return {&quot;error&quot;: &quot;The current row count must be a whole number larger than zero.&quot;}
+    if not _is_whole(growth) or growth &lt; 0:
+        return {&quot;error&quot;: &quot;The daily growth must be a whole number zero or larger.&quot;}
+    if not _is_whole(days) or days &lt; 0:
+        return {&quot;error&quot;: &quot;The day count must be a whole number zero or larger.&quot;}
+    if not _is_whole(shards) or shards &lt;= 0:
+        return {&quot;error&quot;: &quot;The shard count must be a whole number larger than zero.&quot;}
+    g = growth * days
+    proj = cur + g
+    return {&quot;current_rows&quot;: cur, &quot;growth_rows_per_day&quot;: growth,
+            &quot;days&quot;: days, &quot;shard_count&quot;: shards,
+            &quot;growth_rows&quot;: g,
+            &quot;projected_rows&quot;: proj,
+            &quot;growth_factor&quot;: _r5(proj / cur),
+            &quot;rows_per_shard&quot;: _r5(proj / shards),
+            &quot;days_to_double&quot;: _r5(cur / growth) if growth &gt; 0 else 0}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A database of &quot; + _fmt(res[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(res[&quot;growth_rows_per_day&quot;]) + &quot; rows a day for &quot; +
+            _fmt(res[&quot;days&quot;]) + &quot; days over &quot; + _fmt(res[&quot;shard_count&quot;]) +
+            &quot; shards gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The projected rows are the current rows plus the growth: &quot; +
+            _fmt(res[&quot;current_rows&quot;]) + &quot; plus &quot; + _fmt(res[&quot;growth_rows&quot;]) +
+            &quot;, is &quot; + _fmt(res[&quot;projected_rows&quot;]) + &quot; rows.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A database of {_fmt(inp.get(&#x27;current_rows&#x27;))} rows growing by &quot;
+            f&quot;{_fmt(inp.get(&#x27;growth_rows_per_day&#x27;))} rows a day for {_fmt(inp.get(&#x27;days&#x27;))} &quot;
+            f&quot;days over {_fmt(inp.get(&#x27;shard_count&#x27;))} shards is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A database of &quot; + _fmt(inp[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(inp[&quot;growth_rows_per_day&quot;]) + &quot; rows a day grows by &quot; +
+            _fmt(res[&quot;growth_rows&quot;]) + &quot; rows in &quot; + _fmt(inp[&quot;days&quot;]) + &quot; days.&quot;,
+            &quot;The projected rows are &quot; + _fmt(res[&quot;projected_rows&quot;]) +
+            &quot;, a growth factor of &quot; + _fmt(res[&quot;growth_factor&quot;]) + &quot;.&quot;,
+            &quot;Over &quot; + _fmt(inp[&quot;shard_count&quot;]) + &quot; shards, each shard holds &quot; +
+            _fmt(res[&quot;rows_per_shard&quot;]) + &quot; rows.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The projected rows minus the growth rows is &quot; +
+            _fmt(res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;]) +
+            &quot; rows, the same current count.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;] == res[&quot;current_rows&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;growth {_fmt(res[&#x27;growth_rows&#x27;])} rows&quot;,
+            f&quot;projected {_fmt(res[&#x27;projected_rows&#x27;])} rows&quot;,
+            f&quot;growth factor {_fmt(res[&#x27;growth_factor&#x27;])}&quot;,
+            f&quot;rows per shard {_fmt(res[&#x27;rows_per_shard&#x27;])}&quot;,
+            f&quot;days to double {_fmt(res[&#x27;days_to_double&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        cur = rng.choice([100000, 1000000, 10000000])
+        growth = rng.choice([1000, 10000, 50000, 100000])
+        days = rng.choice([30, 90, 365])
+        if (cur + growth * days) / cur &gt; 2.0:
+            over += 1
+    return f&quot;100 seeded databases: {over} more than doubling and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;current_rows&#x27;: 10000000, &#x27;growth_rows_per_day&#x27;: 100000, &#x27;days&#x27;: 365, &#x27;shard_count&#x27;: 8}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;projected rows&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;projected_rows&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A database of 10000000 rows growing by 100000 rows a day for 365 days over 8 shards gives growth 36500000 rows, projected 46500000 rows, growth factor 4.65000, rows per shard 5812500, days to double 100.
+Equation: The projected rows are the current rows plus the growth: 10000000 plus 36500000, is 46500000 rows.
+Focus: The focus here is the projected rows: 46500000.</pre></li><li><h2>The Growth Factor</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the growth factor of a database scaling calculator: the inputs below give the growth factor step by step. A database of 500000 rows growing by 1000 rows a day for 30 days over 1 shards gives growth 30000 rows, projected 530000 rows, growth factor 1.06000, rows per shard 530000, days to double 500. The focus here is the growth factor: 1.06000.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre># database-scaling-calculator record 4: The Growth Factor
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    cur = inp.get(&quot;current_rows&quot;)
+    growth = inp.get(&quot;growth_rows_per_day&quot;)
+    days = inp.get(&quot;days&quot;)
+    shards = inp.get(&quot;shard_count&quot;)
+    if not _is_whole(cur) or cur &lt;= 0:
+        return {&quot;error&quot;: &quot;The current row count must be a whole number larger than zero.&quot;}
+    if not _is_whole(growth) or growth &lt; 0:
+        return {&quot;error&quot;: &quot;The daily growth must be a whole number zero or larger.&quot;}
+    if not _is_whole(days) or days &lt; 0:
+        return {&quot;error&quot;: &quot;The day count must be a whole number zero or larger.&quot;}
+    if not _is_whole(shards) or shards &lt;= 0:
+        return {&quot;error&quot;: &quot;The shard count must be a whole number larger than zero.&quot;}
+    g = growth * days
+    proj = cur + g
+    return {&quot;current_rows&quot;: cur, &quot;growth_rows_per_day&quot;: growth,
+            &quot;days&quot;: days, &quot;shard_count&quot;: shards,
+            &quot;growth_rows&quot;: g,
+            &quot;projected_rows&quot;: proj,
+            &quot;growth_factor&quot;: _r5(proj / cur),
+            &quot;rows_per_shard&quot;: _r5(proj / shards),
+            &quot;days_to_double&quot;: _r5(cur / growth) if growth &gt; 0 else 0}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A database of &quot; + _fmt(res[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(res[&quot;growth_rows_per_day&quot;]) + &quot; rows a day for &quot; +
+            _fmt(res[&quot;days&quot;]) + &quot; days over &quot; + _fmt(res[&quot;shard_count&quot;]) +
+            &quot; shards gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The projected rows are the current rows plus the growth: &quot; +
+            _fmt(res[&quot;current_rows&quot;]) + &quot; plus &quot; + _fmt(res[&quot;growth_rows&quot;]) +
+            &quot;, is &quot; + _fmt(res[&quot;projected_rows&quot;]) + &quot; rows.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A database of {_fmt(inp.get(&#x27;current_rows&#x27;))} rows growing by &quot;
+            f&quot;{_fmt(inp.get(&#x27;growth_rows_per_day&#x27;))} rows a day for {_fmt(inp.get(&#x27;days&#x27;))} &quot;
+            f&quot;days over {_fmt(inp.get(&#x27;shard_count&#x27;))} shards is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A database of &quot; + _fmt(inp[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(inp[&quot;growth_rows_per_day&quot;]) + &quot; rows a day grows by &quot; +
+            _fmt(res[&quot;growth_rows&quot;]) + &quot; rows in &quot; + _fmt(inp[&quot;days&quot;]) + &quot; days.&quot;,
+            &quot;The projected rows are &quot; + _fmt(res[&quot;projected_rows&quot;]) +
+            &quot;, a growth factor of &quot; + _fmt(res[&quot;growth_factor&quot;]) + &quot;.&quot;,
+            &quot;Over &quot; + _fmt(inp[&quot;shard_count&quot;]) + &quot; shards, each shard holds &quot; +
+            _fmt(res[&quot;rows_per_shard&quot;]) + &quot; rows.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The projected rows minus the growth rows is &quot; +
+            _fmt(res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;]) +
+            &quot; rows, the same current count.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;] == res[&quot;current_rows&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;growth {_fmt(res[&#x27;growth_rows&#x27;])} rows&quot;,
+            f&quot;projected {_fmt(res[&#x27;projected_rows&#x27;])} rows&quot;,
+            f&quot;growth factor {_fmt(res[&#x27;growth_factor&#x27;])}&quot;,
+            f&quot;rows per shard {_fmt(res[&#x27;rows_per_shard&#x27;])}&quot;,
+            f&quot;days to double {_fmt(res[&#x27;days_to_double&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        cur = rng.choice([100000, 1000000, 10000000])
+        growth = rng.choice([1000, 10000, 50000, 100000])
+        days = rng.choice([30, 90, 365])
+        if (cur + growth * days) / cur &gt; 2.0:
+            over += 1
+    return f&quot;100 seeded databases: {over} more than doubling and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;current_rows&#x27;: 500000, &#x27;growth_rows_per_day&#x27;: 1000, &#x27;days&#x27;: 30, &#x27;shard_count&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;growth factor&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;growth_factor&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A database of 500000 rows growing by 1000 rows a day for 30 days over 1 shards gives growth 30000 rows, projected 530000 rows, growth factor 1.06000, rows per shard 530000, days to double 500.
+Equation: The projected rows are the current rows plus the growth: 500000 plus 30000, is 530000 rows.
+Focus: The focus here is the growth factor: 1.06000.</pre></li><li><h2>Zero Growth</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. A database of 1000000 rows growing by 0 rows a day for 30 days over 4 shards gives growth 0 rows, projected 1000000 rows, growth factor 1, rows per shard 250000, days to double 0.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre># database-scaling-calculator record 5: Zero Growth
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    cur = inp.get(&quot;current_rows&quot;)
+    growth = inp.get(&quot;growth_rows_per_day&quot;)
+    days = inp.get(&quot;days&quot;)
+    shards = inp.get(&quot;shard_count&quot;)
+    if not _is_whole(cur) or cur &lt;= 0:
+        return {&quot;error&quot;: &quot;The current row count must be a whole number larger than zero.&quot;}
+    if not _is_whole(growth) or growth &lt; 0:
+        return {&quot;error&quot;: &quot;The daily growth must be a whole number zero or larger.&quot;}
+    if not _is_whole(days) or days &lt; 0:
+        return {&quot;error&quot;: &quot;The day count must be a whole number zero or larger.&quot;}
+    if not _is_whole(shards) or shards &lt;= 0:
+        return {&quot;error&quot;: &quot;The shard count must be a whole number larger than zero.&quot;}
+    g = growth * days
+    proj = cur + g
+    return {&quot;current_rows&quot;: cur, &quot;growth_rows_per_day&quot;: growth,
+            &quot;days&quot;: days, &quot;shard_count&quot;: shards,
+            &quot;growth_rows&quot;: g,
+            &quot;projected_rows&quot;: proj,
+            &quot;growth_factor&quot;: _r5(proj / cur),
+            &quot;rows_per_shard&quot;: _r5(proj / shards),
+            &quot;days_to_double&quot;: _r5(cur / growth) if growth &gt; 0 else 0}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A database of &quot; + _fmt(res[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(res[&quot;growth_rows_per_day&quot;]) + &quot; rows a day for &quot; +
+            _fmt(res[&quot;days&quot;]) + &quot; days over &quot; + _fmt(res[&quot;shard_count&quot;]) +
+            &quot; shards gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The projected rows are the current rows plus the growth: &quot; +
+            _fmt(res[&quot;current_rows&quot;]) + &quot; plus &quot; + _fmt(res[&quot;growth_rows&quot;]) +
+            &quot;, is &quot; + _fmt(res[&quot;projected_rows&quot;]) + &quot; rows.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A database of {_fmt(inp.get(&#x27;current_rows&#x27;))} rows growing by &quot;
+            f&quot;{_fmt(inp.get(&#x27;growth_rows_per_day&#x27;))} rows a day for {_fmt(inp.get(&#x27;days&#x27;))} &quot;
+            f&quot;days over {_fmt(inp.get(&#x27;shard_count&#x27;))} shards is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A database of &quot; + _fmt(inp[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(inp[&quot;growth_rows_per_day&quot;]) + &quot; rows a day grows by &quot; +
+            _fmt(res[&quot;growth_rows&quot;]) + &quot; rows in &quot; + _fmt(inp[&quot;days&quot;]) + &quot; days.&quot;,
+            &quot;The projected rows are &quot; + _fmt(res[&quot;projected_rows&quot;]) +
+            &quot;, a growth factor of &quot; + _fmt(res[&quot;growth_factor&quot;]) + &quot;.&quot;,
+            &quot;Over &quot; + _fmt(inp[&quot;shard_count&quot;]) + &quot; shards, each shard holds &quot; +
+            _fmt(res[&quot;rows_per_shard&quot;]) + &quot; rows.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The projected rows minus the growth rows is &quot; +
+            _fmt(res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;]) +
+            &quot; rows, the same current count.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;] == res[&quot;current_rows&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;growth {_fmt(res[&#x27;growth_rows&#x27;])} rows&quot;,
+            f&quot;projected {_fmt(res[&#x27;projected_rows&#x27;])} rows&quot;,
+            f&quot;growth factor {_fmt(res[&#x27;growth_factor&#x27;])}&quot;,
+            f&quot;rows per shard {_fmt(res[&#x27;rows_per_shard&#x27;])}&quot;,
+            f&quot;days to double {_fmt(res[&#x27;days_to_double&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        cur = rng.choice([100000, 1000000, 10000000])
+        growth = rng.choice([1000, 10000, 50000, 100000])
+        days = rng.choice([30, 90, 365])
+        if (cur + growth * days) / cur &gt; 2.0:
+            over += 1
+    return f&quot;100 seeded databases: {over} more than doubling and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;current_rows&#x27;: 1000000, &#x27;growth_rows_per_day&#x27;: 0, &#x27;days&#x27;: 30, &#x27;shard_count&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A database of 1000000 rows growing by 0 rows a day for 30 days over 4 shards gives growth 0 rows, projected 1000000 rows, growth factor 1, rows per shard 250000, days to double 0.
+Equation: The projected rows are the current rows plus the growth: 1000000 plus 0, is 1000000 rows.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. A database of 1000000 rows growing by 50000 rows a day for 30 days over 0 shards is rejected: The shard count must be a whole number larger than zero.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre># database-scaling-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    cur = inp.get(&quot;current_rows&quot;)
+    growth = inp.get(&quot;growth_rows_per_day&quot;)
+    days = inp.get(&quot;days&quot;)
+    shards = inp.get(&quot;shard_count&quot;)
+    if not _is_whole(cur) or cur &lt;= 0:
+        return {&quot;error&quot;: &quot;The current row count must be a whole number larger than zero.&quot;}
+    if not _is_whole(growth) or growth &lt; 0:
+        return {&quot;error&quot;: &quot;The daily growth must be a whole number zero or larger.&quot;}
+    if not _is_whole(days) or days &lt; 0:
+        return {&quot;error&quot;: &quot;The day count must be a whole number zero or larger.&quot;}
+    if not _is_whole(shards) or shards &lt;= 0:
+        return {&quot;error&quot;: &quot;The shard count must be a whole number larger than zero.&quot;}
+    g = growth * days
+    proj = cur + g
+    return {&quot;current_rows&quot;: cur, &quot;growth_rows_per_day&quot;: growth,
+            &quot;days&quot;: days, &quot;shard_count&quot;: shards,
+            &quot;growth_rows&quot;: g,
+            &quot;projected_rows&quot;: proj,
+            &quot;growth_factor&quot;: _r5(proj / cur),
+            &quot;rows_per_shard&quot;: _r5(proj / shards),
+            &quot;days_to_double&quot;: _r5(cur / growth) if growth &gt; 0 else 0}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A database of &quot; + _fmt(res[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(res[&quot;growth_rows_per_day&quot;]) + &quot; rows a day for &quot; +
+            _fmt(res[&quot;days&quot;]) + &quot; days over &quot; + _fmt(res[&quot;shard_count&quot;]) +
+            &quot; shards gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The projected rows are the current rows plus the growth: &quot; +
+            _fmt(res[&quot;current_rows&quot;]) + &quot; plus &quot; + _fmt(res[&quot;growth_rows&quot;]) +
+            &quot;, is &quot; + _fmt(res[&quot;projected_rows&quot;]) + &quot; rows.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A database of {_fmt(inp.get(&#x27;current_rows&#x27;))} rows growing by &quot;
+            f&quot;{_fmt(inp.get(&#x27;growth_rows_per_day&#x27;))} rows a day for {_fmt(inp.get(&#x27;days&#x27;))} &quot;
+            f&quot;days over {_fmt(inp.get(&#x27;shard_count&#x27;))} shards is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A database of &quot; + _fmt(inp[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(inp[&quot;growth_rows_per_day&quot;]) + &quot; rows a day grows by &quot; +
+            _fmt(res[&quot;growth_rows&quot;]) + &quot; rows in &quot; + _fmt(inp[&quot;days&quot;]) + &quot; days.&quot;,
+            &quot;The projected rows are &quot; + _fmt(res[&quot;projected_rows&quot;]) +
+            &quot;, a growth factor of &quot; + _fmt(res[&quot;growth_factor&quot;]) + &quot;.&quot;,
+            &quot;Over &quot; + _fmt(inp[&quot;shard_count&quot;]) + &quot; shards, each shard holds &quot; +
+            _fmt(res[&quot;rows_per_shard&quot;]) + &quot; rows.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The projected rows minus the growth rows is &quot; +
+            _fmt(res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;]) +
+            &quot; rows, the same current count.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;] == res[&quot;current_rows&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;growth {_fmt(res[&#x27;growth_rows&#x27;])} rows&quot;,
+            f&quot;projected {_fmt(res[&#x27;projected_rows&#x27;])} rows&quot;,
+            f&quot;growth factor {_fmt(res[&#x27;growth_factor&#x27;])}&quot;,
+            f&quot;rows per shard {_fmt(res[&#x27;rows_per_shard&#x27;])}&quot;,
+            f&quot;days to double {_fmt(res[&#x27;days_to_double&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        cur = rng.choice([100000, 1000000, 10000000])
+        growth = rng.choice([1000, 10000, 50000, 100000])
+        days = rng.choice([30, 90, 365])
+        if (cur + growth * days) / cur &gt; 2.0:
+            over += 1
+    return f&quot;100 seeded databases: {over} more than doubling and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;current_rows&#x27;: 1000000, &#x27;growth_rows_per_day&#x27;: 50000, &#x27;days&#x27;: 30, &#x27;shard_count&#x27;: 0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A database of 1000000 rows growing by 50000 rows a day for 30 days over 0 shards is rejected: The shard count must be a whole number larger than zero.</pre></li><li><h2>One Row</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. A database of 1 rows growing by 1 rows a day for 1 days over 1 shards gives growth 1 rows, projected 2 rows, growth factor 2, rows per shard 2, days to double 1.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre># database-scaling-calculator record 7: One Row
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    cur = inp.get(&quot;current_rows&quot;)
+    growth = inp.get(&quot;growth_rows_per_day&quot;)
+    days = inp.get(&quot;days&quot;)
+    shards = inp.get(&quot;shard_count&quot;)
+    if not _is_whole(cur) or cur &lt;= 0:
+        return {&quot;error&quot;: &quot;The current row count must be a whole number larger than zero.&quot;}
+    if not _is_whole(growth) or growth &lt; 0:
+        return {&quot;error&quot;: &quot;The daily growth must be a whole number zero or larger.&quot;}
+    if not _is_whole(days) or days &lt; 0:
+        return {&quot;error&quot;: &quot;The day count must be a whole number zero or larger.&quot;}
+    if not _is_whole(shards) or shards &lt;= 0:
+        return {&quot;error&quot;: &quot;The shard count must be a whole number larger than zero.&quot;}
+    g = growth * days
+    proj = cur + g
+    return {&quot;current_rows&quot;: cur, &quot;growth_rows_per_day&quot;: growth,
+            &quot;days&quot;: days, &quot;shard_count&quot;: shards,
+            &quot;growth_rows&quot;: g,
+            &quot;projected_rows&quot;: proj,
+            &quot;growth_factor&quot;: _r5(proj / cur),
+            &quot;rows_per_shard&quot;: _r5(proj / shards),
+            &quot;days_to_double&quot;: _r5(cur / growth) if growth &gt; 0 else 0}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A database of &quot; + _fmt(res[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(res[&quot;growth_rows_per_day&quot;]) + &quot; rows a day for &quot; +
+            _fmt(res[&quot;days&quot;]) + &quot; days over &quot; + _fmt(res[&quot;shard_count&quot;]) +
+            &quot; shards gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The projected rows are the current rows plus the growth: &quot; +
+            _fmt(res[&quot;current_rows&quot;]) + &quot; plus &quot; + _fmt(res[&quot;growth_rows&quot;]) +
+            &quot;, is &quot; + _fmt(res[&quot;projected_rows&quot;]) + &quot; rows.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A database of {_fmt(inp.get(&#x27;current_rows&#x27;))} rows growing by &quot;
+            f&quot;{_fmt(inp.get(&#x27;growth_rows_per_day&#x27;))} rows a day for {_fmt(inp.get(&#x27;days&#x27;))} &quot;
+            f&quot;days over {_fmt(inp.get(&#x27;shard_count&#x27;))} shards is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A database of &quot; + _fmt(inp[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(inp[&quot;growth_rows_per_day&quot;]) + &quot; rows a day grows by &quot; +
+            _fmt(res[&quot;growth_rows&quot;]) + &quot; rows in &quot; + _fmt(inp[&quot;days&quot;]) + &quot; days.&quot;,
+            &quot;The projected rows are &quot; + _fmt(res[&quot;projected_rows&quot;]) +
+            &quot;, a growth factor of &quot; + _fmt(res[&quot;growth_factor&quot;]) + &quot;.&quot;,
+            &quot;Over &quot; + _fmt(inp[&quot;shard_count&quot;]) + &quot; shards, each shard holds &quot; +
+            _fmt(res[&quot;rows_per_shard&quot;]) + &quot; rows.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The projected rows minus the growth rows is &quot; +
+            _fmt(res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;]) +
+            &quot; rows, the same current count.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;] == res[&quot;current_rows&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;growth {_fmt(res[&#x27;growth_rows&#x27;])} rows&quot;,
+            f&quot;projected {_fmt(res[&#x27;projected_rows&#x27;])} rows&quot;,
+            f&quot;growth factor {_fmt(res[&#x27;growth_factor&#x27;])}&quot;,
+            f&quot;rows per shard {_fmt(res[&#x27;rows_per_shard&#x27;])}&quot;,
+            f&quot;days to double {_fmt(res[&#x27;days_to_double&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        cur = rng.choice([100000, 1000000, 10000000])
+        growth = rng.choice([1000, 10000, 50000, 100000])
+        days = rng.choice([30, 90, 365])
+        if (cur + growth * days) / cur &gt; 2.0:
+            over += 1
+    return f&quot;100 seeded databases: {over} more than doubling and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;current_rows&#x27;: 1, &#x27;growth_rows_per_day&#x27;: 1, &#x27;days&#x27;: 1, &#x27;shard_count&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A database of 1 rows growing by 1 rows a day for 1 days over 1 shards gives growth 1 rows, projected 2 rows, growth factor 2, rows per shard 2, days to double 1.
+Equation: The projected rows are the current rows plus the growth: 1 plus 1, is 2 rows.</pre></li><li><h2>A Large Database Scaling Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large database scaling calculator follows the same rules as a small one: only the size changes. A database of 100000000 rows growing by 1000000 rows a day for 365 days over 16 shards gives growth 365000000 rows, projected 465000000 rows, growth factor 4.65000, rows per shard 29062500, days to double 100.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre># database-scaling-calculator record 8: A Large Database Scaling Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    cur = inp.get(&quot;current_rows&quot;)
+    growth = inp.get(&quot;growth_rows_per_day&quot;)
+    days = inp.get(&quot;days&quot;)
+    shards = inp.get(&quot;shard_count&quot;)
+    if not _is_whole(cur) or cur &lt;= 0:
+        return {&quot;error&quot;: &quot;The current row count must be a whole number larger than zero.&quot;}
+    if not _is_whole(growth) or growth &lt; 0:
+        return {&quot;error&quot;: &quot;The daily growth must be a whole number zero or larger.&quot;}
+    if not _is_whole(days) or days &lt; 0:
+        return {&quot;error&quot;: &quot;The day count must be a whole number zero or larger.&quot;}
+    if not _is_whole(shards) or shards &lt;= 0:
+        return {&quot;error&quot;: &quot;The shard count must be a whole number larger than zero.&quot;}
+    g = growth * days
+    proj = cur + g
+    return {&quot;current_rows&quot;: cur, &quot;growth_rows_per_day&quot;: growth,
+            &quot;days&quot;: days, &quot;shard_count&quot;: shards,
+            &quot;growth_rows&quot;: g,
+            &quot;projected_rows&quot;: proj,
+            &quot;growth_factor&quot;: _r5(proj / cur),
+            &quot;rows_per_shard&quot;: _r5(proj / shards),
+            &quot;days_to_double&quot;: _r5(cur / growth) if growth &gt; 0 else 0}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A database of &quot; + _fmt(res[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(res[&quot;growth_rows_per_day&quot;]) + &quot; rows a day for &quot; +
+            _fmt(res[&quot;days&quot;]) + &quot; days over &quot; + _fmt(res[&quot;shard_count&quot;]) +
+            &quot; shards gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The projected rows are the current rows plus the growth: &quot; +
+            _fmt(res[&quot;current_rows&quot;]) + &quot; plus &quot; + _fmt(res[&quot;growth_rows&quot;]) +
+            &quot;, is &quot; + _fmt(res[&quot;projected_rows&quot;]) + &quot; rows.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A database of {_fmt(inp.get(&#x27;current_rows&#x27;))} rows growing by &quot;
+            f&quot;{_fmt(inp.get(&#x27;growth_rows_per_day&#x27;))} rows a day for {_fmt(inp.get(&#x27;days&#x27;))} &quot;
+            f&quot;days over {_fmt(inp.get(&#x27;shard_count&#x27;))} shards is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A database of &quot; + _fmt(inp[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(inp[&quot;growth_rows_per_day&quot;]) + &quot; rows a day grows by &quot; +
+            _fmt(res[&quot;growth_rows&quot;]) + &quot; rows in &quot; + _fmt(inp[&quot;days&quot;]) + &quot; days.&quot;,
+            &quot;The projected rows are &quot; + _fmt(res[&quot;projected_rows&quot;]) +
+            &quot;, a growth factor of &quot; + _fmt(res[&quot;growth_factor&quot;]) + &quot;.&quot;,
+            &quot;Over &quot; + _fmt(inp[&quot;shard_count&quot;]) + &quot; shards, each shard holds &quot; +
+            _fmt(res[&quot;rows_per_shard&quot;]) + &quot; rows.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The projected rows minus the growth rows is &quot; +
+            _fmt(res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;]) +
+            &quot; rows, the same current count.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;] == res[&quot;current_rows&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;growth {_fmt(res[&#x27;growth_rows&#x27;])} rows&quot;,
+            f&quot;projected {_fmt(res[&#x27;projected_rows&#x27;])} rows&quot;,
+            f&quot;growth factor {_fmt(res[&#x27;growth_factor&#x27;])}&quot;,
+            f&quot;rows per shard {_fmt(res[&#x27;rows_per_shard&#x27;])}&quot;,
+            f&quot;days to double {_fmt(res[&#x27;days_to_double&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        cur = rng.choice([100000, 1000000, 10000000])
+        growth = rng.choice([1000, 10000, 50000, 100000])
+        days = rng.choice([30, 90, 365])
+        if (cur + growth * days) / cur &gt; 2.0:
+            over += 1
+    return f&quot;100 seeded databases: {over} more than doubling and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;current_rows&#x27;: 100000000, &#x27;growth_rows_per_day&#x27;: 1000000, &#x27;days&#x27;: 365, &#x27;shard_count&#x27;: 16}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A database of 100000000 rows growing by 1000000 rows a day for 365 days over 16 shards gives growth 365000000 rows, projected 465000000 rows, growth factor 4.65000, rows per shard 29062500, days to double 100.
+Equation: The projected rows are the current rows plus the growth: 100000000 plus 365000000, is 465000000 rows.</pre></li><li><h2>A Small Database Scaling Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small database scaling calculator follows the same rules as a large one: only the size changes. A database of 100 rows growing by 10 rows a day for 7 days over 1 shards gives growth 70 rows, projected 170 rows, growth factor 1.70000, rows per shard 170, days to double 10.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre># database-scaling-calculator record 9: A Small Database Scaling Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    cur = inp.get(&quot;current_rows&quot;)
+    growth = inp.get(&quot;growth_rows_per_day&quot;)
+    days = inp.get(&quot;days&quot;)
+    shards = inp.get(&quot;shard_count&quot;)
+    if not _is_whole(cur) or cur &lt;= 0:
+        return {&quot;error&quot;: &quot;The current row count must be a whole number larger than zero.&quot;}
+    if not _is_whole(growth) or growth &lt; 0:
+        return {&quot;error&quot;: &quot;The daily growth must be a whole number zero or larger.&quot;}
+    if not _is_whole(days) or days &lt; 0:
+        return {&quot;error&quot;: &quot;The day count must be a whole number zero or larger.&quot;}
+    if not _is_whole(shards) or shards &lt;= 0:
+        return {&quot;error&quot;: &quot;The shard count must be a whole number larger than zero.&quot;}
+    g = growth * days
+    proj = cur + g
+    return {&quot;current_rows&quot;: cur, &quot;growth_rows_per_day&quot;: growth,
+            &quot;days&quot;: days, &quot;shard_count&quot;: shards,
+            &quot;growth_rows&quot;: g,
+            &quot;projected_rows&quot;: proj,
+            &quot;growth_factor&quot;: _r5(proj / cur),
+            &quot;rows_per_shard&quot;: _r5(proj / shards),
+            &quot;days_to_double&quot;: _r5(cur / growth) if growth &gt; 0 else 0}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A database of &quot; + _fmt(res[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(res[&quot;growth_rows_per_day&quot;]) + &quot; rows a day for &quot; +
+            _fmt(res[&quot;days&quot;]) + &quot; days over &quot; + _fmt(res[&quot;shard_count&quot;]) +
+            &quot; shards gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The projected rows are the current rows plus the growth: &quot; +
+            _fmt(res[&quot;current_rows&quot;]) + &quot; plus &quot; + _fmt(res[&quot;growth_rows&quot;]) +
+            &quot;, is &quot; + _fmt(res[&quot;projected_rows&quot;]) + &quot; rows.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A database of {_fmt(inp.get(&#x27;current_rows&#x27;))} rows growing by &quot;
+            f&quot;{_fmt(inp.get(&#x27;growth_rows_per_day&#x27;))} rows a day for {_fmt(inp.get(&#x27;days&#x27;))} &quot;
+            f&quot;days over {_fmt(inp.get(&#x27;shard_count&#x27;))} shards is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A database of &quot; + _fmt(inp[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(inp[&quot;growth_rows_per_day&quot;]) + &quot; rows a day grows by &quot; +
+            _fmt(res[&quot;growth_rows&quot;]) + &quot; rows in &quot; + _fmt(inp[&quot;days&quot;]) + &quot; days.&quot;,
+            &quot;The projected rows are &quot; + _fmt(res[&quot;projected_rows&quot;]) +
+            &quot;, a growth factor of &quot; + _fmt(res[&quot;growth_factor&quot;]) + &quot;.&quot;,
+            &quot;Over &quot; + _fmt(inp[&quot;shard_count&quot;]) + &quot; shards, each shard holds &quot; +
+            _fmt(res[&quot;rows_per_shard&quot;]) + &quot; rows.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The projected rows minus the growth rows is &quot; +
+            _fmt(res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;]) +
+            &quot; rows, the same current count.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;] == res[&quot;current_rows&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;growth {_fmt(res[&#x27;growth_rows&#x27;])} rows&quot;,
+            f&quot;projected {_fmt(res[&#x27;projected_rows&#x27;])} rows&quot;,
+            f&quot;growth factor {_fmt(res[&#x27;growth_factor&#x27;])}&quot;,
+            f&quot;rows per shard {_fmt(res[&#x27;rows_per_shard&#x27;])}&quot;,
+            f&quot;days to double {_fmt(res[&#x27;days_to_double&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        cur = rng.choice([100000, 1000000, 10000000])
+        growth = rng.choice([1000, 10000, 50000, 100000])
+        days = rng.choice([30, 90, 365])
+        if (cur + growth * days) / cur &gt; 2.0:
+            over += 1
+    return f&quot;100 seeded databases: {over} more than doubling and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;current_rows&#x27;: 100, &#x27;growth_rows_per_day&#x27;: 10, &#x27;days&#x27;: 7, &#x27;shard_count&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A database of 100 rows growing by 10 rows a day for 7 days over 1 shards gives growth 70 rows, projected 170 rows, growth factor 1.70000, rows per shard 170, days to double 10.
+Equation: The projected rows are the current rows plus the growth: 100 plus 70, is 170 rows.</pre></li><li><h2>A Whole-Number Database Scaling Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. A database of 2000000 rows growing by 20000 rows a day for 60 days over 5 shards gives growth 1200000 rows, projected 3200000 rows, growth factor 1.60000, rows per shard 640000, days to double 100.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre># database-scaling-calculator record 10: A Whole-Number Database Scaling Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    cur = inp.get(&quot;current_rows&quot;)
+    growth = inp.get(&quot;growth_rows_per_day&quot;)
+    days = inp.get(&quot;days&quot;)
+    shards = inp.get(&quot;shard_count&quot;)
+    if not _is_whole(cur) or cur &lt;= 0:
+        return {&quot;error&quot;: &quot;The current row count must be a whole number larger than zero.&quot;}
+    if not _is_whole(growth) or growth &lt; 0:
+        return {&quot;error&quot;: &quot;The daily growth must be a whole number zero or larger.&quot;}
+    if not _is_whole(days) or days &lt; 0:
+        return {&quot;error&quot;: &quot;The day count must be a whole number zero or larger.&quot;}
+    if not _is_whole(shards) or shards &lt;= 0:
+        return {&quot;error&quot;: &quot;The shard count must be a whole number larger than zero.&quot;}
+    g = growth * days
+    proj = cur + g
+    return {&quot;current_rows&quot;: cur, &quot;growth_rows_per_day&quot;: growth,
+            &quot;days&quot;: days, &quot;shard_count&quot;: shards,
+            &quot;growth_rows&quot;: g,
+            &quot;projected_rows&quot;: proj,
+            &quot;growth_factor&quot;: _r5(proj / cur),
+            &quot;rows_per_shard&quot;: _r5(proj / shards),
+            &quot;days_to_double&quot;: _r5(cur / growth) if growth &gt; 0 else 0}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A database of &quot; + _fmt(res[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(res[&quot;growth_rows_per_day&quot;]) + &quot; rows a day for &quot; +
+            _fmt(res[&quot;days&quot;]) + &quot; days over &quot; + _fmt(res[&quot;shard_count&quot;]) +
+            &quot; shards gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The projected rows are the current rows plus the growth: &quot; +
+            _fmt(res[&quot;current_rows&quot;]) + &quot; plus &quot; + _fmt(res[&quot;growth_rows&quot;]) +
+            &quot;, is &quot; + _fmt(res[&quot;projected_rows&quot;]) + &quot; rows.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A database of {_fmt(inp.get(&#x27;current_rows&#x27;))} rows growing by &quot;
+            f&quot;{_fmt(inp.get(&#x27;growth_rows_per_day&#x27;))} rows a day for {_fmt(inp.get(&#x27;days&#x27;))} &quot;
+            f&quot;days over {_fmt(inp.get(&#x27;shard_count&#x27;))} shards is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A database of &quot; + _fmt(inp[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(inp[&quot;growth_rows_per_day&quot;]) + &quot; rows a day grows by &quot; +
+            _fmt(res[&quot;growth_rows&quot;]) + &quot; rows in &quot; + _fmt(inp[&quot;days&quot;]) + &quot; days.&quot;,
+            &quot;The projected rows are &quot; + _fmt(res[&quot;projected_rows&quot;]) +
+            &quot;, a growth factor of &quot; + _fmt(res[&quot;growth_factor&quot;]) + &quot;.&quot;,
+            &quot;Over &quot; + _fmt(inp[&quot;shard_count&quot;]) + &quot; shards, each shard holds &quot; +
+            _fmt(res[&quot;rows_per_shard&quot;]) + &quot; rows.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The projected rows minus the growth rows is &quot; +
+            _fmt(res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;]) +
+            &quot; rows, the same current count.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;] == res[&quot;current_rows&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;growth {_fmt(res[&#x27;growth_rows&#x27;])} rows&quot;,
+            f&quot;projected {_fmt(res[&#x27;projected_rows&#x27;])} rows&quot;,
+            f&quot;growth factor {_fmt(res[&#x27;growth_factor&#x27;])}&quot;,
+            f&quot;rows per shard {_fmt(res[&#x27;rows_per_shard&#x27;])}&quot;,
+            f&quot;days to double {_fmt(res[&#x27;days_to_double&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        cur = rng.choice([100000, 1000000, 10000000])
+        growth = rng.choice([1000, 10000, 50000, 100000])
+        days = rng.choice([30, 90, 365])
+        if (cur + growth * days) / cur &gt; 2.0:
+            over += 1
+    return f&quot;100 seeded databases: {over} more than doubling and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;current_rows&#x27;: 2000000, &#x27;growth_rows_per_day&#x27;: 20000, &#x27;days&#x27;: 60, &#x27;shard_count&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A database of 2000000 rows growing by 20000 rows a day for 60 days over 5 shards gives growth 1200000 rows, projected 3200000 rows, growth factor 1.60000, rows per shard 640000, days to double 100.
+Equation: The projected rows are the current rows plus the growth: 2000000 plus 1200000, is 3200000 rows.</pre></li><li><h2>A Decimal Input</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. A database of 1500000 rows growing by 25000 rows a day for 45 days over 3 shards gives growth 1125000 rows, projected 2625000 rows, growth factor 1.75000, rows per shard 875000, days to double 60.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre># database-scaling-calculator record 11: A Decimal Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    cur = inp.get(&quot;current_rows&quot;)
+    growth = inp.get(&quot;growth_rows_per_day&quot;)
+    days = inp.get(&quot;days&quot;)
+    shards = inp.get(&quot;shard_count&quot;)
+    if not _is_whole(cur) or cur &lt;= 0:
+        return {&quot;error&quot;: &quot;The current row count must be a whole number larger than zero.&quot;}
+    if not _is_whole(growth) or growth &lt; 0:
+        return {&quot;error&quot;: &quot;The daily growth must be a whole number zero or larger.&quot;}
+    if not _is_whole(days) or days &lt; 0:
+        return {&quot;error&quot;: &quot;The day count must be a whole number zero or larger.&quot;}
+    if not _is_whole(shards) or shards &lt;= 0:
+        return {&quot;error&quot;: &quot;The shard count must be a whole number larger than zero.&quot;}
+    g = growth * days
+    proj = cur + g
+    return {&quot;current_rows&quot;: cur, &quot;growth_rows_per_day&quot;: growth,
+            &quot;days&quot;: days, &quot;shard_count&quot;: shards,
+            &quot;growth_rows&quot;: g,
+            &quot;projected_rows&quot;: proj,
+            &quot;growth_factor&quot;: _r5(proj / cur),
+            &quot;rows_per_shard&quot;: _r5(proj / shards),
+            &quot;days_to_double&quot;: _r5(cur / growth) if growth &gt; 0 else 0}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A database of &quot; + _fmt(res[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(res[&quot;growth_rows_per_day&quot;]) + &quot; rows a day for &quot; +
+            _fmt(res[&quot;days&quot;]) + &quot; days over &quot; + _fmt(res[&quot;shard_count&quot;]) +
+            &quot; shards gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The projected rows are the current rows plus the growth: &quot; +
+            _fmt(res[&quot;current_rows&quot;]) + &quot; plus &quot; + _fmt(res[&quot;growth_rows&quot;]) +
+            &quot;, is &quot; + _fmt(res[&quot;projected_rows&quot;]) + &quot; rows.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A database of {_fmt(inp.get(&#x27;current_rows&#x27;))} rows growing by &quot;
+            f&quot;{_fmt(inp.get(&#x27;growth_rows_per_day&#x27;))} rows a day for {_fmt(inp.get(&#x27;days&#x27;))} &quot;
+            f&quot;days over {_fmt(inp.get(&#x27;shard_count&#x27;))} shards is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A database of &quot; + _fmt(inp[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(inp[&quot;growth_rows_per_day&quot;]) + &quot; rows a day grows by &quot; +
+            _fmt(res[&quot;growth_rows&quot;]) + &quot; rows in &quot; + _fmt(inp[&quot;days&quot;]) + &quot; days.&quot;,
+            &quot;The projected rows are &quot; + _fmt(res[&quot;projected_rows&quot;]) +
+            &quot;, a growth factor of &quot; + _fmt(res[&quot;growth_factor&quot;]) + &quot;.&quot;,
+            &quot;Over &quot; + _fmt(inp[&quot;shard_count&quot;]) + &quot; shards, each shard holds &quot; +
+            _fmt(res[&quot;rows_per_shard&quot;]) + &quot; rows.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The projected rows minus the growth rows is &quot; +
+            _fmt(res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;]) +
+            &quot; rows, the same current count.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;] == res[&quot;current_rows&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;growth {_fmt(res[&#x27;growth_rows&#x27;])} rows&quot;,
+            f&quot;projected {_fmt(res[&#x27;projected_rows&#x27;])} rows&quot;,
+            f&quot;growth factor {_fmt(res[&#x27;growth_factor&#x27;])}&quot;,
+            f&quot;rows per shard {_fmt(res[&#x27;rows_per_shard&#x27;])}&quot;,
+            f&quot;days to double {_fmt(res[&#x27;days_to_double&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        cur = rng.choice([100000, 1000000, 10000000])
+        growth = rng.choice([1000, 10000, 50000, 100000])
+        days = rng.choice([30, 90, 365])
+        if (cur + growth * days) / cur &gt; 2.0:
+            over += 1
+    return f&quot;100 seeded databases: {over} more than doubling and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;current_rows&#x27;: 1500000, &#x27;growth_rows_per_day&#x27;: 25000, &#x27;days&#x27;: 45, &#x27;shard_count&#x27;: 3}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A database of 1500000 rows growing by 25000 rows a day for 45 days over 3 shards gives growth 1125000 rows, projected 2625000 rows, growth factor 1.75000, rows per shard 875000, days to double 60.
+Equation: The projected rows are the current rows plus the growth: 1500000 plus 1125000, is 2625000 rows.</pre></li><li><h2>The Rows Per Shard</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the rows per shard of a database scaling calculator: the inputs below give the rows per shard step by step. A database of 750000 rows growing by 30000 rows a day for 45 days over 3 shards gives growth 1350000 rows, projected 2100000 rows, growth factor 2.80000, rows per shard 700000, days to double 25. The focus here is the rows per shard: 700000.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre># database-scaling-calculator record 12: The Rows Per Shard
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    cur = inp.get(&quot;current_rows&quot;)
+    growth = inp.get(&quot;growth_rows_per_day&quot;)
+    days = inp.get(&quot;days&quot;)
+    shards = inp.get(&quot;shard_count&quot;)
+    if not _is_whole(cur) or cur &lt;= 0:
+        return {&quot;error&quot;: &quot;The current row count must be a whole number larger than zero.&quot;}
+    if not _is_whole(growth) or growth &lt; 0:
+        return {&quot;error&quot;: &quot;The daily growth must be a whole number zero or larger.&quot;}
+    if not _is_whole(days) or days &lt; 0:
+        return {&quot;error&quot;: &quot;The day count must be a whole number zero or larger.&quot;}
+    if not _is_whole(shards) or shards &lt;= 0:
+        return {&quot;error&quot;: &quot;The shard count must be a whole number larger than zero.&quot;}
+    g = growth * days
+    proj = cur + g
+    return {&quot;current_rows&quot;: cur, &quot;growth_rows_per_day&quot;: growth,
+            &quot;days&quot;: days, &quot;shard_count&quot;: shards,
+            &quot;growth_rows&quot;: g,
+            &quot;projected_rows&quot;: proj,
+            &quot;growth_factor&quot;: _r5(proj / cur),
+            &quot;rows_per_shard&quot;: _r5(proj / shards),
+            &quot;days_to_double&quot;: _r5(cur / growth) if growth &gt; 0 else 0}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A database of &quot; + _fmt(res[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(res[&quot;growth_rows_per_day&quot;]) + &quot; rows a day for &quot; +
+            _fmt(res[&quot;days&quot;]) + &quot; days over &quot; + _fmt(res[&quot;shard_count&quot;]) +
+            &quot; shards gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The projected rows are the current rows plus the growth: &quot; +
+            _fmt(res[&quot;current_rows&quot;]) + &quot; plus &quot; + _fmt(res[&quot;growth_rows&quot;]) +
+            &quot;, is &quot; + _fmt(res[&quot;projected_rows&quot;]) + &quot; rows.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A database of {_fmt(inp.get(&#x27;current_rows&#x27;))} rows growing by &quot;
+            f&quot;{_fmt(inp.get(&#x27;growth_rows_per_day&#x27;))} rows a day for {_fmt(inp.get(&#x27;days&#x27;))} &quot;
+            f&quot;days over {_fmt(inp.get(&#x27;shard_count&#x27;))} shards is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A database of &quot; + _fmt(inp[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(inp[&quot;growth_rows_per_day&quot;]) + &quot; rows a day grows by &quot; +
+            _fmt(res[&quot;growth_rows&quot;]) + &quot; rows in &quot; + _fmt(inp[&quot;days&quot;]) + &quot; days.&quot;,
+            &quot;The projected rows are &quot; + _fmt(res[&quot;projected_rows&quot;]) +
+            &quot;, a growth factor of &quot; + _fmt(res[&quot;growth_factor&quot;]) + &quot;.&quot;,
+            &quot;Over &quot; + _fmt(inp[&quot;shard_count&quot;]) + &quot; shards, each shard holds &quot; +
+            _fmt(res[&quot;rows_per_shard&quot;]) + &quot; rows.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The projected rows minus the growth rows is &quot; +
+            _fmt(res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;]) +
+            &quot; rows, the same current count.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;] == res[&quot;current_rows&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;growth {_fmt(res[&#x27;growth_rows&#x27;])} rows&quot;,
+            f&quot;projected {_fmt(res[&#x27;projected_rows&#x27;])} rows&quot;,
+            f&quot;growth factor {_fmt(res[&#x27;growth_factor&#x27;])}&quot;,
+            f&quot;rows per shard {_fmt(res[&#x27;rows_per_shard&#x27;])}&quot;,
+            f&quot;days to double {_fmt(res[&#x27;days_to_double&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        cur = rng.choice([100000, 1000000, 10000000])
+        growth = rng.choice([1000, 10000, 50000, 100000])
+        days = rng.choice([30, 90, 365])
+        if (cur + growth * days) / cur &gt; 2.0:
+            over += 1
+    return f&quot;100 seeded databases: {over} more than doubling and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;current_rows&#x27;: 750000, &#x27;growth_rows_per_day&#x27;: 30000, &#x27;days&#x27;: 45, &#x27;shard_count&#x27;: 3}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;rows per shard&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;rows_per_shard&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A database of 750000 rows growing by 30000 rows a day for 45 days over 3 shards gives growth 1350000 rows, projected 2100000 rows, growth factor 2.80000, rows per shard 700000, days to double 25.
+Equation: The projected rows are the current rows plus the growth: 750000 plus 1350000, is 2100000 rows.
+Focus: The focus here is the rows per shard: 700000.</pre></li><li><h2>The Days To Double</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the days to double of a database scaling calculator: the inputs below give the days to double step by step. A database of 250000 rows growing by 5000 rows a day for 90 days over 2 shards gives growth 450000 rows, projected 700000 rows, growth factor 2.80000, rows per shard 350000, days to double 50. The focus here is the days to double: 50.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre># database-scaling-calculator record 13: The Days To Double
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    cur = inp.get(&quot;current_rows&quot;)
+    growth = inp.get(&quot;growth_rows_per_day&quot;)
+    days = inp.get(&quot;days&quot;)
+    shards = inp.get(&quot;shard_count&quot;)
+    if not _is_whole(cur) or cur &lt;= 0:
+        return {&quot;error&quot;: &quot;The current row count must be a whole number larger than zero.&quot;}
+    if not _is_whole(growth) or growth &lt; 0:
+        return {&quot;error&quot;: &quot;The daily growth must be a whole number zero or larger.&quot;}
+    if not _is_whole(days) or days &lt; 0:
+        return {&quot;error&quot;: &quot;The day count must be a whole number zero or larger.&quot;}
+    if not _is_whole(shards) or shards &lt;= 0:
+        return {&quot;error&quot;: &quot;The shard count must be a whole number larger than zero.&quot;}
+    g = growth * days
+    proj = cur + g
+    return {&quot;current_rows&quot;: cur, &quot;growth_rows_per_day&quot;: growth,
+            &quot;days&quot;: days, &quot;shard_count&quot;: shards,
+            &quot;growth_rows&quot;: g,
+            &quot;projected_rows&quot;: proj,
+            &quot;growth_factor&quot;: _r5(proj / cur),
+            &quot;rows_per_shard&quot;: _r5(proj / shards),
+            &quot;days_to_double&quot;: _r5(cur / growth) if growth &gt; 0 else 0}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A database of &quot; + _fmt(res[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(res[&quot;growth_rows_per_day&quot;]) + &quot; rows a day for &quot; +
+            _fmt(res[&quot;days&quot;]) + &quot; days over &quot; + _fmt(res[&quot;shard_count&quot;]) +
+            &quot; shards gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The projected rows are the current rows plus the growth: &quot; +
+            _fmt(res[&quot;current_rows&quot;]) + &quot; plus &quot; + _fmt(res[&quot;growth_rows&quot;]) +
+            &quot;, is &quot; + _fmt(res[&quot;projected_rows&quot;]) + &quot; rows.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A database of {_fmt(inp.get(&#x27;current_rows&#x27;))} rows growing by &quot;
+            f&quot;{_fmt(inp.get(&#x27;growth_rows_per_day&#x27;))} rows a day for {_fmt(inp.get(&#x27;days&#x27;))} &quot;
+            f&quot;days over {_fmt(inp.get(&#x27;shard_count&#x27;))} shards is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A database of &quot; + _fmt(inp[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(inp[&quot;growth_rows_per_day&quot;]) + &quot; rows a day grows by &quot; +
+            _fmt(res[&quot;growth_rows&quot;]) + &quot; rows in &quot; + _fmt(inp[&quot;days&quot;]) + &quot; days.&quot;,
+            &quot;The projected rows are &quot; + _fmt(res[&quot;projected_rows&quot;]) +
+            &quot;, a growth factor of &quot; + _fmt(res[&quot;growth_factor&quot;]) + &quot;.&quot;,
+            &quot;Over &quot; + _fmt(inp[&quot;shard_count&quot;]) + &quot; shards, each shard holds &quot; +
+            _fmt(res[&quot;rows_per_shard&quot;]) + &quot; rows.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The projected rows minus the growth rows is &quot; +
+            _fmt(res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;]) +
+            &quot; rows, the same current count.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;] == res[&quot;current_rows&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;growth {_fmt(res[&#x27;growth_rows&#x27;])} rows&quot;,
+            f&quot;projected {_fmt(res[&#x27;projected_rows&#x27;])} rows&quot;,
+            f&quot;growth factor {_fmt(res[&#x27;growth_factor&#x27;])}&quot;,
+            f&quot;rows per shard {_fmt(res[&#x27;rows_per_shard&#x27;])}&quot;,
+            f&quot;days to double {_fmt(res[&#x27;days_to_double&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        cur = rng.choice([100000, 1000000, 10000000])
+        growth = rng.choice([1000, 10000, 50000, 100000])
+        days = rng.choice([30, 90, 365])
+        if (cur + growth * days) / cur &gt; 2.0:
+            over += 1
+    return f&quot;100 seeded databases: {over} more than doubling and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;current_rows&#x27;: 250000, &#x27;growth_rows_per_day&#x27;: 5000, &#x27;days&#x27;: 90, &#x27;shard_count&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;days to double&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;days_to_double&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A database of 250000 rows growing by 5000 rows a day for 90 days over 2 shards gives growth 450000 rows, projected 700000 rows, growth factor 2.80000, rows per shard 350000, days to double 50.
+Equation: The projected rows are the current rows plus the growth: 250000 plus 450000, is 700000 rows.
+Focus: The focus here is the days to double: 50.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. A database of 1000000 rows growing by 50000 rows a day for 30 days over 4 shards gives growth 1500000 rows, projected 2500000 rows, growth factor 2.50000, rows per shard 625000, days to double 20.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre># database-scaling-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    cur = inp.get(&quot;current_rows&quot;)
+    growth = inp.get(&quot;growth_rows_per_day&quot;)
+    days = inp.get(&quot;days&quot;)
+    shards = inp.get(&quot;shard_count&quot;)
+    if not _is_whole(cur) or cur &lt;= 0:
+        return {&quot;error&quot;: &quot;The current row count must be a whole number larger than zero.&quot;}
+    if not _is_whole(growth) or growth &lt; 0:
+        return {&quot;error&quot;: &quot;The daily growth must be a whole number zero or larger.&quot;}
+    if not _is_whole(days) or days &lt; 0:
+        return {&quot;error&quot;: &quot;The day count must be a whole number zero or larger.&quot;}
+    if not _is_whole(shards) or shards &lt;= 0:
+        return {&quot;error&quot;: &quot;The shard count must be a whole number larger than zero.&quot;}
+    g = growth * days
+    proj = cur + g
+    return {&quot;current_rows&quot;: cur, &quot;growth_rows_per_day&quot;: growth,
+            &quot;days&quot;: days, &quot;shard_count&quot;: shards,
+            &quot;growth_rows&quot;: g,
+            &quot;projected_rows&quot;: proj,
+            &quot;growth_factor&quot;: _r5(proj / cur),
+            &quot;rows_per_shard&quot;: _r5(proj / shards),
+            &quot;days_to_double&quot;: _r5(cur / growth) if growth &gt; 0 else 0}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A database of &quot; + _fmt(res[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(res[&quot;growth_rows_per_day&quot;]) + &quot; rows a day for &quot; +
+            _fmt(res[&quot;days&quot;]) + &quot; days over &quot; + _fmt(res[&quot;shard_count&quot;]) +
+            &quot; shards gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The projected rows are the current rows plus the growth: &quot; +
+            _fmt(res[&quot;current_rows&quot;]) + &quot; plus &quot; + _fmt(res[&quot;growth_rows&quot;]) +
+            &quot;, is &quot; + _fmt(res[&quot;projected_rows&quot;]) + &quot; rows.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A database of {_fmt(inp.get(&#x27;current_rows&#x27;))} rows growing by &quot;
+            f&quot;{_fmt(inp.get(&#x27;growth_rows_per_day&#x27;))} rows a day for {_fmt(inp.get(&#x27;days&#x27;))} &quot;
+            f&quot;days over {_fmt(inp.get(&#x27;shard_count&#x27;))} shards is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A database of &quot; + _fmt(inp[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(inp[&quot;growth_rows_per_day&quot;]) + &quot; rows a day grows by &quot; +
+            _fmt(res[&quot;growth_rows&quot;]) + &quot; rows in &quot; + _fmt(inp[&quot;days&quot;]) + &quot; days.&quot;,
+            &quot;The projected rows are &quot; + _fmt(res[&quot;projected_rows&quot;]) +
+            &quot;, a growth factor of &quot; + _fmt(res[&quot;growth_factor&quot;]) + &quot;.&quot;,
+            &quot;Over &quot; + _fmt(inp[&quot;shard_count&quot;]) + &quot; shards, each shard holds &quot; +
+            _fmt(res[&quot;rows_per_shard&quot;]) + &quot; rows.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The projected rows minus the growth rows is &quot; +
+            _fmt(res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;]) +
+            &quot; rows, the same current count.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;] == res[&quot;current_rows&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;growth {_fmt(res[&#x27;growth_rows&#x27;])} rows&quot;,
+            f&quot;projected {_fmt(res[&#x27;projected_rows&#x27;])} rows&quot;,
+            f&quot;growth factor {_fmt(res[&#x27;growth_factor&#x27;])}&quot;,
+            f&quot;rows per shard {_fmt(res[&#x27;rows_per_shard&#x27;])}&quot;,
+            f&quot;days to double {_fmt(res[&#x27;days_to_double&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        cur = rng.choice([100000, 1000000, 10000000])
+        growth = rng.choice([1000, 10000, 50000, 100000])
+        days = rng.choice([30, 90, 365])
+        if (cur + growth * days) / cur &gt; 2.0:
+            over += 1
+    return f&quot;100 seeded databases: {over} more than doubling and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;current_rows&#x27;: 1000000, &#x27;growth_rows_per_day&#x27;: 50000, &#x27;days&#x27;: 30, &#x27;shard_count&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: A database of 1000000 rows growing by 50000 rows a day for 30 days over 4 shards gives growth 1500000 rows, projected 2500000 rows, growth factor 2.50000, rows per shard 625000, days to double 20.
+Equation: The projected rows are the current rows plus the growth: 1000000 plus 1500000, is 2500000 rows.
+Step: A database of 1000000 rows growing by 50000 rows a day grows by 1500000 rows in 30 days.
+Step: The projected rows are 2500000, a growth factor of 2.50000.
+Step: Over 4 shards, each shard holds 625000 rows.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. A database of 1000000 rows growing by 50000 rows a day for 30 days over 4 shards gives growth 1500000 rows, projected 2500000 rows, growth factor 2.50000, rows per shard 625000, days to double 20.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre># database-scaling-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    cur = inp.get(&quot;current_rows&quot;)
+    growth = inp.get(&quot;growth_rows_per_day&quot;)
+    days = inp.get(&quot;days&quot;)
+    shards = inp.get(&quot;shard_count&quot;)
+    if not _is_whole(cur) or cur &lt;= 0:
+        return {&quot;error&quot;: &quot;The current row count must be a whole number larger than zero.&quot;}
+    if not _is_whole(growth) or growth &lt; 0:
+        return {&quot;error&quot;: &quot;The daily growth must be a whole number zero or larger.&quot;}
+    if not _is_whole(days) or days &lt; 0:
+        return {&quot;error&quot;: &quot;The day count must be a whole number zero or larger.&quot;}
+    if not _is_whole(shards) or shards &lt;= 0:
+        return {&quot;error&quot;: &quot;The shard count must be a whole number larger than zero.&quot;}
+    g = growth * days
+    proj = cur + g
+    return {&quot;current_rows&quot;: cur, &quot;growth_rows_per_day&quot;: growth,
+            &quot;days&quot;: days, &quot;shard_count&quot;: shards,
+            &quot;growth_rows&quot;: g,
+            &quot;projected_rows&quot;: proj,
+            &quot;growth_factor&quot;: _r5(proj / cur),
+            &quot;rows_per_shard&quot;: _r5(proj / shards),
+            &quot;days_to_double&quot;: _r5(cur / growth) if growth &gt; 0 else 0}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A database of &quot; + _fmt(res[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(res[&quot;growth_rows_per_day&quot;]) + &quot; rows a day for &quot; +
+            _fmt(res[&quot;days&quot;]) + &quot; days over &quot; + _fmt(res[&quot;shard_count&quot;]) +
+            &quot; shards gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The projected rows are the current rows plus the growth: &quot; +
+            _fmt(res[&quot;current_rows&quot;]) + &quot; plus &quot; + _fmt(res[&quot;growth_rows&quot;]) +
+            &quot;, is &quot; + _fmt(res[&quot;projected_rows&quot;]) + &quot; rows.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A database of {_fmt(inp.get(&#x27;current_rows&#x27;))} rows growing by &quot;
+            f&quot;{_fmt(inp.get(&#x27;growth_rows_per_day&#x27;))} rows a day for {_fmt(inp.get(&#x27;days&#x27;))} &quot;
+            f&quot;days over {_fmt(inp.get(&#x27;shard_count&#x27;))} shards is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A database of &quot; + _fmt(inp[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(inp[&quot;growth_rows_per_day&quot;]) + &quot; rows a day grows by &quot; +
+            _fmt(res[&quot;growth_rows&quot;]) + &quot; rows in &quot; + _fmt(inp[&quot;days&quot;]) + &quot; days.&quot;,
+            &quot;The projected rows are &quot; + _fmt(res[&quot;projected_rows&quot;]) +
+            &quot;, a growth factor of &quot; + _fmt(res[&quot;growth_factor&quot;]) + &quot;.&quot;,
+            &quot;Over &quot; + _fmt(inp[&quot;shard_count&quot;]) + &quot; shards, each shard holds &quot; +
+            _fmt(res[&quot;rows_per_shard&quot;]) + &quot; rows.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The projected rows minus the growth rows is &quot; +
+            _fmt(res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;]) +
+            &quot; rows, the same current count.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;] == res[&quot;current_rows&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;growth {_fmt(res[&#x27;growth_rows&#x27;])} rows&quot;,
+            f&quot;projected {_fmt(res[&#x27;projected_rows&#x27;])} rows&quot;,
+            f&quot;growth factor {_fmt(res[&#x27;growth_factor&#x27;])}&quot;,
+            f&quot;rows per shard {_fmt(res[&#x27;rows_per_shard&#x27;])}&quot;,
+            f&quot;days to double {_fmt(res[&#x27;days_to_double&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        cur = rng.choice([100000, 1000000, 10000000])
+        growth = rng.choice([1000, 10000, 50000, 100000])
+        days = rng.choice([30, 90, 365])
+        if (cur + growth * days) / cur &gt; 2.0:
+            over += 1
+    return f&quot;100 seeded databases: {over} more than doubling and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;current_rows&#x27;: 1000000, &#x27;growth_rows_per_day&#x27;: 50000, &#x27;days&#x27;: 30, &#x27;shard_count&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: A database of 1000000 rows growing by 50000 rows a day for 30 days over 4 shards gives growth 1500000 rows, projected 2500000 rows, growth factor 2.50000, rows per shard 625000, days to double 20.
+Equation: The projected rows are the current rows plus the growth: 1000000 plus 1500000, is 2500000 rows.
+Second way: The projected rows minus the growth rows is 1000000 rows, the same current count.
+The two ways agree: True.</pre></li><li><h2>A Database Scaling Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A database scaling calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. A database of 5000000 rows growing by 75000 rows a day for 120 days over 6 shards gives growth 9000000 rows, projected 14000000 rows, growth factor 2.80000, rows per shard 2333333.33333, days to double 66.66667.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre># database-scaling-calculator record 16: A Database Scaling Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    cur = inp.get(&quot;current_rows&quot;)
+    growth = inp.get(&quot;growth_rows_per_day&quot;)
+    days = inp.get(&quot;days&quot;)
+    shards = inp.get(&quot;shard_count&quot;)
+    if not _is_whole(cur) or cur &lt;= 0:
+        return {&quot;error&quot;: &quot;The current row count must be a whole number larger than zero.&quot;}
+    if not _is_whole(growth) or growth &lt; 0:
+        return {&quot;error&quot;: &quot;The daily growth must be a whole number zero or larger.&quot;}
+    if not _is_whole(days) or days &lt; 0:
+        return {&quot;error&quot;: &quot;The day count must be a whole number zero or larger.&quot;}
+    if not _is_whole(shards) or shards &lt;= 0:
+        return {&quot;error&quot;: &quot;The shard count must be a whole number larger than zero.&quot;}
+    g = growth * days
+    proj = cur + g
+    return {&quot;current_rows&quot;: cur, &quot;growth_rows_per_day&quot;: growth,
+            &quot;days&quot;: days, &quot;shard_count&quot;: shards,
+            &quot;growth_rows&quot;: g,
+            &quot;projected_rows&quot;: proj,
+            &quot;growth_factor&quot;: _r5(proj / cur),
+            &quot;rows_per_shard&quot;: _r5(proj / shards),
+            &quot;days_to_double&quot;: _r5(cur / growth) if growth &gt; 0 else 0}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A database of &quot; + _fmt(res[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(res[&quot;growth_rows_per_day&quot;]) + &quot; rows a day for &quot; +
+            _fmt(res[&quot;days&quot;]) + &quot; days over &quot; + _fmt(res[&quot;shard_count&quot;]) +
+            &quot; shards gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The projected rows are the current rows plus the growth: &quot; +
+            _fmt(res[&quot;current_rows&quot;]) + &quot; plus &quot; + _fmt(res[&quot;growth_rows&quot;]) +
+            &quot;, is &quot; + _fmt(res[&quot;projected_rows&quot;]) + &quot; rows.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A database of {_fmt(inp.get(&#x27;current_rows&#x27;))} rows growing by &quot;
+            f&quot;{_fmt(inp.get(&#x27;growth_rows_per_day&#x27;))} rows a day for {_fmt(inp.get(&#x27;days&#x27;))} &quot;
+            f&quot;days over {_fmt(inp.get(&#x27;shard_count&#x27;))} shards is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A database of &quot; + _fmt(inp[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(inp[&quot;growth_rows_per_day&quot;]) + &quot; rows a day grows by &quot; +
+            _fmt(res[&quot;growth_rows&quot;]) + &quot; rows in &quot; + _fmt(inp[&quot;days&quot;]) + &quot; days.&quot;,
+            &quot;The projected rows are &quot; + _fmt(res[&quot;projected_rows&quot;]) +
+            &quot;, a growth factor of &quot; + _fmt(res[&quot;growth_factor&quot;]) + &quot;.&quot;,
+            &quot;Over &quot; + _fmt(inp[&quot;shard_count&quot;]) + &quot; shards, each shard holds &quot; +
+            _fmt(res[&quot;rows_per_shard&quot;]) + &quot; rows.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The projected rows minus the growth rows is &quot; +
+            _fmt(res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;]) +
+            &quot; rows, the same current count.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;] == res[&quot;current_rows&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;growth {_fmt(res[&#x27;growth_rows&#x27;])} rows&quot;,
+            f&quot;projected {_fmt(res[&#x27;projected_rows&#x27;])} rows&quot;,
+            f&quot;growth factor {_fmt(res[&#x27;growth_factor&#x27;])}&quot;,
+            f&quot;rows per shard {_fmt(res[&#x27;rows_per_shard&#x27;])}&quot;,
+            f&quot;days to double {_fmt(res[&#x27;days_to_double&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        cur = rng.choice([100000, 1000000, 10000000])
+        growth = rng.choice([1000, 10000, 50000, 100000])
+        days = rng.choice([30, 90, 365])
+        if (cur + growth * days) / cur &gt; 2.0:
+            over += 1
+    return f&quot;100 seeded databases: {over} more than doubling and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;current_rows&#x27;: 5000000, &#x27;growth_rows_per_day&#x27;: 75000, &#x27;days&#x27;: 120, &#x27;shard_count&#x27;: 6}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A database of 5000000 rows growing by 75000 rows a day for 120 days over 6 shards gives growth 9000000 rows, projected 14000000 rows, growth factor 2.80000, rows per shard 2333333.33333, days to double 66.66667.
+Equation: The projected rows are the current rows plus the growth: 5000000 plus 9000000, is 14000000 rows.</pre></li><li><h2>The Projected Rows, Again</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the projected rows, again of a database scaling calculator: the inputs below give the projected rows, again step by step. A database of 4000000 rows growing by 80000 rows a day for 180 days over 4 shards gives growth 14400000 rows, projected 18400000 rows, growth factor 4.60000, rows per shard 4600000, days to double 50. The focus here is the projected rows, again: 18400000.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre># database-scaling-calculator record 17: The Projected Rows, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    cur = inp.get(&quot;current_rows&quot;)
+    growth = inp.get(&quot;growth_rows_per_day&quot;)
+    days = inp.get(&quot;days&quot;)
+    shards = inp.get(&quot;shard_count&quot;)
+    if not _is_whole(cur) or cur &lt;= 0:
+        return {&quot;error&quot;: &quot;The current row count must be a whole number larger than zero.&quot;}
+    if not _is_whole(growth) or growth &lt; 0:
+        return {&quot;error&quot;: &quot;The daily growth must be a whole number zero or larger.&quot;}
+    if not _is_whole(days) or days &lt; 0:
+        return {&quot;error&quot;: &quot;The day count must be a whole number zero or larger.&quot;}
+    if not _is_whole(shards) or shards &lt;= 0:
+        return {&quot;error&quot;: &quot;The shard count must be a whole number larger than zero.&quot;}
+    g = growth * days
+    proj = cur + g
+    return {&quot;current_rows&quot;: cur, &quot;growth_rows_per_day&quot;: growth,
+            &quot;days&quot;: days, &quot;shard_count&quot;: shards,
+            &quot;growth_rows&quot;: g,
+            &quot;projected_rows&quot;: proj,
+            &quot;growth_factor&quot;: _r5(proj / cur),
+            &quot;rows_per_shard&quot;: _r5(proj / shards),
+            &quot;days_to_double&quot;: _r5(cur / growth) if growth &gt; 0 else 0}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A database of &quot; + _fmt(res[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(res[&quot;growth_rows_per_day&quot;]) + &quot; rows a day for &quot; +
+            _fmt(res[&quot;days&quot;]) + &quot; days over &quot; + _fmt(res[&quot;shard_count&quot;]) +
+            &quot; shards gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The projected rows are the current rows plus the growth: &quot; +
+            _fmt(res[&quot;current_rows&quot;]) + &quot; plus &quot; + _fmt(res[&quot;growth_rows&quot;]) +
+            &quot;, is &quot; + _fmt(res[&quot;projected_rows&quot;]) + &quot; rows.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A database of {_fmt(inp.get(&#x27;current_rows&#x27;))} rows growing by &quot;
+            f&quot;{_fmt(inp.get(&#x27;growth_rows_per_day&#x27;))} rows a day for {_fmt(inp.get(&#x27;days&#x27;))} &quot;
+            f&quot;days over {_fmt(inp.get(&#x27;shard_count&#x27;))} shards is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A database of &quot; + _fmt(inp[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(inp[&quot;growth_rows_per_day&quot;]) + &quot; rows a day grows by &quot; +
+            _fmt(res[&quot;growth_rows&quot;]) + &quot; rows in &quot; + _fmt(inp[&quot;days&quot;]) + &quot; days.&quot;,
+            &quot;The projected rows are &quot; + _fmt(res[&quot;projected_rows&quot;]) +
+            &quot;, a growth factor of &quot; + _fmt(res[&quot;growth_factor&quot;]) + &quot;.&quot;,
+            &quot;Over &quot; + _fmt(inp[&quot;shard_count&quot;]) + &quot; shards, each shard holds &quot; +
+            _fmt(res[&quot;rows_per_shard&quot;]) + &quot; rows.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The projected rows minus the growth rows is &quot; +
+            _fmt(res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;]) +
+            &quot; rows, the same current count.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;] == res[&quot;current_rows&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;growth {_fmt(res[&#x27;growth_rows&#x27;])} rows&quot;,
+            f&quot;projected {_fmt(res[&#x27;projected_rows&#x27;])} rows&quot;,
+            f&quot;growth factor {_fmt(res[&#x27;growth_factor&#x27;])}&quot;,
+            f&quot;rows per shard {_fmt(res[&#x27;rows_per_shard&#x27;])}&quot;,
+            f&quot;days to double {_fmt(res[&#x27;days_to_double&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        cur = rng.choice([100000, 1000000, 10000000])
+        growth = rng.choice([1000, 10000, 50000, 100000])
+        days = rng.choice([30, 90, 365])
+        if (cur + growth * days) / cur &gt; 2.0:
+            over += 1
+    return f&quot;100 seeded databases: {over} more than doubling and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;current_rows&#x27;: 4000000, &#x27;growth_rows_per_day&#x27;: 80000, &#x27;days&#x27;: 180, &#x27;shard_count&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;projected rows, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;projected_rows&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: A database of 4000000 rows growing by 80000 rows a day for 180 days over 4 shards gives growth 14400000 rows, projected 18400000 rows, growth factor 4.60000, rows per shard 4600000, days to double 50.
+Equation: The projected rows are the current rows plus the growth: 4000000 plus 14400000, is 18400000 rows.
+Focus: The focus here is the projected rows, again: 18400000.</pre></li><li><h2>A Longer Horizon</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. A database of 10000000 rows growing by 200000 rows a day for 365 days over 10 shards gives growth 73000000 rows, projected 83000000 rows, growth factor 8.30000, rows per shard 8300000, days to double 50.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre># database-scaling-calculator record 18: A Longer Horizon
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    cur = inp.get(&quot;current_rows&quot;)
+    growth = inp.get(&quot;growth_rows_per_day&quot;)
+    days = inp.get(&quot;days&quot;)
+    shards = inp.get(&quot;shard_count&quot;)
+    if not _is_whole(cur) or cur &lt;= 0:
+        return {&quot;error&quot;: &quot;The current row count must be a whole number larger than zero.&quot;}
+    if not _is_whole(growth) or growth &lt; 0:
+        return {&quot;error&quot;: &quot;The daily growth must be a whole number zero or larger.&quot;}
+    if not _is_whole(days) or days &lt; 0:
+        return {&quot;error&quot;: &quot;The day count must be a whole number zero or larger.&quot;}
+    if not _is_whole(shards) or shards &lt;= 0:
+        return {&quot;error&quot;: &quot;The shard count must be a whole number larger than zero.&quot;}
+    g = growth * days
+    proj = cur + g
+    return {&quot;current_rows&quot;: cur, &quot;growth_rows_per_day&quot;: growth,
+            &quot;days&quot;: days, &quot;shard_count&quot;: shards,
+            &quot;growth_rows&quot;: g,
+            &quot;projected_rows&quot;: proj,
+            &quot;growth_factor&quot;: _r5(proj / cur),
+            &quot;rows_per_shard&quot;: _r5(proj / shards),
+            &quot;days_to_double&quot;: _r5(cur / growth) if growth &gt; 0 else 0}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A database of &quot; + _fmt(res[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(res[&quot;growth_rows_per_day&quot;]) + &quot; rows a day for &quot; +
+            _fmt(res[&quot;days&quot;]) + &quot; days over &quot; + _fmt(res[&quot;shard_count&quot;]) +
+            &quot; shards gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The projected rows are the current rows plus the growth: &quot; +
+            _fmt(res[&quot;current_rows&quot;]) + &quot; plus &quot; + _fmt(res[&quot;growth_rows&quot;]) +
+            &quot;, is &quot; + _fmt(res[&quot;projected_rows&quot;]) + &quot; rows.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A database of {_fmt(inp.get(&#x27;current_rows&#x27;))} rows growing by &quot;
+            f&quot;{_fmt(inp.get(&#x27;growth_rows_per_day&#x27;))} rows a day for {_fmt(inp.get(&#x27;days&#x27;))} &quot;
+            f&quot;days over {_fmt(inp.get(&#x27;shard_count&#x27;))} shards is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A database of &quot; + _fmt(inp[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(inp[&quot;growth_rows_per_day&quot;]) + &quot; rows a day grows by &quot; +
+            _fmt(res[&quot;growth_rows&quot;]) + &quot; rows in &quot; + _fmt(inp[&quot;days&quot;]) + &quot; days.&quot;,
+            &quot;The projected rows are &quot; + _fmt(res[&quot;projected_rows&quot;]) +
+            &quot;, a growth factor of &quot; + _fmt(res[&quot;growth_factor&quot;]) + &quot;.&quot;,
+            &quot;Over &quot; + _fmt(inp[&quot;shard_count&quot;]) + &quot; shards, each shard holds &quot; +
+            _fmt(res[&quot;rows_per_shard&quot;]) + &quot; rows.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The projected rows minus the growth rows is &quot; +
+            _fmt(res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;]) +
+            &quot; rows, the same current count.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;] == res[&quot;current_rows&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;growth {_fmt(res[&#x27;growth_rows&#x27;])} rows&quot;,
+            f&quot;projected {_fmt(res[&#x27;projected_rows&#x27;])} rows&quot;,
+            f&quot;growth factor {_fmt(res[&#x27;growth_factor&#x27;])}&quot;,
+            f&quot;rows per shard {_fmt(res[&#x27;rows_per_shard&#x27;])}&quot;,
+            f&quot;days to double {_fmt(res[&#x27;days_to_double&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        cur = rng.choice([100000, 1000000, 10000000])
+        growth = rng.choice([1000, 10000, 50000, 100000])
+        days = rng.choice([30, 90, 365])
+        if (cur + growth * days) / cur &gt; 2.0:
+            over += 1
+    return f&quot;100 seeded databases: {over} more than doubling and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;current_rows&#x27;: 10000000, &#x27;growth_rows_per_day&#x27;: 200000, &#x27;days&#x27;: 365, &#x27;shard_count&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: A database of 10000000 rows growing by 200000 rows a day for 365 days over 10 shards gives growth 73000000 rows, projected 83000000 rows, growth factor 8.30000, rows per shard 8300000, days to double 50.
+Equation: The projected rows are the current rows plus the growth: 10000000 plus 73000000, is 83000000 rows.</pre></li><li><h2>The Values Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. A database of 2000000 rows growing by 100000 rows a day for 60 days over 8 shards gives growth 6000000 rows, projected 8000000 rows, growth factor 4, rows per shard 1000000, days to double 20. Each input is twice the textbook input.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre># database-scaling-calculator record 19: The Values Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    cur = inp.get(&quot;current_rows&quot;)
+    growth = inp.get(&quot;growth_rows_per_day&quot;)
+    days = inp.get(&quot;days&quot;)
+    shards = inp.get(&quot;shard_count&quot;)
+    if not _is_whole(cur) or cur &lt;= 0:
+        return {&quot;error&quot;: &quot;The current row count must be a whole number larger than zero.&quot;}
+    if not _is_whole(growth) or growth &lt; 0:
+        return {&quot;error&quot;: &quot;The daily growth must be a whole number zero or larger.&quot;}
+    if not _is_whole(days) or days &lt; 0:
+        return {&quot;error&quot;: &quot;The day count must be a whole number zero or larger.&quot;}
+    if not _is_whole(shards) or shards &lt;= 0:
+        return {&quot;error&quot;: &quot;The shard count must be a whole number larger than zero.&quot;}
+    g = growth * days
+    proj = cur + g
+    return {&quot;current_rows&quot;: cur, &quot;growth_rows_per_day&quot;: growth,
+            &quot;days&quot;: days, &quot;shard_count&quot;: shards,
+            &quot;growth_rows&quot;: g,
+            &quot;projected_rows&quot;: proj,
+            &quot;growth_factor&quot;: _r5(proj / cur),
+            &quot;rows_per_shard&quot;: _r5(proj / shards),
+            &quot;days_to_double&quot;: _r5(cur / growth) if growth &gt; 0 else 0}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A database of &quot; + _fmt(res[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(res[&quot;growth_rows_per_day&quot;]) + &quot; rows a day for &quot; +
+            _fmt(res[&quot;days&quot;]) + &quot; days over &quot; + _fmt(res[&quot;shard_count&quot;]) +
+            &quot; shards gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The projected rows are the current rows plus the growth: &quot; +
+            _fmt(res[&quot;current_rows&quot;]) + &quot; plus &quot; + _fmt(res[&quot;growth_rows&quot;]) +
+            &quot;, is &quot; + _fmt(res[&quot;projected_rows&quot;]) + &quot; rows.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A database of {_fmt(inp.get(&#x27;current_rows&#x27;))} rows growing by &quot;
+            f&quot;{_fmt(inp.get(&#x27;growth_rows_per_day&#x27;))} rows a day for {_fmt(inp.get(&#x27;days&#x27;))} &quot;
+            f&quot;days over {_fmt(inp.get(&#x27;shard_count&#x27;))} shards is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A database of &quot; + _fmt(inp[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(inp[&quot;growth_rows_per_day&quot;]) + &quot; rows a day grows by &quot; +
+            _fmt(res[&quot;growth_rows&quot;]) + &quot; rows in &quot; + _fmt(inp[&quot;days&quot;]) + &quot; days.&quot;,
+            &quot;The projected rows are &quot; + _fmt(res[&quot;projected_rows&quot;]) +
+            &quot;, a growth factor of &quot; + _fmt(res[&quot;growth_factor&quot;]) + &quot;.&quot;,
+            &quot;Over &quot; + _fmt(inp[&quot;shard_count&quot;]) + &quot; shards, each shard holds &quot; +
+            _fmt(res[&quot;rows_per_shard&quot;]) + &quot; rows.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The projected rows minus the growth rows is &quot; +
+            _fmt(res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;]) +
+            &quot; rows, the same current count.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;] == res[&quot;current_rows&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;growth {_fmt(res[&#x27;growth_rows&#x27;])} rows&quot;,
+            f&quot;projected {_fmt(res[&#x27;projected_rows&#x27;])} rows&quot;,
+            f&quot;growth factor {_fmt(res[&#x27;growth_factor&#x27;])}&quot;,
+            f&quot;rows per shard {_fmt(res[&#x27;rows_per_shard&#x27;])}&quot;,
+            f&quot;days to double {_fmt(res[&#x27;days_to_double&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        cur = rng.choice([100000, 1000000, 10000000])
+        growth = rng.choice([1000, 10000, 50000, 100000])
+        days = rng.choice([30, 90, 365])
+        if (cur + growth * days) / cur &gt; 2.0:
+            over += 1
+    return f&quot;100 seeded databases: {over} more than doubling and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;current_rows&#x27;: 2000000, &#x27;growth_rows_per_day&#x27;: 100000, &#x27;days&#x27;: 60, &#x27;shard_count&#x27;: 8}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: A database of 2000000 rows growing by 100000 rows a day for 60 days over 8 shards gives growth 6000000 rows, projected 8000000 rows, growth factor 4, rows per shard 1000000, days to double 20.
+Equation: The projected rows are the current rows plus the growth: 2000000 plus 6000000, is 8000000 rows.
+Each input is twice the textbook input.</pre></li><li><h2>The Values Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. A database of 500000 rows growing by 25000 rows a day for 15 days over 2 shards gives growth 375000 rows, projected 875000 rows, growth factor 1.75000, rows per shard 437500, days to double 20. Each input is half the textbook input.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre># database-scaling-calculator record 20: The Values Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    cur = inp.get(&quot;current_rows&quot;)
+    growth = inp.get(&quot;growth_rows_per_day&quot;)
+    days = inp.get(&quot;days&quot;)
+    shards = inp.get(&quot;shard_count&quot;)
+    if not _is_whole(cur) or cur &lt;= 0:
+        return {&quot;error&quot;: &quot;The current row count must be a whole number larger than zero.&quot;}
+    if not _is_whole(growth) or growth &lt; 0:
+        return {&quot;error&quot;: &quot;The daily growth must be a whole number zero or larger.&quot;}
+    if not _is_whole(days) or days &lt; 0:
+        return {&quot;error&quot;: &quot;The day count must be a whole number zero or larger.&quot;}
+    if not _is_whole(shards) or shards &lt;= 0:
+        return {&quot;error&quot;: &quot;The shard count must be a whole number larger than zero.&quot;}
+    g = growth * days
+    proj = cur + g
+    return {&quot;current_rows&quot;: cur, &quot;growth_rows_per_day&quot;: growth,
+            &quot;days&quot;: days, &quot;shard_count&quot;: shards,
+            &quot;growth_rows&quot;: g,
+            &quot;projected_rows&quot;: proj,
+            &quot;growth_factor&quot;: _r5(proj / cur),
+            &quot;rows_per_shard&quot;: _r5(proj / shards),
+            &quot;days_to_double&quot;: _r5(cur / growth) if growth &gt; 0 else 0}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A database of &quot; + _fmt(res[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(res[&quot;growth_rows_per_day&quot;]) + &quot; rows a day for &quot; +
+            _fmt(res[&quot;days&quot;]) + &quot; days over &quot; + _fmt(res[&quot;shard_count&quot;]) +
+            &quot; shards gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The projected rows are the current rows plus the growth: &quot; +
+            _fmt(res[&quot;current_rows&quot;]) + &quot; plus &quot; + _fmt(res[&quot;growth_rows&quot;]) +
+            &quot;, is &quot; + _fmt(res[&quot;projected_rows&quot;]) + &quot; rows.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A database of {_fmt(inp.get(&#x27;current_rows&#x27;))} rows growing by &quot;
+            f&quot;{_fmt(inp.get(&#x27;growth_rows_per_day&#x27;))} rows a day for {_fmt(inp.get(&#x27;days&#x27;))} &quot;
+            f&quot;days over {_fmt(inp.get(&#x27;shard_count&#x27;))} shards is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A database of &quot; + _fmt(inp[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(inp[&quot;growth_rows_per_day&quot;]) + &quot; rows a day grows by &quot; +
+            _fmt(res[&quot;growth_rows&quot;]) + &quot; rows in &quot; + _fmt(inp[&quot;days&quot;]) + &quot; days.&quot;,
+            &quot;The projected rows are &quot; + _fmt(res[&quot;projected_rows&quot;]) +
+            &quot;, a growth factor of &quot; + _fmt(res[&quot;growth_factor&quot;]) + &quot;.&quot;,
+            &quot;Over &quot; + _fmt(inp[&quot;shard_count&quot;]) + &quot; shards, each shard holds &quot; +
+            _fmt(res[&quot;rows_per_shard&quot;]) + &quot; rows.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The projected rows minus the growth rows is &quot; +
+            _fmt(res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;]) +
+            &quot; rows, the same current count.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;] == res[&quot;current_rows&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;growth {_fmt(res[&#x27;growth_rows&#x27;])} rows&quot;,
+            f&quot;projected {_fmt(res[&#x27;projected_rows&#x27;])} rows&quot;,
+            f&quot;growth factor {_fmt(res[&#x27;growth_factor&#x27;])}&quot;,
+            f&quot;rows per shard {_fmt(res[&#x27;rows_per_shard&#x27;])}&quot;,
+            f&quot;days to double {_fmt(res[&#x27;days_to_double&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        cur = rng.choice([100000, 1000000, 10000000])
+        growth = rng.choice([1000, 10000, 50000, 100000])
+        days = rng.choice([30, 90, 365])
+        if (cur + growth * days) / cur &gt; 2.0:
+            over += 1
+    return f&quot;100 seeded databases: {over} more than doubling and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;current_rows&#x27;: 500000, &#x27;growth_rows_per_day&#x27;: 25000, &#x27;days&#x27;: 15, &#x27;shard_count&#x27;: 2}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: A database of 500000 rows growing by 25000 rows a day for 15 days over 2 shards gives growth 375000 rows, projected 875000 rows, growth factor 1.75000, rows per shard 437500, days to double 20.
+Equation: The projected rows are the current rows plus the growth: 500000 plus 375000, is 875000 rows.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Database Scaling Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded database scaling calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded databases: 51 more than doubling and 49 at or under it.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre># database-scaling-calculator record 21: A Hundred Database Scaling Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    cur = inp.get(&quot;current_rows&quot;)
+    growth = inp.get(&quot;growth_rows_per_day&quot;)
+    days = inp.get(&quot;days&quot;)
+    shards = inp.get(&quot;shard_count&quot;)
+    if not _is_whole(cur) or cur &lt;= 0:
+        return {&quot;error&quot;: &quot;The current row count must be a whole number larger than zero.&quot;}
+    if not _is_whole(growth) or growth &lt; 0:
+        return {&quot;error&quot;: &quot;The daily growth must be a whole number zero or larger.&quot;}
+    if not _is_whole(days) or days &lt; 0:
+        return {&quot;error&quot;: &quot;The day count must be a whole number zero or larger.&quot;}
+    if not _is_whole(shards) or shards &lt;= 0:
+        return {&quot;error&quot;: &quot;The shard count must be a whole number larger than zero.&quot;}
+    g = growth * days
+    proj = cur + g
+    return {&quot;current_rows&quot;: cur, &quot;growth_rows_per_day&quot;: growth,
+            &quot;days&quot;: days, &quot;shard_count&quot;: shards,
+            &quot;growth_rows&quot;: g,
+            &quot;projected_rows&quot;: proj,
+            &quot;growth_factor&quot;: _r5(proj / cur),
+            &quot;rows_per_shard&quot;: _r5(proj / shards),
+            &quot;days_to_double&quot;: _r5(cur / growth) if growth &gt; 0 else 0}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A database of &quot; + _fmt(res[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(res[&quot;growth_rows_per_day&quot;]) + &quot; rows a day for &quot; +
+            _fmt(res[&quot;days&quot;]) + &quot; days over &quot; + _fmt(res[&quot;shard_count&quot;]) +
+            &quot; shards gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The projected rows are the current rows plus the growth: &quot; +
+            _fmt(res[&quot;current_rows&quot;]) + &quot; plus &quot; + _fmt(res[&quot;growth_rows&quot;]) +
+            &quot;, is &quot; + _fmt(res[&quot;projected_rows&quot;]) + &quot; rows.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A database of {_fmt(inp.get(&#x27;current_rows&#x27;))} rows growing by &quot;
+            f&quot;{_fmt(inp.get(&#x27;growth_rows_per_day&#x27;))} rows a day for {_fmt(inp.get(&#x27;days&#x27;))} &quot;
+            f&quot;days over {_fmt(inp.get(&#x27;shard_count&#x27;))} shards is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A database of &quot; + _fmt(inp[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(inp[&quot;growth_rows_per_day&quot;]) + &quot; rows a day grows by &quot; +
+            _fmt(res[&quot;growth_rows&quot;]) + &quot; rows in &quot; + _fmt(inp[&quot;days&quot;]) + &quot; days.&quot;,
+            &quot;The projected rows are &quot; + _fmt(res[&quot;projected_rows&quot;]) +
+            &quot;, a growth factor of &quot; + _fmt(res[&quot;growth_factor&quot;]) + &quot;.&quot;,
+            &quot;Over &quot; + _fmt(inp[&quot;shard_count&quot;]) + &quot; shards, each shard holds &quot; +
+            _fmt(res[&quot;rows_per_shard&quot;]) + &quot; rows.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The projected rows minus the growth rows is &quot; +
+            _fmt(res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;]) +
+            &quot; rows, the same current count.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;] == res[&quot;current_rows&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;growth {_fmt(res[&#x27;growth_rows&#x27;])} rows&quot;,
+            f&quot;projected {_fmt(res[&#x27;projected_rows&#x27;])} rows&quot;,
+            f&quot;growth factor {_fmt(res[&#x27;growth_factor&#x27;])}&quot;,
+            f&quot;rows per shard {_fmt(res[&#x27;rows_per_shard&#x27;])}&quot;,
+            f&quot;days to double {_fmt(res[&#x27;days_to_double&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        cur = rng.choice([100000, 1000000, 10000000])
+        growth = rng.choice([1000, 10000, 50000, 100000])
+        days = rng.choice([30, 90, 365])
+        if (cur + growth * days) / cur &gt; 2.0:
+            over += 1
+    return f&quot;100 seeded databases: {over} more than doubling and {100 - over} at or under it.&quot;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded databases: 51 more than doubling and 49 at or under it.</pre></li><li><h2>A Final Database Scaling Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final database scaling calculator gathers every measure at once, so the whole calculator can be seen in one worked example. A database of 1000000 rows growing by 50000 rows a day for 30 days over 4 shards gives growth 1500000 rows, projected 2500000 rows, growth factor 2.50000, rows per shard 625000, days to double 20. All measures above come from the same inputs.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre># database-scaling-calculator record 22: A Final Database Scaling Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    cur = inp.get(&quot;current_rows&quot;)
+    growth = inp.get(&quot;growth_rows_per_day&quot;)
+    days = inp.get(&quot;days&quot;)
+    shards = inp.get(&quot;shard_count&quot;)
+    if not _is_whole(cur) or cur &lt;= 0:
+        return {&quot;error&quot;: &quot;The current row count must be a whole number larger than zero.&quot;}
+    if not _is_whole(growth) or growth &lt; 0:
+        return {&quot;error&quot;: &quot;The daily growth must be a whole number zero or larger.&quot;}
+    if not _is_whole(days) or days &lt; 0:
+        return {&quot;error&quot;: &quot;The day count must be a whole number zero or larger.&quot;}
+    if not _is_whole(shards) or shards &lt;= 0:
+        return {&quot;error&quot;: &quot;The shard count must be a whole number larger than zero.&quot;}
+    g = growth * days
+    proj = cur + g
+    return {&quot;current_rows&quot;: cur, &quot;growth_rows_per_day&quot;: growth,
+            &quot;days&quot;: days, &quot;shard_count&quot;: shards,
+            &quot;growth_rows&quot;: g,
+            &quot;projected_rows&quot;: proj,
+            &quot;growth_factor&quot;: _r5(proj / cur),
+            &quot;rows_per_shard&quot;: _r5(proj / shards),
+            &quot;days_to_double&quot;: _r5(cur / growth) if growth &gt; 0 else 0}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A database of &quot; + _fmt(res[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(res[&quot;growth_rows_per_day&quot;]) + &quot; rows a day for &quot; +
+            _fmt(res[&quot;days&quot;]) + &quot; days over &quot; + _fmt(res[&quot;shard_count&quot;]) +
+            &quot; shards gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The projected rows are the current rows plus the growth: &quot; +
+            _fmt(res[&quot;current_rows&quot;]) + &quot; plus &quot; + _fmt(res[&quot;growth_rows&quot;]) +
+            &quot;, is &quot; + _fmt(res[&quot;projected_rows&quot;]) + &quot; rows.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A database of {_fmt(inp.get(&#x27;current_rows&#x27;))} rows growing by &quot;
+            f&quot;{_fmt(inp.get(&#x27;growth_rows_per_day&#x27;))} rows a day for {_fmt(inp.get(&#x27;days&#x27;))} &quot;
+            f&quot;days over {_fmt(inp.get(&#x27;shard_count&#x27;))} shards is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A database of &quot; + _fmt(inp[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(inp[&quot;growth_rows_per_day&quot;]) + &quot; rows a day grows by &quot; +
+            _fmt(res[&quot;growth_rows&quot;]) + &quot; rows in &quot; + _fmt(inp[&quot;days&quot;]) + &quot; days.&quot;,
+            &quot;The projected rows are &quot; + _fmt(res[&quot;projected_rows&quot;]) +
+            &quot;, a growth factor of &quot; + _fmt(res[&quot;growth_factor&quot;]) + &quot;.&quot;,
+            &quot;Over &quot; + _fmt(inp[&quot;shard_count&quot;]) + &quot; shards, each shard holds &quot; +
+            _fmt(res[&quot;rows_per_shard&quot;]) + &quot; rows.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The projected rows minus the growth rows is &quot; +
+            _fmt(res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;]) +
+            &quot; rows, the same current count.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;] == res[&quot;current_rows&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;growth {_fmt(res[&#x27;growth_rows&#x27;])} rows&quot;,
+            f&quot;projected {_fmt(res[&#x27;projected_rows&#x27;])} rows&quot;,
+            f&quot;growth factor {_fmt(res[&#x27;growth_factor&#x27;])}&quot;,
+            f&quot;rows per shard {_fmt(res[&#x27;rows_per_shard&#x27;])}&quot;,
+            f&quot;days to double {_fmt(res[&#x27;days_to_double&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        cur = rng.choice([100000, 1000000, 10000000])
+        growth = rng.choice([1000, 10000, 50000, 100000])
+        days = rng.choice([30, 90, 365])
+        if (cur + growth * days) / cur &gt; 2.0:
+            over += 1
+    return f&quot;100 seeded databases: {over} more than doubling and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;current_rows&#x27;: 1000000, &#x27;growth_rows_per_day&#x27;: 50000, &#x27;days&#x27;: 30, &#x27;shard_count&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: A database of 1000000 rows growing by 50000 rows a day for 30 days over 4 shards gives growth 1500000 rows, projected 2500000 rows, growth factor 2.50000, rows per shard 625000, days to double 20.
+Equation: The projected rows are the current rows plus the growth: 1000000 plus 1500000, is 2500000 rows.
+All measures above come from the same inputs.</pre></li><li><h2>The Database Scaling Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. A database of 1000000 rows growing by 50000 rows a day for 30 days over 4 shards gives growth 1500000 rows, projected 2500000 rows, growth factor 2.50000, rows per shard 625000, days to double 20. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre># database-scaling-calculator record 23: The Database Scaling Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries.
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs. Negative zero is normalised to
+    # positive zero: JS toExponential(-0) prints no minus sign, while Python
+    # %-formatting does, so the two sides must agree on &quot;+0&quot; here.
+    if float(v) == 0:
+        v = 0.0
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    return _is_num(v) and float(v) == int(v)
+
+
+def calc_compute(inp):
+    cur = inp.get(&quot;current_rows&quot;)
+    growth = inp.get(&quot;growth_rows_per_day&quot;)
+    days = inp.get(&quot;days&quot;)
+    shards = inp.get(&quot;shard_count&quot;)
+    if not _is_whole(cur) or cur &lt;= 0:
+        return {&quot;error&quot;: &quot;The current row count must be a whole number larger than zero.&quot;}
+    if not _is_whole(growth) or growth &lt; 0:
+        return {&quot;error&quot;: &quot;The daily growth must be a whole number zero or larger.&quot;}
+    if not _is_whole(days) or days &lt; 0:
+        return {&quot;error&quot;: &quot;The day count must be a whole number zero or larger.&quot;}
+    if not _is_whole(shards) or shards &lt;= 0:
+        return {&quot;error&quot;: &quot;The shard count must be a whole number larger than zero.&quot;}
+    g = growth * days
+    proj = cur + g
+    return {&quot;current_rows&quot;: cur, &quot;growth_rows_per_day&quot;: growth,
+            &quot;days&quot;: days, &quot;shard_count&quot;: shards,
+            &quot;growth_rows&quot;: g,
+            &quot;projected_rows&quot;: proj,
+            &quot;growth_factor&quot;: _r5(proj / cur),
+            &quot;rows_per_shard&quot;: _r5(proj / shards),
+            &quot;days_to_double&quot;: _r5(cur / growth) if growth &gt; 0 else 0}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;A database of &quot; + _fmt(res[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(res[&quot;growth_rows_per_day&quot;]) + &quot; rows a day for &quot; +
+            _fmt(res[&quot;days&quot;]) + &quot; days over &quot; + _fmt(res[&quot;shard_count&quot;]) +
+            &quot; shards gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The projected rows are the current rows plus the growth: &quot; +
+            _fmt(res[&quot;current_rows&quot;]) + &quot; plus &quot; + _fmt(res[&quot;growth_rows&quot;]) +
+            &quot;, is &quot; + _fmt(res[&quot;projected_rows&quot;]) + &quot; rows.&quot;)
+
+def reject_line(inp, res):
+    return (f&quot;A database of {_fmt(inp.get(&#x27;current_rows&#x27;))} rows growing by &quot;
+            f&quot;{_fmt(inp.get(&#x27;growth_rows_per_day&#x27;))} rows a day for {_fmt(inp.get(&#x27;days&#x27;))} &quot;
+            f&quot;days over {_fmt(inp.get(&#x27;shard_count&#x27;))} shards is rejected: {res[&#x27;error&#x27;]}&quot;)
+
+def step_lines(inp, res):
+    return [&quot;A database of &quot; + _fmt(inp[&quot;current_rows&quot;]) + &quot; rows growing by &quot; +
+            _fmt(inp[&quot;growth_rows_per_day&quot;]) + &quot; rows a day grows by &quot; +
+            _fmt(res[&quot;growth_rows&quot;]) + &quot; rows in &quot; + _fmt(inp[&quot;days&quot;]) + &quot; days.&quot;,
+            &quot;The projected rows are &quot; + _fmt(res[&quot;projected_rows&quot;]) +
+            &quot;, a growth factor of &quot; + _fmt(res[&quot;growth_factor&quot;]) + &quot;.&quot;,
+            &quot;Over &quot; + _fmt(inp[&quot;shard_count&quot;]) + &quot; shards, each shard holds &quot; +
+            _fmt(res[&quot;rows_per_shard&quot;]) + &quot; rows.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The projected rows minus the growth rows is &quot; +
+            _fmt(res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;]) +
+            &quot; rows, the same current count.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;projected_rows&quot;] - res[&quot;growth_rows&quot;] == res[&quot;current_rows&quot;]
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;growth {_fmt(res[&#x27;growth_rows&#x27;])} rows&quot;,
+            f&quot;projected {_fmt(res[&#x27;projected_rows&#x27;])} rows&quot;,
+            f&quot;growth factor {_fmt(res[&#x27;growth_factor&#x27;])}&quot;,
+            f&quot;rows per shard {_fmt(res[&#x27;rows_per_shard&#x27;])}&quot;,
+            f&quot;days to double {_fmt(res[&#x27;days_to_double&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        cur = rng.choice([100000, 1000000, 10000000])
+        growth = rng.choice([1000, 10000, 50000, 100000])
+        days = rng.choice([30, 90, 365])
+        if (cur + growth * days) / cur &gt; 2.0:
+            over += 1
+    return f&quot;100 seeded databases: {over} more than doubling and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;current_rows&#x27;: 1000000, &#x27;growth_rows_per_day&#x27;: 50000, &#x27;days&#x27;: 30, &#x27;shard_count&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: A database of 1000000 rows growing by 50000 rows a day for 30 days over 4 shards gives growth 1500000 rows, projected 2500000 rows, growth factor 2.50000, rows per shard 625000, days to double 20.
+Equation: The projected rows are the current rows plus the growth: 1000000 plus 1500000, is 2500000 rows.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Database Scaling Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole database scaling calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A Database Scaling Calculator Is; The Growth Rows; The Projected Rows; The Growth Factor; Zero Growth; A Rejected Input; One Row; A Large Database Scaling Calculator; A Small Database Scaling Calculator; A Whole-Number Database Scaling Calculator; A Decimal Input; The Rows Per Shard; The Days To Double; Checking by Hand; Two Ways to the Same Answer; A Database Scaling Calculator in the Workshop; The Projected Rows, Again; A Longer Horizon; The Values Doubled; The Values Halved; A Hundred Database Scaling Calculators; A Final Database Scaling Calculator; The Database Scaling Calculator&#x27;s Limit.</p><p><b>Math proof:</b> The growth rows are the daily growth times the day count, and the projected rows are the current rows plus the growth. The growth factor is the projected rows over the current rows, and the rows per shard are the projected rows over the shard count. The days to double are the current rows over the daily growth. Working the same inputs a second way — the projected rows minus the growth — gives the current count back, which is how the answers are checked.</p><p><b>Science proof:</b> A database that gains rows each day grows in a straight line when the daily gain stays steady, and splitting it over shards shares the load: each shard holds its own share of the rows. Knowing the projected size tells a builder when to add room or shards. The same rules scale any table, which is why one calculator serves them all.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A Database Scaling Calculator Is; last: The Database Scaling Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A Database Scaling Calculator Is; last: The Database Scaling Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

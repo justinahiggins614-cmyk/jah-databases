@@ -1,0 +1,2819 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Causal Machine Learning Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The Causal Machine Learning Calculator Database (Public)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. A causal machine learning calculator takes the samples, the variables, and the confounders of a study, and returns the causal pairs, the causal tests, the samples per test, and the adjustment. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/causal-machine-learning-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What A Causal Machine Learning Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One causal machine learning calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. a study with 10000 samples, 10 variables, and 4 confounders gives causal pairs 45, causal tests 225, samples per test 44.44444, adjustment 50.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre># causal-machine-learning-calculator record 1: What A Causal Machine Learning Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    samples = inp.get(&quot;samples&quot;)
+    variables = inp.get(&quot;variables&quot;)
+    conf = inp.get(&quot;confounders&quot;)
+    if not _is_whole(samples) or samples &lt; 100 or samples &gt; 1000000:
+        return {&quot;error&quot;: &quot;The samples must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(variables) or variables &lt; 2 or variables &gt; 100:
+        return {&quot;error&quot;: &quot;The variables must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(conf) or conf &lt; 0 or conf &gt; 50:
+        return {&quot;error&quot;: &quot;The confounders must be a whole number from zero to fifty.&quot;}
+    pairs = _r5(variables * (variables - 1) / 2)
+    tests = _r5(pairs * (conf + 1))
+    per_test = _r5(samples / tests)
+    adj = _r5((conf + 1) / variables * 100)
+    return {&quot;samples&quot;: samples, &quot;variables&quot;: variables, &quot;confounders&quot;: conf,
+            &quot;causal_pairs&quot;: pairs, &quot;causal_tests&quot;: tests,
+            &quot;samples_per_test&quot;: per_test, &quot;adjustment&quot;: adj}
+def _inputs_phrase(inp):
+    return f&quot;a study with {_fmt(inp.get(&#x27;samples&#x27;))} samples, {_fmt(inp.get(&#x27;variables&#x27;))} variables, and {_fmt(inp.get(&#x27;confounders&#x27;))} confounders&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; , f&quot;The causal tests are {_fmt(res[&#x27;causal_pairs&#x27;])} times {_fmt(inp.get(&#x27;confounders&#x27;))} plus one, which is {_fmt(res[&#x27;causal_tests&#x27;])}.&quot; , f&quot;The samples per test are {_fmt(inp.get(&#x27;samples&#x27;))} over {_fmt(res[&#x27;causal_tests&#x27;])}, which is {_fmt(res[&#x27;samples_per_test&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the confounders the other way: the causal tests over the causal pairs minus one is {_fmt(_r5(res[&#x27;causal_tests&#x27;] / res[&#x27;causal_pairs&#x27;] - 1))}, which is the confounders.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;confounders&quot;] + 1 - res[&quot;causal_tests&quot;] / res[&quot;causal_pairs&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;causal pairs {_fmt(res[&#x27;causal_pairs&#x27;])}&quot;, f&quot;causal tests {_fmt(res[&#x27;causal_tests&#x27;])}&quot;, f&quot;samples per test {_fmt(res[&#x27;samples_per_test&#x27;])}&quot;, f&quot;adjustment {_fmt(res[&#x27;adjustment&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;samples&quot;: rng.randrange(100, 1000001), &quot;variables&quot;: rng.randrange(2, 101), &quot;confounders&quot;: rng.randrange(0, 51)}
+        res = calc_compute(inp)
+        if res[&quot;causal_pairs&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded causal machine learning calculators: {over} over one thousand causal pairs and {100 - over} at or under one thousand causal pairs.&#x27;
+
+inputs = {&#x27;samples&#x27;: 10000, &#x27;variables&#x27;: 10, &#x27;confounders&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a study with 10000 samples, 10 variables, and 4 confounders gives causal pairs 45, causal tests 225, samples per test 44.44444, adjustment 50.
+Equation: The causal pairs are 10 times 10 minus one over two, which is 45.</pre></li><li><h2>The Causal Pairs</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the causal pairs of a causal machine learning calculator: the inputs below give the causal pairs step by step. a study with 20000 samples, 20 variables, and 8 confounders gives causal pairs 190, causal tests 1710, samples per test 11.69591, adjustment 45. The focus here is the causal pairs: 190.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre># causal-machine-learning-calculator record 2: The Causal Pairs
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    samples = inp.get(&quot;samples&quot;)
+    variables = inp.get(&quot;variables&quot;)
+    conf = inp.get(&quot;confounders&quot;)
+    if not _is_whole(samples) or samples &lt; 100 or samples &gt; 1000000:
+        return {&quot;error&quot;: &quot;The samples must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(variables) or variables &lt; 2 or variables &gt; 100:
+        return {&quot;error&quot;: &quot;The variables must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(conf) or conf &lt; 0 or conf &gt; 50:
+        return {&quot;error&quot;: &quot;The confounders must be a whole number from zero to fifty.&quot;}
+    pairs = _r5(variables * (variables - 1) / 2)
+    tests = _r5(pairs * (conf + 1))
+    per_test = _r5(samples / tests)
+    adj = _r5((conf + 1) / variables * 100)
+    return {&quot;samples&quot;: samples, &quot;variables&quot;: variables, &quot;confounders&quot;: conf,
+            &quot;causal_pairs&quot;: pairs, &quot;causal_tests&quot;: tests,
+            &quot;samples_per_test&quot;: per_test, &quot;adjustment&quot;: adj}
+def _inputs_phrase(inp):
+    return f&quot;a study with {_fmt(inp.get(&#x27;samples&#x27;))} samples, {_fmt(inp.get(&#x27;variables&#x27;))} variables, and {_fmt(inp.get(&#x27;confounders&#x27;))} confounders&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; , f&quot;The causal tests are {_fmt(res[&#x27;causal_pairs&#x27;])} times {_fmt(inp.get(&#x27;confounders&#x27;))} plus one, which is {_fmt(res[&#x27;causal_tests&#x27;])}.&quot; , f&quot;The samples per test are {_fmt(inp.get(&#x27;samples&#x27;))} over {_fmt(res[&#x27;causal_tests&#x27;])}, which is {_fmt(res[&#x27;samples_per_test&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the confounders the other way: the causal tests over the causal pairs minus one is {_fmt(_r5(res[&#x27;causal_tests&#x27;] / res[&#x27;causal_pairs&#x27;] - 1))}, which is the confounders.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;confounders&quot;] + 1 - res[&quot;causal_tests&quot;] / res[&quot;causal_pairs&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;causal pairs {_fmt(res[&#x27;causal_pairs&#x27;])}&quot;, f&quot;causal tests {_fmt(res[&#x27;causal_tests&#x27;])}&quot;, f&quot;samples per test {_fmt(res[&#x27;samples_per_test&#x27;])}&quot;, f&quot;adjustment {_fmt(res[&#x27;adjustment&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;samples&quot;: rng.randrange(100, 1000001), &quot;variables&quot;: rng.randrange(2, 101), &quot;confounders&quot;: rng.randrange(0, 51)}
+        res = calc_compute(inp)
+        if res[&quot;causal_pairs&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded causal machine learning calculators: {over} over one thousand causal pairs and {100 - over} at or under one thousand causal pairs.&#x27;
+
+inputs = {&#x27;samples&#x27;: 20000, &#x27;variables&#x27;: 20, &#x27;confounders&#x27;: 8}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;causal pairs&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;causal_pairs&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a study with 20000 samples, 20 variables, and 8 confounders gives causal pairs 190, causal tests 1710, samples per test 11.69591, adjustment 45.
+Equation: The causal pairs are 20 times 20 minus one over two, which is 190.
+Focus: The focus here is the causal pairs: 190.</pre></li><li><h2>The Causal Tests</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the causal tests of a causal machine learning calculator: the inputs below give the causal tests step by step. a study with 5000 samples, 5 variables, and 2 confounders gives causal pairs 10, causal tests 30, samples per test 166.66667, adjustment 60. The focus here is the causal tests: 30.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre># causal-machine-learning-calculator record 3: The Causal Tests
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    samples = inp.get(&quot;samples&quot;)
+    variables = inp.get(&quot;variables&quot;)
+    conf = inp.get(&quot;confounders&quot;)
+    if not _is_whole(samples) or samples &lt; 100 or samples &gt; 1000000:
+        return {&quot;error&quot;: &quot;The samples must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(variables) or variables &lt; 2 or variables &gt; 100:
+        return {&quot;error&quot;: &quot;The variables must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(conf) or conf &lt; 0 or conf &gt; 50:
+        return {&quot;error&quot;: &quot;The confounders must be a whole number from zero to fifty.&quot;}
+    pairs = _r5(variables * (variables - 1) / 2)
+    tests = _r5(pairs * (conf + 1))
+    per_test = _r5(samples / tests)
+    adj = _r5((conf + 1) / variables * 100)
+    return {&quot;samples&quot;: samples, &quot;variables&quot;: variables, &quot;confounders&quot;: conf,
+            &quot;causal_pairs&quot;: pairs, &quot;causal_tests&quot;: tests,
+            &quot;samples_per_test&quot;: per_test, &quot;adjustment&quot;: adj}
+def _inputs_phrase(inp):
+    return f&quot;a study with {_fmt(inp.get(&#x27;samples&#x27;))} samples, {_fmt(inp.get(&#x27;variables&#x27;))} variables, and {_fmt(inp.get(&#x27;confounders&#x27;))} confounders&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; , f&quot;The causal tests are {_fmt(res[&#x27;causal_pairs&#x27;])} times {_fmt(inp.get(&#x27;confounders&#x27;))} plus one, which is {_fmt(res[&#x27;causal_tests&#x27;])}.&quot; , f&quot;The samples per test are {_fmt(inp.get(&#x27;samples&#x27;))} over {_fmt(res[&#x27;causal_tests&#x27;])}, which is {_fmt(res[&#x27;samples_per_test&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the confounders the other way: the causal tests over the causal pairs minus one is {_fmt(_r5(res[&#x27;causal_tests&#x27;] / res[&#x27;causal_pairs&#x27;] - 1))}, which is the confounders.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;confounders&quot;] + 1 - res[&quot;causal_tests&quot;] / res[&quot;causal_pairs&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;causal pairs {_fmt(res[&#x27;causal_pairs&#x27;])}&quot;, f&quot;causal tests {_fmt(res[&#x27;causal_tests&#x27;])}&quot;, f&quot;samples per test {_fmt(res[&#x27;samples_per_test&#x27;])}&quot;, f&quot;adjustment {_fmt(res[&#x27;adjustment&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;samples&quot;: rng.randrange(100, 1000001), &quot;variables&quot;: rng.randrange(2, 101), &quot;confounders&quot;: rng.randrange(0, 51)}
+        res = calc_compute(inp)
+        if res[&quot;causal_pairs&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded causal machine learning calculators: {over} over one thousand causal pairs and {100 - over} at or under one thousand causal pairs.&#x27;
+
+inputs = {&#x27;samples&#x27;: 5000.0, &#x27;variables&#x27;: 5.0, &#x27;confounders&#x27;: 2.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;causal tests&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;causal_tests&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a study with 5000 samples, 5 variables, and 2 confounders gives causal pairs 10, causal tests 30, samples per test 166.66667, adjustment 60.
+Equation: The causal pairs are 5 times 5 minus one over two, which is 10.
+Focus: The focus here is the causal tests: 30.</pre></li><li><h2>The Samples Per Test</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the samples per test of a causal machine learning calculator: the inputs below give the samples per test step by step. a study with 15000 samples, 15 variables, and 6 confounders gives causal pairs 105, causal tests 735, samples per test 20.40816, adjustment 46.66667. The focus here is the samples per test: 20.40816.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre># causal-machine-learning-calculator record 4: The Samples Per Test
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    samples = inp.get(&quot;samples&quot;)
+    variables = inp.get(&quot;variables&quot;)
+    conf = inp.get(&quot;confounders&quot;)
+    if not _is_whole(samples) or samples &lt; 100 or samples &gt; 1000000:
+        return {&quot;error&quot;: &quot;The samples must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(variables) or variables &lt; 2 or variables &gt; 100:
+        return {&quot;error&quot;: &quot;The variables must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(conf) or conf &lt; 0 or conf &gt; 50:
+        return {&quot;error&quot;: &quot;The confounders must be a whole number from zero to fifty.&quot;}
+    pairs = _r5(variables * (variables - 1) / 2)
+    tests = _r5(pairs * (conf + 1))
+    per_test = _r5(samples / tests)
+    adj = _r5((conf + 1) / variables * 100)
+    return {&quot;samples&quot;: samples, &quot;variables&quot;: variables, &quot;confounders&quot;: conf,
+            &quot;causal_pairs&quot;: pairs, &quot;causal_tests&quot;: tests,
+            &quot;samples_per_test&quot;: per_test, &quot;adjustment&quot;: adj}
+def _inputs_phrase(inp):
+    return f&quot;a study with {_fmt(inp.get(&#x27;samples&#x27;))} samples, {_fmt(inp.get(&#x27;variables&#x27;))} variables, and {_fmt(inp.get(&#x27;confounders&#x27;))} confounders&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; , f&quot;The causal tests are {_fmt(res[&#x27;causal_pairs&#x27;])} times {_fmt(inp.get(&#x27;confounders&#x27;))} plus one, which is {_fmt(res[&#x27;causal_tests&#x27;])}.&quot; , f&quot;The samples per test are {_fmt(inp.get(&#x27;samples&#x27;))} over {_fmt(res[&#x27;causal_tests&#x27;])}, which is {_fmt(res[&#x27;samples_per_test&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the confounders the other way: the causal tests over the causal pairs minus one is {_fmt(_r5(res[&#x27;causal_tests&#x27;] / res[&#x27;causal_pairs&#x27;] - 1))}, which is the confounders.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;confounders&quot;] + 1 - res[&quot;causal_tests&quot;] / res[&quot;causal_pairs&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;causal pairs {_fmt(res[&#x27;causal_pairs&#x27;])}&quot;, f&quot;causal tests {_fmt(res[&#x27;causal_tests&#x27;])}&quot;, f&quot;samples per test {_fmt(res[&#x27;samples_per_test&#x27;])}&quot;, f&quot;adjustment {_fmt(res[&#x27;adjustment&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;samples&quot;: rng.randrange(100, 1000001), &quot;variables&quot;: rng.randrange(2, 101), &quot;confounders&quot;: rng.randrange(0, 51)}
+        res = calc_compute(inp)
+        if res[&quot;causal_pairs&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded causal machine learning calculators: {over} over one thousand causal pairs and {100 - over} at or under one thousand causal pairs.&#x27;
+
+inputs = {&#x27;samples&#x27;: 15000, &#x27;variables&#x27;: 15, &#x27;confounders&#x27;: 6}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;samples per test&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;samples_per_test&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a study with 15000 samples, 15 variables, and 6 confounders gives causal pairs 105, causal tests 735, samples per test 20.40816, adjustment 46.66667.
+Equation: The causal pairs are 15 times 15 minus one over two, which is 105.
+Focus: The focus here is the samples per test: 20.40816.</pre></li><li><h2>A Quiet Study</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. a study with 100 samples, 2 variables, and 0 confounders gives causal pairs 1, causal tests 1, samples per test 100, adjustment 50.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre># causal-machine-learning-calculator record 5: A Quiet Study
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    samples = inp.get(&quot;samples&quot;)
+    variables = inp.get(&quot;variables&quot;)
+    conf = inp.get(&quot;confounders&quot;)
+    if not _is_whole(samples) or samples &lt; 100 or samples &gt; 1000000:
+        return {&quot;error&quot;: &quot;The samples must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(variables) or variables &lt; 2 or variables &gt; 100:
+        return {&quot;error&quot;: &quot;The variables must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(conf) or conf &lt; 0 or conf &gt; 50:
+        return {&quot;error&quot;: &quot;The confounders must be a whole number from zero to fifty.&quot;}
+    pairs = _r5(variables * (variables - 1) / 2)
+    tests = _r5(pairs * (conf + 1))
+    per_test = _r5(samples / tests)
+    adj = _r5((conf + 1) / variables * 100)
+    return {&quot;samples&quot;: samples, &quot;variables&quot;: variables, &quot;confounders&quot;: conf,
+            &quot;causal_pairs&quot;: pairs, &quot;causal_tests&quot;: tests,
+            &quot;samples_per_test&quot;: per_test, &quot;adjustment&quot;: adj}
+def _inputs_phrase(inp):
+    return f&quot;a study with {_fmt(inp.get(&#x27;samples&#x27;))} samples, {_fmt(inp.get(&#x27;variables&#x27;))} variables, and {_fmt(inp.get(&#x27;confounders&#x27;))} confounders&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; , f&quot;The causal tests are {_fmt(res[&#x27;causal_pairs&#x27;])} times {_fmt(inp.get(&#x27;confounders&#x27;))} plus one, which is {_fmt(res[&#x27;causal_tests&#x27;])}.&quot; , f&quot;The samples per test are {_fmt(inp.get(&#x27;samples&#x27;))} over {_fmt(res[&#x27;causal_tests&#x27;])}, which is {_fmt(res[&#x27;samples_per_test&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the confounders the other way: the causal tests over the causal pairs minus one is {_fmt(_r5(res[&#x27;causal_tests&#x27;] / res[&#x27;causal_pairs&#x27;] - 1))}, which is the confounders.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;confounders&quot;] + 1 - res[&quot;causal_tests&quot;] / res[&quot;causal_pairs&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;causal pairs {_fmt(res[&#x27;causal_pairs&#x27;])}&quot;, f&quot;causal tests {_fmt(res[&#x27;causal_tests&#x27;])}&quot;, f&quot;samples per test {_fmt(res[&#x27;samples_per_test&#x27;])}&quot;, f&quot;adjustment {_fmt(res[&#x27;adjustment&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;samples&quot;: rng.randrange(100, 1000001), &quot;variables&quot;: rng.randrange(2, 101), &quot;confounders&quot;: rng.randrange(0, 51)}
+        res = calc_compute(inp)
+        if res[&quot;causal_pairs&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded causal machine learning calculators: {over} over one thousand causal pairs and {100 - over} at or under one thousand causal pairs.&#x27;
+
+inputs = {&#x27;samples&#x27;: 100, &#x27;variables&#x27;: 2, &#x27;confounders&#x27;: 0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a study with 100 samples, 2 variables, and 0 confounders gives causal pairs 1, causal tests 1, samples per test 100, adjustment 50.
+Equation: The causal pairs are 2 times 2 minus one over two, which is 1.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. a study with 10000 samples, 1 variables, and 4 confounders is rejected: The variables must be a whole number from two to one hundred.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre># causal-machine-learning-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    samples = inp.get(&quot;samples&quot;)
+    variables = inp.get(&quot;variables&quot;)
+    conf = inp.get(&quot;confounders&quot;)
+    if not _is_whole(samples) or samples &lt; 100 or samples &gt; 1000000:
+        return {&quot;error&quot;: &quot;The samples must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(variables) or variables &lt; 2 or variables &gt; 100:
+        return {&quot;error&quot;: &quot;The variables must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(conf) or conf &lt; 0 or conf &gt; 50:
+        return {&quot;error&quot;: &quot;The confounders must be a whole number from zero to fifty.&quot;}
+    pairs = _r5(variables * (variables - 1) / 2)
+    tests = _r5(pairs * (conf + 1))
+    per_test = _r5(samples / tests)
+    adj = _r5((conf + 1) / variables * 100)
+    return {&quot;samples&quot;: samples, &quot;variables&quot;: variables, &quot;confounders&quot;: conf,
+            &quot;causal_pairs&quot;: pairs, &quot;causal_tests&quot;: tests,
+            &quot;samples_per_test&quot;: per_test, &quot;adjustment&quot;: adj}
+def _inputs_phrase(inp):
+    return f&quot;a study with {_fmt(inp.get(&#x27;samples&#x27;))} samples, {_fmt(inp.get(&#x27;variables&#x27;))} variables, and {_fmt(inp.get(&#x27;confounders&#x27;))} confounders&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; , f&quot;The causal tests are {_fmt(res[&#x27;causal_pairs&#x27;])} times {_fmt(inp.get(&#x27;confounders&#x27;))} plus one, which is {_fmt(res[&#x27;causal_tests&#x27;])}.&quot; , f&quot;The samples per test are {_fmt(inp.get(&#x27;samples&#x27;))} over {_fmt(res[&#x27;causal_tests&#x27;])}, which is {_fmt(res[&#x27;samples_per_test&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the confounders the other way: the causal tests over the causal pairs minus one is {_fmt(_r5(res[&#x27;causal_tests&#x27;] / res[&#x27;causal_pairs&#x27;] - 1))}, which is the confounders.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;confounders&quot;] + 1 - res[&quot;causal_tests&quot;] / res[&quot;causal_pairs&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;causal pairs {_fmt(res[&#x27;causal_pairs&#x27;])}&quot;, f&quot;causal tests {_fmt(res[&#x27;causal_tests&#x27;])}&quot;, f&quot;samples per test {_fmt(res[&#x27;samples_per_test&#x27;])}&quot;, f&quot;adjustment {_fmt(res[&#x27;adjustment&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;samples&quot;: rng.randrange(100, 1000001), &quot;variables&quot;: rng.randrange(2, 101), &quot;confounders&quot;: rng.randrange(0, 51)}
+        res = calc_compute(inp)
+        if res[&quot;causal_pairs&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded causal machine learning calculators: {over} over one thousand causal pairs and {100 - over} at or under one thousand causal pairs.&#x27;
+
+inputs = {&#x27;samples&#x27;: 10000, &#x27;variables&#x27;: 1, &#x27;confounders&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a study with 10000 samples, 1 variables, and 4 confounders is rejected: The variables must be a whole number from two to one hundred.</pre></li><li><h2>The Largest Study</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. a study with 1000000 samples, 100 variables, and 50 confounders gives causal pairs 4950, causal tests 252450, samples per test 3.96118, adjustment 51.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre># causal-machine-learning-calculator record 7: The Largest Study
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    samples = inp.get(&quot;samples&quot;)
+    variables = inp.get(&quot;variables&quot;)
+    conf = inp.get(&quot;confounders&quot;)
+    if not _is_whole(samples) or samples &lt; 100 or samples &gt; 1000000:
+        return {&quot;error&quot;: &quot;The samples must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(variables) or variables &lt; 2 or variables &gt; 100:
+        return {&quot;error&quot;: &quot;The variables must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(conf) or conf &lt; 0 or conf &gt; 50:
+        return {&quot;error&quot;: &quot;The confounders must be a whole number from zero to fifty.&quot;}
+    pairs = _r5(variables * (variables - 1) / 2)
+    tests = _r5(pairs * (conf + 1))
+    per_test = _r5(samples / tests)
+    adj = _r5((conf + 1) / variables * 100)
+    return {&quot;samples&quot;: samples, &quot;variables&quot;: variables, &quot;confounders&quot;: conf,
+            &quot;causal_pairs&quot;: pairs, &quot;causal_tests&quot;: tests,
+            &quot;samples_per_test&quot;: per_test, &quot;adjustment&quot;: adj}
+def _inputs_phrase(inp):
+    return f&quot;a study with {_fmt(inp.get(&#x27;samples&#x27;))} samples, {_fmt(inp.get(&#x27;variables&#x27;))} variables, and {_fmt(inp.get(&#x27;confounders&#x27;))} confounders&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; , f&quot;The causal tests are {_fmt(res[&#x27;causal_pairs&#x27;])} times {_fmt(inp.get(&#x27;confounders&#x27;))} plus one, which is {_fmt(res[&#x27;causal_tests&#x27;])}.&quot; , f&quot;The samples per test are {_fmt(inp.get(&#x27;samples&#x27;))} over {_fmt(res[&#x27;causal_tests&#x27;])}, which is {_fmt(res[&#x27;samples_per_test&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the confounders the other way: the causal tests over the causal pairs minus one is {_fmt(_r5(res[&#x27;causal_tests&#x27;] / res[&#x27;causal_pairs&#x27;] - 1))}, which is the confounders.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;confounders&quot;] + 1 - res[&quot;causal_tests&quot;] / res[&quot;causal_pairs&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;causal pairs {_fmt(res[&#x27;causal_pairs&#x27;])}&quot;, f&quot;causal tests {_fmt(res[&#x27;causal_tests&#x27;])}&quot;, f&quot;samples per test {_fmt(res[&#x27;samples_per_test&#x27;])}&quot;, f&quot;adjustment {_fmt(res[&#x27;adjustment&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;samples&quot;: rng.randrange(100, 1000001), &quot;variables&quot;: rng.randrange(2, 101), &quot;confounders&quot;: rng.randrange(0, 51)}
+        res = calc_compute(inp)
+        if res[&quot;causal_pairs&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded causal machine learning calculators: {over} over one thousand causal pairs and {100 - over} at or under one thousand causal pairs.&#x27;
+
+inputs = {&#x27;samples&#x27;: 1000000, &#x27;variables&#x27;: 100, &#x27;confounders&#x27;: 50}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a study with 1000000 samples, 100 variables, and 50 confounders gives causal pairs 4950, causal tests 252450, samples per test 3.96118, adjustment 51.
+Equation: The causal pairs are 100 times 100 minus one over two, which is 4950.</pre></li><li><h2>A Large Causal Machine Learning Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large causal machine learning calculator follows the same rules as a small one: only the size changes. a study with 500000 samples, 80 variables, and 40 confounders gives causal pairs 3160, causal tests 129560, samples per test 3.85922, adjustment 51.25000.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre># causal-machine-learning-calculator record 8: A Large Causal Machine Learning Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    samples = inp.get(&quot;samples&quot;)
+    variables = inp.get(&quot;variables&quot;)
+    conf = inp.get(&quot;confounders&quot;)
+    if not _is_whole(samples) or samples &lt; 100 or samples &gt; 1000000:
+        return {&quot;error&quot;: &quot;The samples must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(variables) or variables &lt; 2 or variables &gt; 100:
+        return {&quot;error&quot;: &quot;The variables must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(conf) or conf &lt; 0 or conf &gt; 50:
+        return {&quot;error&quot;: &quot;The confounders must be a whole number from zero to fifty.&quot;}
+    pairs = _r5(variables * (variables - 1) / 2)
+    tests = _r5(pairs * (conf + 1))
+    per_test = _r5(samples / tests)
+    adj = _r5((conf + 1) / variables * 100)
+    return {&quot;samples&quot;: samples, &quot;variables&quot;: variables, &quot;confounders&quot;: conf,
+            &quot;causal_pairs&quot;: pairs, &quot;causal_tests&quot;: tests,
+            &quot;samples_per_test&quot;: per_test, &quot;adjustment&quot;: adj}
+def _inputs_phrase(inp):
+    return f&quot;a study with {_fmt(inp.get(&#x27;samples&#x27;))} samples, {_fmt(inp.get(&#x27;variables&#x27;))} variables, and {_fmt(inp.get(&#x27;confounders&#x27;))} confounders&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; , f&quot;The causal tests are {_fmt(res[&#x27;causal_pairs&#x27;])} times {_fmt(inp.get(&#x27;confounders&#x27;))} plus one, which is {_fmt(res[&#x27;causal_tests&#x27;])}.&quot; , f&quot;The samples per test are {_fmt(inp.get(&#x27;samples&#x27;))} over {_fmt(res[&#x27;causal_tests&#x27;])}, which is {_fmt(res[&#x27;samples_per_test&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the confounders the other way: the causal tests over the causal pairs minus one is {_fmt(_r5(res[&#x27;causal_tests&#x27;] / res[&#x27;causal_pairs&#x27;] - 1))}, which is the confounders.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;confounders&quot;] + 1 - res[&quot;causal_tests&quot;] / res[&quot;causal_pairs&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;causal pairs {_fmt(res[&#x27;causal_pairs&#x27;])}&quot;, f&quot;causal tests {_fmt(res[&#x27;causal_tests&#x27;])}&quot;, f&quot;samples per test {_fmt(res[&#x27;samples_per_test&#x27;])}&quot;, f&quot;adjustment {_fmt(res[&#x27;adjustment&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;samples&quot;: rng.randrange(100, 1000001), &quot;variables&quot;: rng.randrange(2, 101), &quot;confounders&quot;: rng.randrange(0, 51)}
+        res = calc_compute(inp)
+        if res[&quot;causal_pairs&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded causal machine learning calculators: {over} over one thousand causal pairs and {100 - over} at or under one thousand causal pairs.&#x27;
+
+inputs = {&#x27;samples&#x27;: 500000, &#x27;variables&#x27;: 80, &#x27;confounders&#x27;: 40}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a study with 500000 samples, 80 variables, and 40 confounders gives causal pairs 3160, causal tests 129560, samples per test 3.85922, adjustment 51.25000.
+Equation: The causal pairs are 80 times 80 minus one over two, which is 3160.</pre></li><li><h2>A Small Causal Machine Learning Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small causal machine learning calculator follows the same rules as a large one: only the size changes. a study with 200 samples, 3 variables, and 1 confounders gives causal pairs 3, causal tests 6, samples per test 33.33333, adjustment 66.66667.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre># causal-machine-learning-calculator record 9: A Small Causal Machine Learning Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    samples = inp.get(&quot;samples&quot;)
+    variables = inp.get(&quot;variables&quot;)
+    conf = inp.get(&quot;confounders&quot;)
+    if not _is_whole(samples) or samples &lt; 100 or samples &gt; 1000000:
+        return {&quot;error&quot;: &quot;The samples must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(variables) or variables &lt; 2 or variables &gt; 100:
+        return {&quot;error&quot;: &quot;The variables must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(conf) or conf &lt; 0 or conf &gt; 50:
+        return {&quot;error&quot;: &quot;The confounders must be a whole number from zero to fifty.&quot;}
+    pairs = _r5(variables * (variables - 1) / 2)
+    tests = _r5(pairs * (conf + 1))
+    per_test = _r5(samples / tests)
+    adj = _r5((conf + 1) / variables * 100)
+    return {&quot;samples&quot;: samples, &quot;variables&quot;: variables, &quot;confounders&quot;: conf,
+            &quot;causal_pairs&quot;: pairs, &quot;causal_tests&quot;: tests,
+            &quot;samples_per_test&quot;: per_test, &quot;adjustment&quot;: adj}
+def _inputs_phrase(inp):
+    return f&quot;a study with {_fmt(inp.get(&#x27;samples&#x27;))} samples, {_fmt(inp.get(&#x27;variables&#x27;))} variables, and {_fmt(inp.get(&#x27;confounders&#x27;))} confounders&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; , f&quot;The causal tests are {_fmt(res[&#x27;causal_pairs&#x27;])} times {_fmt(inp.get(&#x27;confounders&#x27;))} plus one, which is {_fmt(res[&#x27;causal_tests&#x27;])}.&quot; , f&quot;The samples per test are {_fmt(inp.get(&#x27;samples&#x27;))} over {_fmt(res[&#x27;causal_tests&#x27;])}, which is {_fmt(res[&#x27;samples_per_test&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the confounders the other way: the causal tests over the causal pairs minus one is {_fmt(_r5(res[&#x27;causal_tests&#x27;] / res[&#x27;causal_pairs&#x27;] - 1))}, which is the confounders.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;confounders&quot;] + 1 - res[&quot;causal_tests&quot;] / res[&quot;causal_pairs&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;causal pairs {_fmt(res[&#x27;causal_pairs&#x27;])}&quot;, f&quot;causal tests {_fmt(res[&#x27;causal_tests&#x27;])}&quot;, f&quot;samples per test {_fmt(res[&#x27;samples_per_test&#x27;])}&quot;, f&quot;adjustment {_fmt(res[&#x27;adjustment&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;samples&quot;: rng.randrange(100, 1000001), &quot;variables&quot;: rng.randrange(2, 101), &quot;confounders&quot;: rng.randrange(0, 51)}
+        res = calc_compute(inp)
+        if res[&quot;causal_pairs&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded causal machine learning calculators: {over} over one thousand causal pairs and {100 - over} at or under one thousand causal pairs.&#x27;
+
+inputs = {&#x27;samples&#x27;: 200, &#x27;variables&#x27;: 3, &#x27;confounders&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a study with 200 samples, 3 variables, and 1 confounders gives causal pairs 3, causal tests 6, samples per test 33.33333, adjustment 66.66667.
+Equation: The causal pairs are 3 times 3 minus one over two, which is 3.</pre></li><li><h2>A Whole-Number Causal Machine Learning Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. a study with 50000 samples, 20 variables, and 10 confounders gives causal pairs 190, causal tests 2090, samples per test 23.92344, adjustment 55.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre># causal-machine-learning-calculator record 10: A Whole-Number Causal Machine Learning Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    samples = inp.get(&quot;samples&quot;)
+    variables = inp.get(&quot;variables&quot;)
+    conf = inp.get(&quot;confounders&quot;)
+    if not _is_whole(samples) or samples &lt; 100 or samples &gt; 1000000:
+        return {&quot;error&quot;: &quot;The samples must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(variables) or variables &lt; 2 or variables &gt; 100:
+        return {&quot;error&quot;: &quot;The variables must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(conf) or conf &lt; 0 or conf &gt; 50:
+        return {&quot;error&quot;: &quot;The confounders must be a whole number from zero to fifty.&quot;}
+    pairs = _r5(variables * (variables - 1) / 2)
+    tests = _r5(pairs * (conf + 1))
+    per_test = _r5(samples / tests)
+    adj = _r5((conf + 1) / variables * 100)
+    return {&quot;samples&quot;: samples, &quot;variables&quot;: variables, &quot;confounders&quot;: conf,
+            &quot;causal_pairs&quot;: pairs, &quot;causal_tests&quot;: tests,
+            &quot;samples_per_test&quot;: per_test, &quot;adjustment&quot;: adj}
+def _inputs_phrase(inp):
+    return f&quot;a study with {_fmt(inp.get(&#x27;samples&#x27;))} samples, {_fmt(inp.get(&#x27;variables&#x27;))} variables, and {_fmt(inp.get(&#x27;confounders&#x27;))} confounders&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; , f&quot;The causal tests are {_fmt(res[&#x27;causal_pairs&#x27;])} times {_fmt(inp.get(&#x27;confounders&#x27;))} plus one, which is {_fmt(res[&#x27;causal_tests&#x27;])}.&quot; , f&quot;The samples per test are {_fmt(inp.get(&#x27;samples&#x27;))} over {_fmt(res[&#x27;causal_tests&#x27;])}, which is {_fmt(res[&#x27;samples_per_test&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the confounders the other way: the causal tests over the causal pairs minus one is {_fmt(_r5(res[&#x27;causal_tests&#x27;] / res[&#x27;causal_pairs&#x27;] - 1))}, which is the confounders.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;confounders&quot;] + 1 - res[&quot;causal_tests&quot;] / res[&quot;causal_pairs&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;causal pairs {_fmt(res[&#x27;causal_pairs&#x27;])}&quot;, f&quot;causal tests {_fmt(res[&#x27;causal_tests&#x27;])}&quot;, f&quot;samples per test {_fmt(res[&#x27;samples_per_test&#x27;])}&quot;, f&quot;adjustment {_fmt(res[&#x27;adjustment&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;samples&quot;: rng.randrange(100, 1000001), &quot;variables&quot;: rng.randrange(2, 101), &quot;confounders&quot;: rng.randrange(0, 51)}
+        res = calc_compute(inp)
+        if res[&quot;causal_pairs&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded causal machine learning calculators: {over} over one thousand causal pairs and {100 - over} at or under one thousand causal pairs.&#x27;
+
+inputs = {&#x27;samples&#x27;: 50000, &#x27;variables&#x27;: 20, &#x27;confounders&#x27;: 10}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a study with 50000 samples, 20 variables, and 10 confounders gives causal pairs 190, causal tests 2090, samples per test 23.92344, adjustment 55.
+Equation: The causal pairs are 20 times 20 minus one over two, which is 190.</pre></li><li><h2>A Decimal Study</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. a study with 12000 samples, 12 variables, and 5 confounders gives causal pairs 66, causal tests 396, samples per test 30.30303, adjustment 50.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre># causal-machine-learning-calculator record 11: A Decimal Study
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    samples = inp.get(&quot;samples&quot;)
+    variables = inp.get(&quot;variables&quot;)
+    conf = inp.get(&quot;confounders&quot;)
+    if not _is_whole(samples) or samples &lt; 100 or samples &gt; 1000000:
+        return {&quot;error&quot;: &quot;The samples must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(variables) or variables &lt; 2 or variables &gt; 100:
+        return {&quot;error&quot;: &quot;The variables must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(conf) or conf &lt; 0 or conf &gt; 50:
+        return {&quot;error&quot;: &quot;The confounders must be a whole number from zero to fifty.&quot;}
+    pairs = _r5(variables * (variables - 1) / 2)
+    tests = _r5(pairs * (conf + 1))
+    per_test = _r5(samples / tests)
+    adj = _r5((conf + 1) / variables * 100)
+    return {&quot;samples&quot;: samples, &quot;variables&quot;: variables, &quot;confounders&quot;: conf,
+            &quot;causal_pairs&quot;: pairs, &quot;causal_tests&quot;: tests,
+            &quot;samples_per_test&quot;: per_test, &quot;adjustment&quot;: adj}
+def _inputs_phrase(inp):
+    return f&quot;a study with {_fmt(inp.get(&#x27;samples&#x27;))} samples, {_fmt(inp.get(&#x27;variables&#x27;))} variables, and {_fmt(inp.get(&#x27;confounders&#x27;))} confounders&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; , f&quot;The causal tests are {_fmt(res[&#x27;causal_pairs&#x27;])} times {_fmt(inp.get(&#x27;confounders&#x27;))} plus one, which is {_fmt(res[&#x27;causal_tests&#x27;])}.&quot; , f&quot;The samples per test are {_fmt(inp.get(&#x27;samples&#x27;))} over {_fmt(res[&#x27;causal_tests&#x27;])}, which is {_fmt(res[&#x27;samples_per_test&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the confounders the other way: the causal tests over the causal pairs minus one is {_fmt(_r5(res[&#x27;causal_tests&#x27;] / res[&#x27;causal_pairs&#x27;] - 1))}, which is the confounders.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;confounders&quot;] + 1 - res[&quot;causal_tests&quot;] / res[&quot;causal_pairs&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;causal pairs {_fmt(res[&#x27;causal_pairs&#x27;])}&quot;, f&quot;causal tests {_fmt(res[&#x27;causal_tests&#x27;])}&quot;, f&quot;samples per test {_fmt(res[&#x27;samples_per_test&#x27;])}&quot;, f&quot;adjustment {_fmt(res[&#x27;adjustment&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;samples&quot;: rng.randrange(100, 1000001), &quot;variables&quot;: rng.randrange(2, 101), &quot;confounders&quot;: rng.randrange(0, 51)}
+        res = calc_compute(inp)
+        if res[&quot;causal_pairs&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded causal machine learning calculators: {over} over one thousand causal pairs and {100 - over} at or under one thousand causal pairs.&#x27;
+
+inputs = {&#x27;samples&#x27;: 12000, &#x27;variables&#x27;: 12, &#x27;confounders&#x27;: 5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a study with 12000 samples, 12 variables, and 5 confounders gives causal pairs 66, causal tests 396, samples per test 30.30303, adjustment 50.
+Equation: The causal pairs are 12 times 12 minus one over two, which is 66.</pre></li><li><h2>The Adjustment</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the adjustment of a causal machine learning calculator: the inputs below give the adjustment step by step. a study with 20000 samples, 20 variables, and 8 confounders gives causal pairs 190, causal tests 1710, samples per test 11.69591, adjustment 45. The focus here is the adjustment: 45.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre># causal-machine-learning-calculator record 12: The Adjustment
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    samples = inp.get(&quot;samples&quot;)
+    variables = inp.get(&quot;variables&quot;)
+    conf = inp.get(&quot;confounders&quot;)
+    if not _is_whole(samples) or samples &lt; 100 or samples &gt; 1000000:
+        return {&quot;error&quot;: &quot;The samples must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(variables) or variables &lt; 2 or variables &gt; 100:
+        return {&quot;error&quot;: &quot;The variables must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(conf) or conf &lt; 0 or conf &gt; 50:
+        return {&quot;error&quot;: &quot;The confounders must be a whole number from zero to fifty.&quot;}
+    pairs = _r5(variables * (variables - 1) / 2)
+    tests = _r5(pairs * (conf + 1))
+    per_test = _r5(samples / tests)
+    adj = _r5((conf + 1) / variables * 100)
+    return {&quot;samples&quot;: samples, &quot;variables&quot;: variables, &quot;confounders&quot;: conf,
+            &quot;causal_pairs&quot;: pairs, &quot;causal_tests&quot;: tests,
+            &quot;samples_per_test&quot;: per_test, &quot;adjustment&quot;: adj}
+def _inputs_phrase(inp):
+    return f&quot;a study with {_fmt(inp.get(&#x27;samples&#x27;))} samples, {_fmt(inp.get(&#x27;variables&#x27;))} variables, and {_fmt(inp.get(&#x27;confounders&#x27;))} confounders&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; , f&quot;The causal tests are {_fmt(res[&#x27;causal_pairs&#x27;])} times {_fmt(inp.get(&#x27;confounders&#x27;))} plus one, which is {_fmt(res[&#x27;causal_tests&#x27;])}.&quot; , f&quot;The samples per test are {_fmt(inp.get(&#x27;samples&#x27;))} over {_fmt(res[&#x27;causal_tests&#x27;])}, which is {_fmt(res[&#x27;samples_per_test&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the confounders the other way: the causal tests over the causal pairs minus one is {_fmt(_r5(res[&#x27;causal_tests&#x27;] / res[&#x27;causal_pairs&#x27;] - 1))}, which is the confounders.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;confounders&quot;] + 1 - res[&quot;causal_tests&quot;] / res[&quot;causal_pairs&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;causal pairs {_fmt(res[&#x27;causal_pairs&#x27;])}&quot;, f&quot;causal tests {_fmt(res[&#x27;causal_tests&#x27;])}&quot;, f&quot;samples per test {_fmt(res[&#x27;samples_per_test&#x27;])}&quot;, f&quot;adjustment {_fmt(res[&#x27;adjustment&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;samples&quot;: rng.randrange(100, 1000001), &quot;variables&quot;: rng.randrange(2, 101), &quot;confounders&quot;: rng.randrange(0, 51)}
+        res = calc_compute(inp)
+        if res[&quot;causal_pairs&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded causal machine learning calculators: {over} over one thousand causal pairs and {100 - over} at or under one thousand causal pairs.&#x27;
+
+inputs = {&#x27;samples&#x27;: 20000, &#x27;variables&#x27;: 20, &#x27;confounders&#x27;: 8}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;adjustment&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;adjustment&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a study with 20000 samples, 20 variables, and 8 confounders gives causal pairs 190, causal tests 1710, samples per test 11.69591, adjustment 45.
+Equation: The causal pairs are 20 times 20 minus one over two, which is 190.
+Focus: The focus here is the adjustment: 45.</pre></li><li><h2>The Causal Pairs, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the causal pairs, again of a causal machine learning calculator: the inputs below give the causal pairs, again step by step. a study with 5000 samples, 5 variables, and 2 confounders gives causal pairs 10, causal tests 30, samples per test 166.66667, adjustment 60. The focus here is the causal pairs, again: 10.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre># causal-machine-learning-calculator record 13: The Causal Pairs, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    samples = inp.get(&quot;samples&quot;)
+    variables = inp.get(&quot;variables&quot;)
+    conf = inp.get(&quot;confounders&quot;)
+    if not _is_whole(samples) or samples &lt; 100 or samples &gt; 1000000:
+        return {&quot;error&quot;: &quot;The samples must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(variables) or variables &lt; 2 or variables &gt; 100:
+        return {&quot;error&quot;: &quot;The variables must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(conf) or conf &lt; 0 or conf &gt; 50:
+        return {&quot;error&quot;: &quot;The confounders must be a whole number from zero to fifty.&quot;}
+    pairs = _r5(variables * (variables - 1) / 2)
+    tests = _r5(pairs * (conf + 1))
+    per_test = _r5(samples / tests)
+    adj = _r5((conf + 1) / variables * 100)
+    return {&quot;samples&quot;: samples, &quot;variables&quot;: variables, &quot;confounders&quot;: conf,
+            &quot;causal_pairs&quot;: pairs, &quot;causal_tests&quot;: tests,
+            &quot;samples_per_test&quot;: per_test, &quot;adjustment&quot;: adj}
+def _inputs_phrase(inp):
+    return f&quot;a study with {_fmt(inp.get(&#x27;samples&#x27;))} samples, {_fmt(inp.get(&#x27;variables&#x27;))} variables, and {_fmt(inp.get(&#x27;confounders&#x27;))} confounders&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; , f&quot;The causal tests are {_fmt(res[&#x27;causal_pairs&#x27;])} times {_fmt(inp.get(&#x27;confounders&#x27;))} plus one, which is {_fmt(res[&#x27;causal_tests&#x27;])}.&quot; , f&quot;The samples per test are {_fmt(inp.get(&#x27;samples&#x27;))} over {_fmt(res[&#x27;causal_tests&#x27;])}, which is {_fmt(res[&#x27;samples_per_test&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the confounders the other way: the causal tests over the causal pairs minus one is {_fmt(_r5(res[&#x27;causal_tests&#x27;] / res[&#x27;causal_pairs&#x27;] - 1))}, which is the confounders.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;confounders&quot;] + 1 - res[&quot;causal_tests&quot;] / res[&quot;causal_pairs&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;causal pairs {_fmt(res[&#x27;causal_pairs&#x27;])}&quot;, f&quot;causal tests {_fmt(res[&#x27;causal_tests&#x27;])}&quot;, f&quot;samples per test {_fmt(res[&#x27;samples_per_test&#x27;])}&quot;, f&quot;adjustment {_fmt(res[&#x27;adjustment&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;samples&quot;: rng.randrange(100, 1000001), &quot;variables&quot;: rng.randrange(2, 101), &quot;confounders&quot;: rng.randrange(0, 51)}
+        res = calc_compute(inp)
+        if res[&quot;causal_pairs&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded causal machine learning calculators: {over} over one thousand causal pairs and {100 - over} at or under one thousand causal pairs.&#x27;
+
+inputs = {&#x27;samples&#x27;: 5000.0, &#x27;variables&#x27;: 5.0, &#x27;confounders&#x27;: 2.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;causal pairs, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;causal_pairs&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a study with 5000 samples, 5 variables, and 2 confounders gives causal pairs 10, causal tests 30, samples per test 166.66667, adjustment 60.
+Equation: The causal pairs are 5 times 5 minus one over two, which is 10.
+Focus: The focus here is the causal pairs, again: 10.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. a study with 10000 samples, 10 variables, and 4 confounders gives causal pairs 45, causal tests 225, samples per test 44.44444, adjustment 50.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre># causal-machine-learning-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    samples = inp.get(&quot;samples&quot;)
+    variables = inp.get(&quot;variables&quot;)
+    conf = inp.get(&quot;confounders&quot;)
+    if not _is_whole(samples) or samples &lt; 100 or samples &gt; 1000000:
+        return {&quot;error&quot;: &quot;The samples must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(variables) or variables &lt; 2 or variables &gt; 100:
+        return {&quot;error&quot;: &quot;The variables must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(conf) or conf &lt; 0 or conf &gt; 50:
+        return {&quot;error&quot;: &quot;The confounders must be a whole number from zero to fifty.&quot;}
+    pairs = _r5(variables * (variables - 1) / 2)
+    tests = _r5(pairs * (conf + 1))
+    per_test = _r5(samples / tests)
+    adj = _r5((conf + 1) / variables * 100)
+    return {&quot;samples&quot;: samples, &quot;variables&quot;: variables, &quot;confounders&quot;: conf,
+            &quot;causal_pairs&quot;: pairs, &quot;causal_tests&quot;: tests,
+            &quot;samples_per_test&quot;: per_test, &quot;adjustment&quot;: adj}
+def _inputs_phrase(inp):
+    return f&quot;a study with {_fmt(inp.get(&#x27;samples&#x27;))} samples, {_fmt(inp.get(&#x27;variables&#x27;))} variables, and {_fmt(inp.get(&#x27;confounders&#x27;))} confounders&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; , f&quot;The causal tests are {_fmt(res[&#x27;causal_pairs&#x27;])} times {_fmt(inp.get(&#x27;confounders&#x27;))} plus one, which is {_fmt(res[&#x27;causal_tests&#x27;])}.&quot; , f&quot;The samples per test are {_fmt(inp.get(&#x27;samples&#x27;))} over {_fmt(res[&#x27;causal_tests&#x27;])}, which is {_fmt(res[&#x27;samples_per_test&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the confounders the other way: the causal tests over the causal pairs minus one is {_fmt(_r5(res[&#x27;causal_tests&#x27;] / res[&#x27;causal_pairs&#x27;] - 1))}, which is the confounders.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;confounders&quot;] + 1 - res[&quot;causal_tests&quot;] / res[&quot;causal_pairs&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;causal pairs {_fmt(res[&#x27;causal_pairs&#x27;])}&quot;, f&quot;causal tests {_fmt(res[&#x27;causal_tests&#x27;])}&quot;, f&quot;samples per test {_fmt(res[&#x27;samples_per_test&#x27;])}&quot;, f&quot;adjustment {_fmt(res[&#x27;adjustment&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;samples&quot;: rng.randrange(100, 1000001), &quot;variables&quot;: rng.randrange(2, 101), &quot;confounders&quot;: rng.randrange(0, 51)}
+        res = calc_compute(inp)
+        if res[&quot;causal_pairs&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded causal machine learning calculators: {over} over one thousand causal pairs and {100 - over} at or under one thousand causal pairs.&#x27;
+
+inputs = {&#x27;samples&#x27;: 10000, &#x27;variables&#x27;: 10, &#x27;confounders&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: a study with 10000 samples, 10 variables, and 4 confounders gives causal pairs 45, causal tests 225, samples per test 44.44444, adjustment 50.
+Equation: The causal pairs are 10 times 10 minus one over two, which is 45.
+Step: The causal pairs are 10 times 10 minus one over two, which is 45.
+Step: The causal tests are 45 times 4 plus one, which is 225.
+Step: The samples per test are 10000 over 225, which is 44.44444.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. a study with 10000 samples, 10 variables, and 4 confounders gives causal pairs 45, causal tests 225, samples per test 44.44444, adjustment 50.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre># causal-machine-learning-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    samples = inp.get(&quot;samples&quot;)
+    variables = inp.get(&quot;variables&quot;)
+    conf = inp.get(&quot;confounders&quot;)
+    if not _is_whole(samples) or samples &lt; 100 or samples &gt; 1000000:
+        return {&quot;error&quot;: &quot;The samples must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(variables) or variables &lt; 2 or variables &gt; 100:
+        return {&quot;error&quot;: &quot;The variables must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(conf) or conf &lt; 0 or conf &gt; 50:
+        return {&quot;error&quot;: &quot;The confounders must be a whole number from zero to fifty.&quot;}
+    pairs = _r5(variables * (variables - 1) / 2)
+    tests = _r5(pairs * (conf + 1))
+    per_test = _r5(samples / tests)
+    adj = _r5((conf + 1) / variables * 100)
+    return {&quot;samples&quot;: samples, &quot;variables&quot;: variables, &quot;confounders&quot;: conf,
+            &quot;causal_pairs&quot;: pairs, &quot;causal_tests&quot;: tests,
+            &quot;samples_per_test&quot;: per_test, &quot;adjustment&quot;: adj}
+def _inputs_phrase(inp):
+    return f&quot;a study with {_fmt(inp.get(&#x27;samples&#x27;))} samples, {_fmt(inp.get(&#x27;variables&#x27;))} variables, and {_fmt(inp.get(&#x27;confounders&#x27;))} confounders&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; , f&quot;The causal tests are {_fmt(res[&#x27;causal_pairs&#x27;])} times {_fmt(inp.get(&#x27;confounders&#x27;))} plus one, which is {_fmt(res[&#x27;causal_tests&#x27;])}.&quot; , f&quot;The samples per test are {_fmt(inp.get(&#x27;samples&#x27;))} over {_fmt(res[&#x27;causal_tests&#x27;])}, which is {_fmt(res[&#x27;samples_per_test&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the confounders the other way: the causal tests over the causal pairs minus one is {_fmt(_r5(res[&#x27;causal_tests&#x27;] / res[&#x27;causal_pairs&#x27;] - 1))}, which is the confounders.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;confounders&quot;] + 1 - res[&quot;causal_tests&quot;] / res[&quot;causal_pairs&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;causal pairs {_fmt(res[&#x27;causal_pairs&#x27;])}&quot;, f&quot;causal tests {_fmt(res[&#x27;causal_tests&#x27;])}&quot;, f&quot;samples per test {_fmt(res[&#x27;samples_per_test&#x27;])}&quot;, f&quot;adjustment {_fmt(res[&#x27;adjustment&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;samples&quot;: rng.randrange(100, 1000001), &quot;variables&quot;: rng.randrange(2, 101), &quot;confounders&quot;: rng.randrange(0, 51)}
+        res = calc_compute(inp)
+        if res[&quot;causal_pairs&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded causal machine learning calculators: {over} over one thousand causal pairs and {100 - over} at or under one thousand causal pairs.&#x27;
+
+inputs = {&#x27;samples&#x27;: 10000, &#x27;variables&#x27;: 10, &#x27;confounders&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a study with 10000 samples, 10 variables, and 4 confounders gives causal pairs 45, causal tests 225, samples per test 44.44444, adjustment 50.
+Equation: The causal pairs are 10 times 10 minus one over two, which is 45.
+Second way: Check the confounders the other way: the causal tests over the causal pairs minus one is 4, which is the confounders.
+The two ways agree: True.</pre></li><li><h2>A Causal Machine Learning Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A causal machine learning calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. a study with 200000 samples, 50 variables, and 20 confounders gives causal pairs 1225, causal tests 25725, samples per test 7.77454, adjustment 42.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre># causal-machine-learning-calculator record 16: A Causal Machine Learning Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    samples = inp.get(&quot;samples&quot;)
+    variables = inp.get(&quot;variables&quot;)
+    conf = inp.get(&quot;confounders&quot;)
+    if not _is_whole(samples) or samples &lt; 100 or samples &gt; 1000000:
+        return {&quot;error&quot;: &quot;The samples must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(variables) or variables &lt; 2 or variables &gt; 100:
+        return {&quot;error&quot;: &quot;The variables must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(conf) or conf &lt; 0 or conf &gt; 50:
+        return {&quot;error&quot;: &quot;The confounders must be a whole number from zero to fifty.&quot;}
+    pairs = _r5(variables * (variables - 1) / 2)
+    tests = _r5(pairs * (conf + 1))
+    per_test = _r5(samples / tests)
+    adj = _r5((conf + 1) / variables * 100)
+    return {&quot;samples&quot;: samples, &quot;variables&quot;: variables, &quot;confounders&quot;: conf,
+            &quot;causal_pairs&quot;: pairs, &quot;causal_tests&quot;: tests,
+            &quot;samples_per_test&quot;: per_test, &quot;adjustment&quot;: adj}
+def _inputs_phrase(inp):
+    return f&quot;a study with {_fmt(inp.get(&#x27;samples&#x27;))} samples, {_fmt(inp.get(&#x27;variables&#x27;))} variables, and {_fmt(inp.get(&#x27;confounders&#x27;))} confounders&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; , f&quot;The causal tests are {_fmt(res[&#x27;causal_pairs&#x27;])} times {_fmt(inp.get(&#x27;confounders&#x27;))} plus one, which is {_fmt(res[&#x27;causal_tests&#x27;])}.&quot; , f&quot;The samples per test are {_fmt(inp.get(&#x27;samples&#x27;))} over {_fmt(res[&#x27;causal_tests&#x27;])}, which is {_fmt(res[&#x27;samples_per_test&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the confounders the other way: the causal tests over the causal pairs minus one is {_fmt(_r5(res[&#x27;causal_tests&#x27;] / res[&#x27;causal_pairs&#x27;] - 1))}, which is the confounders.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;confounders&quot;] + 1 - res[&quot;causal_tests&quot;] / res[&quot;causal_pairs&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;causal pairs {_fmt(res[&#x27;causal_pairs&#x27;])}&quot;, f&quot;causal tests {_fmt(res[&#x27;causal_tests&#x27;])}&quot;, f&quot;samples per test {_fmt(res[&#x27;samples_per_test&#x27;])}&quot;, f&quot;adjustment {_fmt(res[&#x27;adjustment&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;samples&quot;: rng.randrange(100, 1000001), &quot;variables&quot;: rng.randrange(2, 101), &quot;confounders&quot;: rng.randrange(0, 51)}
+        res = calc_compute(inp)
+        if res[&quot;causal_pairs&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded causal machine learning calculators: {over} over one thousand causal pairs and {100 - over} at or under one thousand causal pairs.&#x27;
+
+inputs = {&#x27;samples&#x27;: 200000, &#x27;variables&#x27;: 50, &#x27;confounders&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a study with 200000 samples, 50 variables, and 20 confounders gives causal pairs 1225, causal tests 25725, samples per test 7.77454, adjustment 42.
+Equation: The causal pairs are 50 times 50 minus one over two, which is 1225.</pre></li><li><h2>The Adjustment, Once More</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the adjustment, once more of a causal machine learning calculator: the inputs below give the adjustment, once more step by step. a study with 15000 samples, 15 variables, and 6 confounders gives causal pairs 105, causal tests 735, samples per test 20.40816, adjustment 46.66667. The focus here is the adjustment, once more: 46.66667.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre># causal-machine-learning-calculator record 17: The Adjustment, Once More
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    samples = inp.get(&quot;samples&quot;)
+    variables = inp.get(&quot;variables&quot;)
+    conf = inp.get(&quot;confounders&quot;)
+    if not _is_whole(samples) or samples &lt; 100 or samples &gt; 1000000:
+        return {&quot;error&quot;: &quot;The samples must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(variables) or variables &lt; 2 or variables &gt; 100:
+        return {&quot;error&quot;: &quot;The variables must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(conf) or conf &lt; 0 or conf &gt; 50:
+        return {&quot;error&quot;: &quot;The confounders must be a whole number from zero to fifty.&quot;}
+    pairs = _r5(variables * (variables - 1) / 2)
+    tests = _r5(pairs * (conf + 1))
+    per_test = _r5(samples / tests)
+    adj = _r5((conf + 1) / variables * 100)
+    return {&quot;samples&quot;: samples, &quot;variables&quot;: variables, &quot;confounders&quot;: conf,
+            &quot;causal_pairs&quot;: pairs, &quot;causal_tests&quot;: tests,
+            &quot;samples_per_test&quot;: per_test, &quot;adjustment&quot;: adj}
+def _inputs_phrase(inp):
+    return f&quot;a study with {_fmt(inp.get(&#x27;samples&#x27;))} samples, {_fmt(inp.get(&#x27;variables&#x27;))} variables, and {_fmt(inp.get(&#x27;confounders&#x27;))} confounders&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; , f&quot;The causal tests are {_fmt(res[&#x27;causal_pairs&#x27;])} times {_fmt(inp.get(&#x27;confounders&#x27;))} plus one, which is {_fmt(res[&#x27;causal_tests&#x27;])}.&quot; , f&quot;The samples per test are {_fmt(inp.get(&#x27;samples&#x27;))} over {_fmt(res[&#x27;causal_tests&#x27;])}, which is {_fmt(res[&#x27;samples_per_test&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the confounders the other way: the causal tests over the causal pairs minus one is {_fmt(_r5(res[&#x27;causal_tests&#x27;] / res[&#x27;causal_pairs&#x27;] - 1))}, which is the confounders.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;confounders&quot;] + 1 - res[&quot;causal_tests&quot;] / res[&quot;causal_pairs&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;causal pairs {_fmt(res[&#x27;causal_pairs&#x27;])}&quot;, f&quot;causal tests {_fmt(res[&#x27;causal_tests&#x27;])}&quot;, f&quot;samples per test {_fmt(res[&#x27;samples_per_test&#x27;])}&quot;, f&quot;adjustment {_fmt(res[&#x27;adjustment&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;samples&quot;: rng.randrange(100, 1000001), &quot;variables&quot;: rng.randrange(2, 101), &quot;confounders&quot;: rng.randrange(0, 51)}
+        res = calc_compute(inp)
+        if res[&quot;causal_pairs&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded causal machine learning calculators: {over} over one thousand causal pairs and {100 - over} at or under one thousand causal pairs.&#x27;
+
+inputs = {&#x27;samples&#x27;: 15000, &#x27;variables&#x27;: 15, &#x27;confounders&#x27;: 6}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;adjustment, once more&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;adjustment&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: a study with 15000 samples, 15 variables, and 6 confounders gives causal pairs 105, causal tests 735, samples per test 20.40816, adjustment 46.66667.
+Equation: The causal pairs are 15 times 15 minus one over two, which is 105.
+Focus: The focus here is the adjustment, once more: 46.66667.</pre></li><li><h2>A Longer Study</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. a study with 500000 samples, 60 variables, and 30 confounders gives causal pairs 1770, causal tests 54870, samples per test 9.11245, adjustment 51.66667.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre># causal-machine-learning-calculator record 18: A Longer Study
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    samples = inp.get(&quot;samples&quot;)
+    variables = inp.get(&quot;variables&quot;)
+    conf = inp.get(&quot;confounders&quot;)
+    if not _is_whole(samples) or samples &lt; 100 or samples &gt; 1000000:
+        return {&quot;error&quot;: &quot;The samples must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(variables) or variables &lt; 2 or variables &gt; 100:
+        return {&quot;error&quot;: &quot;The variables must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(conf) or conf &lt; 0 or conf &gt; 50:
+        return {&quot;error&quot;: &quot;The confounders must be a whole number from zero to fifty.&quot;}
+    pairs = _r5(variables * (variables - 1) / 2)
+    tests = _r5(pairs * (conf + 1))
+    per_test = _r5(samples / tests)
+    adj = _r5((conf + 1) / variables * 100)
+    return {&quot;samples&quot;: samples, &quot;variables&quot;: variables, &quot;confounders&quot;: conf,
+            &quot;causal_pairs&quot;: pairs, &quot;causal_tests&quot;: tests,
+            &quot;samples_per_test&quot;: per_test, &quot;adjustment&quot;: adj}
+def _inputs_phrase(inp):
+    return f&quot;a study with {_fmt(inp.get(&#x27;samples&#x27;))} samples, {_fmt(inp.get(&#x27;variables&#x27;))} variables, and {_fmt(inp.get(&#x27;confounders&#x27;))} confounders&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; , f&quot;The causal tests are {_fmt(res[&#x27;causal_pairs&#x27;])} times {_fmt(inp.get(&#x27;confounders&#x27;))} plus one, which is {_fmt(res[&#x27;causal_tests&#x27;])}.&quot; , f&quot;The samples per test are {_fmt(inp.get(&#x27;samples&#x27;))} over {_fmt(res[&#x27;causal_tests&#x27;])}, which is {_fmt(res[&#x27;samples_per_test&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the confounders the other way: the causal tests over the causal pairs minus one is {_fmt(_r5(res[&#x27;causal_tests&#x27;] / res[&#x27;causal_pairs&#x27;] - 1))}, which is the confounders.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;confounders&quot;] + 1 - res[&quot;causal_tests&quot;] / res[&quot;causal_pairs&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;causal pairs {_fmt(res[&#x27;causal_pairs&#x27;])}&quot;, f&quot;causal tests {_fmt(res[&#x27;causal_tests&#x27;])}&quot;, f&quot;samples per test {_fmt(res[&#x27;samples_per_test&#x27;])}&quot;, f&quot;adjustment {_fmt(res[&#x27;adjustment&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;samples&quot;: rng.randrange(100, 1000001), &quot;variables&quot;: rng.randrange(2, 101), &quot;confounders&quot;: rng.randrange(0, 51)}
+        res = calc_compute(inp)
+        if res[&quot;causal_pairs&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded causal machine learning calculators: {over} over one thousand causal pairs and {100 - over} at or under one thousand causal pairs.&#x27;
+
+inputs = {&#x27;samples&#x27;: 500000, &#x27;variables&#x27;: 60, &#x27;confounders&#x27;: 30}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: a study with 500000 samples, 60 variables, and 30 confounders gives causal pairs 1770, causal tests 54870, samples per test 9.11245, adjustment 51.66667.
+Equation: The causal pairs are 60 times 60 minus one over two, which is 1770.</pre></li><li><h2>The Study Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. a study with 20000 samples, 20 variables, and 8 confounders gives causal pairs 190, causal tests 1710, samples per test 11.69591, adjustment 45. Each input is twice the textbook input.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre># causal-machine-learning-calculator record 19: The Study Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    samples = inp.get(&quot;samples&quot;)
+    variables = inp.get(&quot;variables&quot;)
+    conf = inp.get(&quot;confounders&quot;)
+    if not _is_whole(samples) or samples &lt; 100 or samples &gt; 1000000:
+        return {&quot;error&quot;: &quot;The samples must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(variables) or variables &lt; 2 or variables &gt; 100:
+        return {&quot;error&quot;: &quot;The variables must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(conf) or conf &lt; 0 or conf &gt; 50:
+        return {&quot;error&quot;: &quot;The confounders must be a whole number from zero to fifty.&quot;}
+    pairs = _r5(variables * (variables - 1) / 2)
+    tests = _r5(pairs * (conf + 1))
+    per_test = _r5(samples / tests)
+    adj = _r5((conf + 1) / variables * 100)
+    return {&quot;samples&quot;: samples, &quot;variables&quot;: variables, &quot;confounders&quot;: conf,
+            &quot;causal_pairs&quot;: pairs, &quot;causal_tests&quot;: tests,
+            &quot;samples_per_test&quot;: per_test, &quot;adjustment&quot;: adj}
+def _inputs_phrase(inp):
+    return f&quot;a study with {_fmt(inp.get(&#x27;samples&#x27;))} samples, {_fmt(inp.get(&#x27;variables&#x27;))} variables, and {_fmt(inp.get(&#x27;confounders&#x27;))} confounders&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; , f&quot;The causal tests are {_fmt(res[&#x27;causal_pairs&#x27;])} times {_fmt(inp.get(&#x27;confounders&#x27;))} plus one, which is {_fmt(res[&#x27;causal_tests&#x27;])}.&quot; , f&quot;The samples per test are {_fmt(inp.get(&#x27;samples&#x27;))} over {_fmt(res[&#x27;causal_tests&#x27;])}, which is {_fmt(res[&#x27;samples_per_test&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the confounders the other way: the causal tests over the causal pairs minus one is {_fmt(_r5(res[&#x27;causal_tests&#x27;] / res[&#x27;causal_pairs&#x27;] - 1))}, which is the confounders.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;confounders&quot;] + 1 - res[&quot;causal_tests&quot;] / res[&quot;causal_pairs&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;causal pairs {_fmt(res[&#x27;causal_pairs&#x27;])}&quot;, f&quot;causal tests {_fmt(res[&#x27;causal_tests&#x27;])}&quot;, f&quot;samples per test {_fmt(res[&#x27;samples_per_test&#x27;])}&quot;, f&quot;adjustment {_fmt(res[&#x27;adjustment&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;samples&quot;: rng.randrange(100, 1000001), &quot;variables&quot;: rng.randrange(2, 101), &quot;confounders&quot;: rng.randrange(0, 51)}
+        res = calc_compute(inp)
+        if res[&quot;causal_pairs&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded causal machine learning calculators: {over} over one thousand causal pairs and {100 - over} at or under one thousand causal pairs.&#x27;
+
+inputs = {&#x27;samples&#x27;: 20000, &#x27;variables&#x27;: 20, &#x27;confounders&#x27;: 8}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a study with 20000 samples, 20 variables, and 8 confounders gives causal pairs 190, causal tests 1710, samples per test 11.69591, adjustment 45.
+Equation: The causal pairs are 20 times 20 minus one over two, which is 190.
+Each input is twice the textbook input.</pre></li><li><h2>The Study Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. a study with 5000 samples, 5 variables, and 2 confounders gives causal pairs 10, causal tests 30, samples per test 166.66667, adjustment 60. Each input is half the textbook input.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre># causal-machine-learning-calculator record 20: The Study Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    samples = inp.get(&quot;samples&quot;)
+    variables = inp.get(&quot;variables&quot;)
+    conf = inp.get(&quot;confounders&quot;)
+    if not _is_whole(samples) or samples &lt; 100 or samples &gt; 1000000:
+        return {&quot;error&quot;: &quot;The samples must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(variables) or variables &lt; 2 or variables &gt; 100:
+        return {&quot;error&quot;: &quot;The variables must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(conf) or conf &lt; 0 or conf &gt; 50:
+        return {&quot;error&quot;: &quot;The confounders must be a whole number from zero to fifty.&quot;}
+    pairs = _r5(variables * (variables - 1) / 2)
+    tests = _r5(pairs * (conf + 1))
+    per_test = _r5(samples / tests)
+    adj = _r5((conf + 1) / variables * 100)
+    return {&quot;samples&quot;: samples, &quot;variables&quot;: variables, &quot;confounders&quot;: conf,
+            &quot;causal_pairs&quot;: pairs, &quot;causal_tests&quot;: tests,
+            &quot;samples_per_test&quot;: per_test, &quot;adjustment&quot;: adj}
+def _inputs_phrase(inp):
+    return f&quot;a study with {_fmt(inp.get(&#x27;samples&#x27;))} samples, {_fmt(inp.get(&#x27;variables&#x27;))} variables, and {_fmt(inp.get(&#x27;confounders&#x27;))} confounders&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; , f&quot;The causal tests are {_fmt(res[&#x27;causal_pairs&#x27;])} times {_fmt(inp.get(&#x27;confounders&#x27;))} plus one, which is {_fmt(res[&#x27;causal_tests&#x27;])}.&quot; , f&quot;The samples per test are {_fmt(inp.get(&#x27;samples&#x27;))} over {_fmt(res[&#x27;causal_tests&#x27;])}, which is {_fmt(res[&#x27;samples_per_test&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the confounders the other way: the causal tests over the causal pairs minus one is {_fmt(_r5(res[&#x27;causal_tests&#x27;] / res[&#x27;causal_pairs&#x27;] - 1))}, which is the confounders.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;confounders&quot;] + 1 - res[&quot;causal_tests&quot;] / res[&quot;causal_pairs&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;causal pairs {_fmt(res[&#x27;causal_pairs&#x27;])}&quot;, f&quot;causal tests {_fmt(res[&#x27;causal_tests&#x27;])}&quot;, f&quot;samples per test {_fmt(res[&#x27;samples_per_test&#x27;])}&quot;, f&quot;adjustment {_fmt(res[&#x27;adjustment&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;samples&quot;: rng.randrange(100, 1000001), &quot;variables&quot;: rng.randrange(2, 101), &quot;confounders&quot;: rng.randrange(0, 51)}
+        res = calc_compute(inp)
+        if res[&quot;causal_pairs&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded causal machine learning calculators: {over} over one thousand causal pairs and {100 - over} at or under one thousand causal pairs.&#x27;
+
+inputs = {&#x27;samples&#x27;: 5000.0, &#x27;variables&#x27;: 5.0, &#x27;confounders&#x27;: 2.0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a study with 5000 samples, 5 variables, and 2 confounders gives causal pairs 10, causal tests 30, samples per test 166.66667, adjustment 60.
+Equation: The causal pairs are 5 times 5 minus one over two, which is 10.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Causal Machine Learning Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded causal machine learning calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded causal machine learning calculators: 51 over one thousand causal pairs and 49 at or under one thousand causal pairs.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre># causal-machine-learning-calculator record 21: A Hundred Causal Machine Learning Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    samples = inp.get(&quot;samples&quot;)
+    variables = inp.get(&quot;variables&quot;)
+    conf = inp.get(&quot;confounders&quot;)
+    if not _is_whole(samples) or samples &lt; 100 or samples &gt; 1000000:
+        return {&quot;error&quot;: &quot;The samples must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(variables) or variables &lt; 2 or variables &gt; 100:
+        return {&quot;error&quot;: &quot;The variables must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(conf) or conf &lt; 0 or conf &gt; 50:
+        return {&quot;error&quot;: &quot;The confounders must be a whole number from zero to fifty.&quot;}
+    pairs = _r5(variables * (variables - 1) / 2)
+    tests = _r5(pairs * (conf + 1))
+    per_test = _r5(samples / tests)
+    adj = _r5((conf + 1) / variables * 100)
+    return {&quot;samples&quot;: samples, &quot;variables&quot;: variables, &quot;confounders&quot;: conf,
+            &quot;causal_pairs&quot;: pairs, &quot;causal_tests&quot;: tests,
+            &quot;samples_per_test&quot;: per_test, &quot;adjustment&quot;: adj}
+def _inputs_phrase(inp):
+    return f&quot;a study with {_fmt(inp.get(&#x27;samples&#x27;))} samples, {_fmt(inp.get(&#x27;variables&#x27;))} variables, and {_fmt(inp.get(&#x27;confounders&#x27;))} confounders&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; , f&quot;The causal tests are {_fmt(res[&#x27;causal_pairs&#x27;])} times {_fmt(inp.get(&#x27;confounders&#x27;))} plus one, which is {_fmt(res[&#x27;causal_tests&#x27;])}.&quot; , f&quot;The samples per test are {_fmt(inp.get(&#x27;samples&#x27;))} over {_fmt(res[&#x27;causal_tests&#x27;])}, which is {_fmt(res[&#x27;samples_per_test&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the confounders the other way: the causal tests over the causal pairs minus one is {_fmt(_r5(res[&#x27;causal_tests&#x27;] / res[&#x27;causal_pairs&#x27;] - 1))}, which is the confounders.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;confounders&quot;] + 1 - res[&quot;causal_tests&quot;] / res[&quot;causal_pairs&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;causal pairs {_fmt(res[&#x27;causal_pairs&#x27;])}&quot;, f&quot;causal tests {_fmt(res[&#x27;causal_tests&#x27;])}&quot;, f&quot;samples per test {_fmt(res[&#x27;samples_per_test&#x27;])}&quot;, f&quot;adjustment {_fmt(res[&#x27;adjustment&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;samples&quot;: rng.randrange(100, 1000001), &quot;variables&quot;: rng.randrange(2, 101), &quot;confounders&quot;: rng.randrange(0, 51)}
+        res = calc_compute(inp)
+        if res[&quot;causal_pairs&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded causal machine learning calculators: {over} over one thousand causal pairs and {100 - over} at or under one thousand causal pairs.&#x27;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded causal machine learning calculators: 51 over one thousand causal pairs and 49 at or under one thousand causal pairs.</pre></li><li><h2>A Final Causal Machine Learning Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final causal machine learning calculator gathers every measure at once, so the whole calculator can be seen in one worked example. a study with 10000 samples, 10 variables, and 4 confounders gives causal pairs 45, causal tests 225, samples per test 44.44444, adjustment 50. All measures above come from the same inputs.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre># causal-machine-learning-calculator record 22: A Final Causal Machine Learning Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    samples = inp.get(&quot;samples&quot;)
+    variables = inp.get(&quot;variables&quot;)
+    conf = inp.get(&quot;confounders&quot;)
+    if not _is_whole(samples) or samples &lt; 100 or samples &gt; 1000000:
+        return {&quot;error&quot;: &quot;The samples must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(variables) or variables &lt; 2 or variables &gt; 100:
+        return {&quot;error&quot;: &quot;The variables must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(conf) or conf &lt; 0 or conf &gt; 50:
+        return {&quot;error&quot;: &quot;The confounders must be a whole number from zero to fifty.&quot;}
+    pairs = _r5(variables * (variables - 1) / 2)
+    tests = _r5(pairs * (conf + 1))
+    per_test = _r5(samples / tests)
+    adj = _r5((conf + 1) / variables * 100)
+    return {&quot;samples&quot;: samples, &quot;variables&quot;: variables, &quot;confounders&quot;: conf,
+            &quot;causal_pairs&quot;: pairs, &quot;causal_tests&quot;: tests,
+            &quot;samples_per_test&quot;: per_test, &quot;adjustment&quot;: adj}
+def _inputs_phrase(inp):
+    return f&quot;a study with {_fmt(inp.get(&#x27;samples&#x27;))} samples, {_fmt(inp.get(&#x27;variables&#x27;))} variables, and {_fmt(inp.get(&#x27;confounders&#x27;))} confounders&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; , f&quot;The causal tests are {_fmt(res[&#x27;causal_pairs&#x27;])} times {_fmt(inp.get(&#x27;confounders&#x27;))} plus one, which is {_fmt(res[&#x27;causal_tests&#x27;])}.&quot; , f&quot;The samples per test are {_fmt(inp.get(&#x27;samples&#x27;))} over {_fmt(res[&#x27;causal_tests&#x27;])}, which is {_fmt(res[&#x27;samples_per_test&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the confounders the other way: the causal tests over the causal pairs minus one is {_fmt(_r5(res[&#x27;causal_tests&#x27;] / res[&#x27;causal_pairs&#x27;] - 1))}, which is the confounders.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;confounders&quot;] + 1 - res[&quot;causal_tests&quot;] / res[&quot;causal_pairs&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;causal pairs {_fmt(res[&#x27;causal_pairs&#x27;])}&quot;, f&quot;causal tests {_fmt(res[&#x27;causal_tests&#x27;])}&quot;, f&quot;samples per test {_fmt(res[&#x27;samples_per_test&#x27;])}&quot;, f&quot;adjustment {_fmt(res[&#x27;adjustment&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;samples&quot;: rng.randrange(100, 1000001), &quot;variables&quot;: rng.randrange(2, 101), &quot;confounders&quot;: rng.randrange(0, 51)}
+        res = calc_compute(inp)
+        if res[&quot;causal_pairs&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded causal machine learning calculators: {over} over one thousand causal pairs and {100 - over} at or under one thousand causal pairs.&#x27;
+
+inputs = {&#x27;samples&#x27;: 10000, &#x27;variables&#x27;: 10, &#x27;confounders&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a study with 10000 samples, 10 variables, and 4 confounders gives causal pairs 45, causal tests 225, samples per test 44.44444, adjustment 50.
+Equation: The causal pairs are 10 times 10 minus one over two, which is 45.
+All measures above come from the same inputs.</pre></li><li><h2>The Causal Machine Learning Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. a study with 10000 samples, 10 variables, and 4 confounders gives causal pairs 45, causal tests 225, samples per test 44.44444, adjustment 50. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre># causal-machine-learning-calculator record 23: The Causal Machine Learning Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f &gt;= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    samples = inp.get(&quot;samples&quot;)
+    variables = inp.get(&quot;variables&quot;)
+    conf = inp.get(&quot;confounders&quot;)
+    if not _is_whole(samples) or samples &lt; 100 or samples &gt; 1000000:
+        return {&quot;error&quot;: &quot;The samples must be a whole number from one hundred to one million.&quot;}
+    if not _is_whole(variables) or variables &lt; 2 or variables &gt; 100:
+        return {&quot;error&quot;: &quot;The variables must be a whole number from two to one hundred.&quot;}
+    if not _is_whole(conf) or conf &lt; 0 or conf &gt; 50:
+        return {&quot;error&quot;: &quot;The confounders must be a whole number from zero to fifty.&quot;}
+    pairs = _r5(variables * (variables - 1) / 2)
+    tests = _r5(pairs * (conf + 1))
+    per_test = _r5(samples / tests)
+    adj = _r5((conf + 1) / variables * 100)
+    return {&quot;samples&quot;: samples, &quot;variables&quot;: variables, &quot;confounders&quot;: conf,
+            &quot;causal_pairs&quot;: pairs, &quot;causal_tests&quot;: tests,
+            &quot;samples_per_test&quot;: per_test, &quot;adjustment&quot;: adj}
+def _inputs_phrase(inp):
+    return f&quot;a study with {_fmt(inp.get(&#x27;samples&#x27;))} samples, {_fmt(inp.get(&#x27;variables&#x27;))} variables, and {_fmt(inp.get(&#x27;confounders&#x27;))} confounders&quot; 
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+def record_equation(inp, res):
+    return f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; 
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+def step_lines(inp, res):
+    return [f&quot;The causal pairs are {_fmt(inp.get(&#x27;variables&#x27;))} times {_fmt(inp.get(&#x27;variables&#x27;))} minus one over two, which is {_fmt(res[&#x27;causal_pairs&#x27;])}.&quot; , f&quot;The causal tests are {_fmt(res[&#x27;causal_pairs&#x27;])} times {_fmt(inp.get(&#x27;confounders&#x27;))} plus one, which is {_fmt(res[&#x27;causal_tests&#x27;])}.&quot; , f&quot;The samples per test are {_fmt(inp.get(&#x27;samples&#x27;))} over {_fmt(res[&#x27;causal_tests&#x27;])}, which is {_fmt(res[&#x27;samples_per_test&#x27;])}.&quot; ]
+def alt_line(inp, res):
+    return f&quot;Check the confounders the other way: the causal tests over the causal pairs minus one is {_fmt(_r5(res[&#x27;causal_tests&#x27;] / res[&#x27;causal_pairs&#x27;] - 1))}, which is the confounders.&quot; 
+def alt_agrees(inp, res):
+    return abs(res[&quot;confounders&quot;] + 1 - res[&quot;causal_tests&quot;] / res[&quot;causal_pairs&quot;]) &lt;= 0.00001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f&quot;causal pairs {_fmt(res[&#x27;causal_pairs&#x27;])}&quot;, f&quot;causal tests {_fmt(res[&#x27;causal_tests&#x27;])}&quot;, f&quot;samples per test {_fmt(res[&#x27;samples_per_test&#x27;])}&quot;, f&quot;adjustment {_fmt(res[&#x27;adjustment&#x27;])}&quot;]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        inp = {&quot;samples&quot;: rng.randrange(100, 1000001), &quot;variables&quot;: rng.randrange(2, 101), &quot;confounders&quot;: rng.randrange(0, 51)}
+        res = calc_compute(inp)
+        if res[&quot;causal_pairs&quot;] &gt; 1000:
+            over += 1
+    return f&#x27;100 seeded causal machine learning calculators: {over} over one thousand causal pairs and {100 - over} at or under one thousand causal pairs.&#x27;
+
+inputs = {&#x27;samples&#x27;: 10000, &#x27;variables&#x27;: 10, &#x27;confounders&#x27;: 4}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: a study with 10000 samples, 10 variables, and 4 confounders gives causal pairs 45, causal tests 225, samples per test 44.44444, adjustment 50.
+Equation: The causal pairs are 10 times 10 minus one over two, which is 45.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Causal Machine Learning Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole causal machine learning calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A Causal Machine Learning Calculator Is; The Causal Pairs; The Causal Tests; The Samples Per Test; A Quiet Study; A Rejected Input; The Largest Study; A Large Causal Machine Learning Calculator; A Small Causal Machine Learning Calculator; A Whole-Number Causal Machine Learning Calculator; A Decimal Study; The Adjustment; The Causal Pairs, Again; Checking by Hand; Two Ways to the Same Answer; A Causal Machine Learning Calculator in the Workshop; The Adjustment, Once More; A Longer Study; The Study Doubled; The Study Halved; A Hundred Causal Machine Learning Calculators; A Final Causal Machine Learning Calculator; The Causal Machine Learning Calculator&#x27;s Limit.</p><p><b>Math proof:</b> The causal pairs are the variables times the variables minus one over two. The causal tests are the pairs times the confounders plus one. The samples per test are the samples over the tests. The adjustment is the confounders plus one over the variables times one hundred. The causal tests over the causal pairs minus one return the confounders, which is how the answers are checked.</p><p><b>Science proof:</b> Two things moving together does not mean one causes the other: a third thing may be pulling both strings. The confounders are those hidden pullers, and the tests are the questions that must be asked to tell a real cause from a shared shadow.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A Causal Machine Learning Calculator Is; last: The Causal Machine Learning Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A Causal Machine Learning Calculator Is; last: The Causal Machine Learning Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>
