@@ -1,0 +1,9 @@
+# Neuroscience Modeling Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-neuroscience-modeling-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: US9795637B1 — Human cord blood as a source of neural tissue repair of the brain and spinal &hellip;
+
+Spec: JAH-SPEC-951511 — Brain-to-Brain Links Future Technology Database — Database Specification
+
+GAP: the linked patent is 'Human cord blood as a source of neural tissue repair of the brain and spinal', not a neuroscience modeling generator, and the phrase 'neuroscience modeling generator' appears zero times in the patent catalog; the word 'neuroscience' appears zero times in the patent catalog; the word 'neuron' appears in three records in the patent catalog; the word 'neural' appears in thirty records in the patent catalog; the word 'brain' appears in forty one records in the patent catalog. The linked record is a source of neural tissue repair of the brain, the closest complete record to a neuroscience modeling generator, because it carries both neural and brain. The linked spec is 'Brain-to-Brain Links Future Technology Database — Database Specification', not a neuroscience modeling generator spec; the phrase 'neuroscience modeling generator' appears zero times in the spec index; the word 'neuroscience' appears in one hundred nine specs in the spec index; the word 'neuron' appears in one spec in the spec index; the word 'brain' appears in one hundred seventy one specs in the spec index. The linked spec is a brain-to-brain links database, the closest spec to a neuroscience modeling generator, because brain links are neural signaling. Judgment: the Signature Brain Uploading spec tied on score; the Brain-to-Brain Links spec is the closest public-edition title match.

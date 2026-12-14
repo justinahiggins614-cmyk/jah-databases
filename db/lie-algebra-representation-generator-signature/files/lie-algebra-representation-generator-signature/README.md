@@ -1,0 +1,9 @@
+# Lie Algebra Representation Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-lie-algebra-representation-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CA3068891C — Method and system for generating a vector representation of an image
+
+Spec: JAH-SPEC-915318 — The Knowledge Representation Methods Database — Database Specification
+
+GAP: the linked patent is 'Method and system for generating a vector representation of an image', not a lie algebra representation generator, and the phrase 'lie algebra representation generator' appears zero times in the patent catalog; the word 'lie' appears zero times in the patent catalog; the word 'algebra' appears zero times in the patent catalog; the word 'representation' appears thirteen times in the patent catalog; no record in the patent catalog carries both the word lie and the word algebra. The linked record is a method and system for generating a vector representation of an image, the closest complete record to a lie algebra representation generator, because it carries the word representation and the word vector in its title. The linked spec is 'The Knowledge Representation Methods Database — Database Specification', not a lie algebra representation generator spec; the phrase 'lie algebra representation generator' appears zero times in the spec index; the word 'lie' appears three times in the spec index; the word 'algebra' appears one hundred seventy times in the spec index; the word 'representation' appears six times in the spec index; no record in the spec index carries both the word lie and the word algebra. The linked spec is a knowledge representation methods database, the closest spec to a lie algebra representation generator, because it carries the word representation in its title.

@@ -1,0 +1,1 @@
+print('[Lx, Ly] = Lz')

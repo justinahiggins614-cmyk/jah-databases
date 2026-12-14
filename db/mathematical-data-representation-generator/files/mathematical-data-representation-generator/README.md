@@ -1,0 +1,9 @@
+# Mathematical Data Representation Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-mathematical-data-representation-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: US11636192B2 — Secure login with authentication based on a visual representation of data
+
+Spec: JAH-SPEC-915318 — The Knowledge Representation Methods Database — Database Specification
+
+GAP: the linked patent is 'Secure login with authentication based on a visual representation of data', not a mathematical data representation generator, and the phrase 'mathematical data representation generator' appears zero times in the patent catalog; the phrase 'data representation' appears zero times in the patent catalog; the word 'data' appears in eight hundred eighty three records in the patent catalog; the word 'representation' appears in thirteen records in the patent catalog. The linked record is a login method based on a visual representation of data, the closest complete record to a mathematical data representation generator, because it carries the words data and representation in its title. The linked spec is 'The Knowledge Representation Methods Database — Database Specification', not a mathematical data representation generator spec; the phrase 'mathematical data representation generator' appears zero times in the spec index; the phrase 'data representation' appears zero times in the spec index; the word 'data' appears in one thousand three hundred seventy eight specs in the spec index; the word 'representation' appears in six specs in the spec index. The linked spec is a representation methods database, the closest spec to a mathematical data representation generator, because it carries the word representation in its title.

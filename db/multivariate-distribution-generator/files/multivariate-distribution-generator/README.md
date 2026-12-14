@@ -1,0 +1,9 @@
+# Multivariate Distribution Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-multivariate-distribution-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: KR20090077601A — How to set control limit lines for multivariate factors for yield management
+
+Spec: JAH-SPEC-910154 — Distribution Database — Database Specification
+
+GAP: the linked patent is 'How to set control limit lines for multivariate factors for yield management', not a multivariate distribution generator, and the phrase 'multivariate distribution' appears zero times in the patent catalog; the word 'multivariate' appears two times in the patent catalog, in this record and a record about multivariate composting data; the word 'distribution' appears one hundred forty eight times in the patent catalog, in records about power distribution, call distribution and light distribution. The linked record sets control limits for multivariate factors, the closest complete record to a multivariate distribution generator, because it carries the word multivariate and multivariate factors are governed by a multivariate distribution. The linked spec is 'Distribution Database — Database Specification', not a multivariate distribution generator spec; the phrase 'multivariate distribution' appears zero times in the spec index; the word 'multivariate' appears zero times in the spec index; the word 'distribution' appears five hundred two times in the spec index, in distribution databases and distribution word records. The linked spec is a distribution database, the closest spec to a multivariate distribution generator, because a multivariate distribution is a distribution.

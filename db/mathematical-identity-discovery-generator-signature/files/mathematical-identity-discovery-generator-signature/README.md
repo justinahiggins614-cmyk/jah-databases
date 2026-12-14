@@ -1,0 +1,9 @@
+# Mathematical Identity Discovery Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-mathematical-identity-discovery-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CA2473903A1 — Tissue engineered cartilage for drug discovery
+
+Spec: JAH-SPEC-963038 — Mathematical Discovery Laboratory Database — Database Specification
+
+GAP: the linked patent is 'Tissue engineered cartilage for drug discovery', not a mathematical identity discovery generator, and the phrase 'mathematical identity discovery' appears zero times in the patent catalog; the phrase 'identity discovery' appears zero times in the patent catalog; the word 'mathematical' appears in three titles in the patent catalog; the word 'identity' appears in thirty three titles in the patent catalog; the word 'discovery' appears in fifteen titles in the patent catalog. The linked record is tissue engineered cartilage for drug discovery, the closest complete record to a mathematical identity discovery generator, because it carries the word 'discovery'. The linked spec is 'Mathematical Discovery Laboratory Database — Database Specification', not a mathematical identity discovery generator spec; the phrase 'mathematical identity discovery' appears zero times in the spec index; the phrase 'identity discovery' appears zero times in the spec index; the word 'mathematical' appears in forty two titles in the spec index; the word 'identity' appears in seventy nine titles in the spec index; the word 'discovery' appears in one hundred eighty six titles in the spec index. The linked spec is a mathematical discovery laboratory database, the closest spec to a mathematical identity discovery generator, because it carries the words 'mathematical' and 'discovery'.

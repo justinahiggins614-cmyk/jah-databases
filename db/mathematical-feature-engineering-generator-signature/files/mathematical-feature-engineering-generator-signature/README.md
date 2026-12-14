@@ -1,0 +1,9 @@
+# Mathematical Feature Engineering Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-mathematical-feature-engineering-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: AU607572B2 — Long feature vertical or horizontal electrical conductor methodology using &hellip;
+
+Spec: JAH-SPEC-862148 — Audio hub for feature engineering using contrastive pretraining
+
+GAP: the linked patent is 'Long feature vertical or horizontal electrical conductor methodology using &hellip;', not a mathematical feature engineering generator, and the phrase 'mathematical feature engineering generator' appears zero times in the patent catalog; the phrase 'feature engineering' appears zero times in the patent catalog; the word 'feature' appears in thirty seven records in the patent catalog; the word 'engineering' appears in forty three records in the patent catalog. The linked record is a methodology using a long feature, the closest complete record to a mathematical feature engineering generator, because it carries the word feature in its title. The linked spec is 'Audio hub for feature engineering using contrastive pretraining', not a mathematical feature engineering generator spec; the phrase 'mathematical feature engineering generator' appears zero times in the spec index; the phrase 'feature engineering' appears in seven hundred thirty one specs in the spec index, in the titles, the linked record being one of them; the word 'feature' appears in seven hundred seventy five specs in the spec index; the word 'engineering' appears in three thousand two hundred eighty one specs in the spec index. The linked spec is a hub for feature engineering, the closest spec to a mathematical feature engineering generator, because it carries the phrase feature engineering in its title.

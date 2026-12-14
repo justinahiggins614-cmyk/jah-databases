@@ -1,0 +1,9 @@
+# Neural Signal Mathematics Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-neural-signal-mathematics-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CA3164908A1 — Adaptive search method and apparatus for neural network
+
+Spec: JAH-SPEC-957974 — The Direct Neural Signal Wireless Interfaces Database — Database Specification
+
+GAP: the linked patent is 'Adaptive search method and apparatus for neural network', not a neural signal mathematics generator, and the phrase 'neural signal mathematics' appears zero times in the patent catalog; the phrase 'neural signal' appears zero times in the patent catalog; the phrase 'neural' appears in thirty three titles in the patent catalog; the word 'neural' appears in thirty titles in the patent catalog; the word 'signal' appears in three hundred seventy five titles in the patent catalog. The linked record is an adaptive search method and apparatus for a neural network, the closest complete record to a neural signal mathematics generator, because it carries the word 'neural'. The linked spec is 'The Direct Neural Signal Wireless Interfaces Database — Database Specification', not a neural signal mathematics generator spec; the phrase 'neural signal mathematics' appears zero times in the spec index; the phrase 'neural signal' appears in two titles in the spec index; the phrase 'neural' appears in one hundred twenty nine titles in the spec index; the word 'neural' appears in one hundred twenty six titles in the spec index; the word 'signal' appears in five hundred thirty three titles in the spec index. The linked spec is a direct neural signal wireless interfaces database, the closest spec to a neural signal mathematics generator, because it carries the phrase 'neural signal'.

@@ -1,0 +1,9 @@
+# Information-Theoretic Security Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-information-theoretic-security-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CN101764686B — Encryption method for network and information security
+
+Spec: JAH-SPEC-910325 — Information Security Analysts Database — Database Specification
+
+GAP: the linked patent is 'Encryption method for network and information security', not an information-theoretic security generator, and the phrase 'information-theoretic security generator' appears zero times in the patent catalog; the phrase 'information-theoretic security' appears zero times in the patent catalog; the phrase 'information security' appears in eleven records in the patent catalog; the word 'entropy' appears in eleven records in the patent catalog. The linked record is an encryption method for network and information security, the closest complete record to an information-theoretic security generator, because it carries the phrase information security in its title. The linked spec is 'Information Security Analysts Database — Database Specification', not an information-theoretic security generator spec; the phrase 'information-theoretic security generator' appears zero times in the spec index; the phrase 'information-theoretic security' appears zero times in the spec index; the phrase 'information security' appears in eight specs in the spec index; the word 'entropy' appears in fifty one specs in the spec index. The linked spec is an information security database, the closest spec to an information-theoretic security generator, because information security is the subject the generator covers.

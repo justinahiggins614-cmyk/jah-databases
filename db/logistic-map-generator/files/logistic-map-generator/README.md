@@ -1,0 +1,9 @@
+# Logistic Map Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-logistic-map-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: US6318648B1 — Electrostatic atomizer based micro-burner for logistic fuels
+
+Spec: JAH-WORD-052483 — Logistic modulation apparatus and method
+
+GAP: the linked patent is 'Electrostatic atomizer based micro-burner for logistic fuels', not a logistic map generator, and the phrase 'logistic map generator' appears zero times in the titles of the patent catalog; the phrase 'logistic map' appears zero times in the titles of the patent catalog; the word 'logistic' appears in the titles of one record in the patent catalog; the word 'map' appears in the titles of thirty-eight records in the patent catalog; the word 'generator' appears in the titles of two hundred ninety-six records in the patent catalog. The linked record is a micro-burner for logistic fuels, the closest complete record to a logistic map generator, because it is the only record in the catalog carrying the word logistic in its title. The linked spec is 'Logistic modulation apparatus and method', not a logistic map generator spec; the phrase 'logistic map generator' appears zero times in the titles of the spec index; the phrase 'logistic map' appears zero times in the titles of the spec index; the word 'logistic' appears in the titles of one spec in the spec index; the word 'map' appears in the titles of eighty-two specs in the spec index; the word 'generator' appears in the titles of one thousand one hundred six specs in the spec index. The linked spec is a logistic modulation apparatus, the closest spec to a logistic map generator, because it is the only spec in the index carrying the word logistic in its title.

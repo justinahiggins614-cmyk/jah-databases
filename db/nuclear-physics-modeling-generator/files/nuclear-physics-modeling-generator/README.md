@@ -1,0 +1,9 @@
+# Nuclear Physics Modeling Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-nuclear-physics-modeling-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: JPS60188872A — Nuclear fusion device
+
+Spec: JAH-SPEC-914531 — The Nuclear Physics Database — Database Specification
+
+GAP: the linked patent is 'Nuclear fusion device', not a nuclear physics modeling generator, and the phrase 'nuclear physics modeling generator' appears zero times in the patent catalog; the phrase 'nuclear physics' appears zero times in the patent catalog; the phrase 'nuclear' appears in fifty four records in the patent catalog; the word 'nuclear' appears in fifty two records in the patent catalog; the word 'physics' appears in one record in the patent catalog; the word 'modeling' appears in twenty six records in the patent catalog. The linked record is a nuclear fusion device, the closest complete record to a nuclear physics modeling generator, because nuclear fusion is nuclear physics. The linked spec is 'The Nuclear Physics Database — Database Specification', not a nuclear physics modeling generator spec; the phrase 'nuclear physics modeling generator' appears zero times in the spec index; the phrase 'nuclear physics' appears in three specs in the spec index; the phrase 'nuclear' appears in sixty specs in the spec index; the word 'nuclear' appears in fifty eight specs in the spec index; the word 'physics' appears in two hundred seventy six specs in the spec index; the word 'modeling' appears in seventy two specs in the spec index. The linked spec is a nuclear physics database, the closest spec to a nuclear physics modeling generator, because nuclear physics is its subject.

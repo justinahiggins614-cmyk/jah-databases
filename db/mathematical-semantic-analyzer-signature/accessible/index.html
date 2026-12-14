@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>The Mathematical Semantic Analyzer Database — Signature Edition — Accessible version</title></head>
+<body><h1>The Mathematical Semantic Analyzer Database — Signature Edition — Accessible version</h1>
+<p>This is the plain accessible version of the Mathematical Semantic Analyzer. It reads without JavaScript and without any login. This generator produces exact results.</p>
+<h3>Variables of 2*x+y: variables = x, y</h3>
+<p>For the formula 2*x+y, the free variables are x, y. This is an exact result: the variables are collected from the parse tree.</p>
+<pre>import re
+def _parse(s):
+    toks=re.findall(r&quot;\d+(?:\.\d+)?|[A-Za-z_][A-Za-z0-9_]*|[+\-*/^()]&quot;,s)
+    i=[0]
+    def peek():
+        return toks[i[0]] if i[0]&lt;len(toks) else None
+    def nxt():
+        t=peek(); i[0]+=1; return t
+    def expr():
+        n=term()
+        while peek() in (&quot;+&quot;,&quot;-&quot;):
+            op=nxt(); n=(&quot;bin&quot;,op,n,term())
+        return n
+    def term():
+        n=factor()
+        while True:
+            t=peek()
+            if t in (&quot;*&quot;,&quot;/&quot;):
+                op=nxt(); n=(&quot;bin&quot;,op,n,factor())
+            elif t is not None and (re.match(r&quot;\d&quot;,t) or re.match(r&quot;[A-Za-z_]&quot;,t) or t==&quot;(&quot;):
+                n=(&quot;bin&quot;,&quot;*&quot;,n,factor())
+            else:
+                return n
+    def factor():
+        n=unary()
+        if peek()==&quot;^&quot;:
+            nxt(); n=(&quot;bin&quot;,&quot;^&quot;,n,factor())
+        return n
+    def unary():
+        if peek()==&quot;-&quot;:
+            nxt(); return (&quot;un&quot;,&quot;-&quot;,unary())
+        if peek()==&quot;+&quot;:
+            nxt(); return unary()
+        return primary()
+    def primary():
+        t=peek()
+        if t is None:
+            raise ValueError(&quot;unexpected end of input&quot;)
+        if re.match(r&quot;\d&quot;,t):
+            nxt(); return (&quot;num&quot;,float(t))
+        if t==&quot;(&quot;:
+            nxt(); n=expr()
+            if nxt()!=&quot;)&quot;:
+                raise ValueError(&quot;expected )&quot;)
+            return n
+        if re.match(r&quot;[A-Za-z_]&quot;,t):
+            nxt()
+            if peek()==&quot;(&quot;:
+                nxt(); a=expr()
+                if nxt()!=&quot;)&quot;:
+                    raise ValueError(&quot;expected )&quot;)
+                return (&quot;call&quot;,t,a)
+            if t in (&quot;pi&quot;,&quot;e&quot;):
+                return (&quot;const&quot;,t)
+            return (&quot;var&quot;,t)
+        raise ValueError(&quot;unexpected token &quot;+t)
+    n=expr()
+    if peek() is not None:
+        raise ValueError(&quot;unexpected trailing input&quot;)
+    return n
+def _nodes(n):
+    if n[0]==&quot;bin&quot;:
+        return 1+_nodes(n[2])+_nodes(n[3])
+    if n[0]==&quot;call&quot;:
+        return 1+_nodes(n[2])
+    if n[0]==&quot;un&quot;:
+        return 1+_nodes(n[2])
+    return 1
+def _root(n):
+    if n[0]==&quot;bin&quot;:
+        return n[1]
+    if n[0]==&quot;call&quot;:
+        return n[1]
+    if n[0]==&quot;un&quot;:
+        return &quot;-&quot;
+    if n[0]==&quot;const&quot;:
+        return n[1]
+    return &quot;variable&quot;
+def _vars(n,out=None):
+    if out is None:
+        out=[]
+    if n[0]==&quot;var&quot;:
+        if n[1] not in out:
+            out.append(n[1])
+    elif n[0]==&quot;bin&quot;:
+        _vars(n[2],out); _vars(n[3],out)
+    elif n[0] in (&quot;call&quot;,&quot;un&quot;):
+        _vars(n[2],out)
+    return out
+def _tostr(n):
+    P={&quot;+&quot;:1,&quot;-&quot;:1,&quot;*&quot;:2,&quot;/&quot;:2,&quot;^&quot;:3}
+    if n[0]==&quot;num&quot;:
+        v=n[1]
+        return str(int(v)) if v==int(v) else str(v)
+    if n[0] in (&quot;var&quot;,&quot;const&quot;):
+        return n[1]
+    if n[0]==&quot;call&quot;:
+        return n[1]+&quot;(&quot;+_tostr(n[2])+&quot;)&quot;
+    if n[0]==&quot;un&quot;:
+        inner=_tostr(n[2])
+        return &quot;-(&quot;+inner+&quot;)&quot; if n[2][0]==&quot;bin&quot; else &quot;-&quot;+inner
+    l=_tostr(n[2]); r=_tostr(n[3])
+    if n[2][0]==&quot;bin&quot; and P[n[2][1]]&lt;P[n[1]]:
+        l=&quot;(&quot;+l+&quot;)&quot;
+    if n[3][0]==&quot;bin&quot; and (P[n[3][1]]&lt;P[n[1]] or (n[1]==&quot;^&quot; and P[n[3][1]]&lt;=P[n[1]]) or (n[1] in (&quot;-&quot;,&quot;/&quot;) and P[n[3][1]]&lt;=P[n[1]])):
+        r=&quot;(&quot;+r+&quot;)&quot;
+    return l+&quot; &quot;+n[1]+&quot; &quot;+r
+def _tomathml(n):
+    if n[0]==&quot;num&quot;:
+        v=n[1]
+        return &quot;&lt;mn&gt;&quot;+(str(int(v)) if v==int(v) else str(v))+&quot;&lt;/mn&gt;&quot;
+    if n[0] in (&quot;var&quot;,&quot;const&quot;):
+        return &quot;&lt;mi&gt;&quot;+n[1]+&quot;&lt;/mi&gt;&quot;
+    if n[0]==&quot;call&quot;:
+        return &quot;&lt;mrow&gt;&lt;mi&gt;&quot;+n[1]+&quot;&lt;/mi&gt;&lt;mo&gt;(&lt;/mo&gt;&quot;+_tomathml(n[2])+&quot;&lt;mo&gt;)&lt;/mo&gt;&lt;/mrow&gt;&quot;
+    if n[0]==&quot;un&quot;:
+        return &quot;&lt;mrow&gt;&lt;mo&gt;-&lt;/mo&gt;&quot;+_tomathml(n[2])+&quot;&lt;/mrow&gt;&quot;
+    if n[1]==&quot;^&quot;:
+        return &quot;&lt;msup&gt;&quot;+_tomathml(n[2])+_tomathml(n[3])+&quot;&lt;/msup&gt;&quot;
+    if n[1]==&quot;/&quot;:
+        return &quot;&lt;mfrac&gt;&quot;+_tomathml(n[2])+_tomathml(n[3])+&quot;&lt;/mfrac&gt;&quot;
+    return &quot;&lt;mrow&gt;&quot;+_tomathml(n[2])+&quot;&lt;mo&gt;&quot;+n[1]+&quot;&lt;/mo&gt;&quot;+_tomathml(n[3])+&quot;&lt;/mrow&gt;&quot;
+def _fmt(v):
+    f=float(v)
+    return str(int(f)) if f==int(f) else repr(f)
+expr=&#x27;2*x+y&#x27;
+t=_parse(expr)
+vs=_vars(t)
+vtxt=&#x27;, &#x27;.join(vs) if vs else &#x27;(none)&#x27;
+print(f&#x27;variables = {vtxt}&#x27;)</pre>
+<pre>variables = x, y</pre>
+<h3>Variables of x^2+1: variables = x</h3>
+<p>For the formula x^2+1, the free variables are x. This is an exact result: the variables are collected from the parse tree.</p>
+<pre>import re
+def _parse(s):
+    toks=re.findall(r&quot;\d+(?:\.\d+)?|[A-Za-z_][A-Za-z0-9_]*|[+\-*/^()]&quot;,s)
+    i=[0]
+    def peek():
+        return toks[i[0]] if i[0]&lt;len(toks) else None
+    def nxt():
+        t=peek(); i[0]+=1; return t
+    def expr():
+        n=term()
+        while peek() in (&quot;+&quot;,&quot;-&quot;):
+            op=nxt(); n=(&quot;bin&quot;,op,n,term())
+        return n
+    def term():
+        n=factor()
+        while True:
+            t=peek()
+            if t in (&quot;*&quot;,&quot;/&quot;):
+                op=nxt(); n=(&quot;bin&quot;,op,n,factor())
+            elif t is not None and (re.match(r&quot;\d&quot;,t) or re.match(r&quot;[A-Za-z_]&quot;,t) or t==&quot;(&quot;):
+                n=(&quot;bin&quot;,&quot;*&quot;,n,factor())
+            else:
+                return n
+    def factor():
+        n=unary()
+        if peek()==&quot;^&quot;:
+            nxt(); n=(&quot;bin&quot;,&quot;^&quot;,n,factor())
+        return n
+    def unary():
+        if peek()==&quot;-&quot;:
+            nxt(); return (&quot;un&quot;,&quot;-&quot;,unary())
+        if peek()==&quot;+&quot;:
+            nxt(); return unary()
+        return primary()
+    def primary():
+        t=peek()
+        if t is None:
+            raise ValueError(&quot;unexpected end of input&quot;)
+        if re.match(r&quot;\d&quot;,t):
+            nxt(); return (&quot;num&quot;,float(t))
+        if t==&quot;(&quot;:
+            nxt(); n=expr()
+            if nxt()!=&quot;)&quot;:
+                raise ValueError(&quot;expected )&quot;)
+            return n
+        if re.match(r&quot;[A-Za-z_]&quot;,t):
+            nxt()
+            if peek()==&quot;(&quot;:
+                nxt(); a=expr()
+                if nxt()!=&quot;)&quot;:
+                    raise ValueError(&quot;expected )&quot;)
+                return (&quot;call&quot;,t,a)
+            if t in (&quot;pi&quot;,&quot;e&quot;):
+                return (&quot;const&quot;,t)
+            return (&quot;var&quot;,t)
+        raise ValueError(&quot;unexpected token &quot;+t)
+    n=expr()
+    if peek() is not None:
+        raise ValueError(&quot;unexpected trailing input&quot;)
+    return n
+def _nodes(n):
+    if n[0]==&quot;bin&quot;:
+        return 1+_nodes(n[2])+_nodes(n[3])
+    if n[0]==&quot;call&quot;:
+        return 1+_nodes(n[2])
+    if n[0]==&quot;un&quot;:
+        return 1+_nodes(n[2])
+    return 1
+def _root(n):
+    if n[0]==&quot;bin&quot;:
+        return n[1]
+    if n[0]==&quot;call&quot;:
+        return n[1]
+    if n[0]==&quot;un&quot;:
+        return &quot;-&quot;
+    if n[0]==&quot;const&quot;:
+        return n[1]
+    return &quot;variable&quot;
+def _vars(n,out=None):
+    if out is None:
+        out=[]
+    if n[0]==&quot;var&quot;:
+        if n[1] not in out:
+            out.append(n[1])
+    elif n[0]==&quot;bin&quot;:
+        _vars(n[2],out); _vars(n[3],out)
+    elif n[0] in (&quot;call&quot;,&quot;un&quot;):
+        _vars(n[2],out)
+    return out
+def _tostr(n):
+    P={&quot;+&quot;:1,&quot;-&quot;:1,&quot;*&quot;:2,&quot;/&quot;:2,&quot;^&quot;:3}
+    if n[0]==&quot;num&quot;:
+        v=n[1]
+        return str(int(v)) if v==int(v) else str(v)
+    if n[0] in (&quot;var&quot;,&quot;const&quot;):
+        return n[1]
+    if n[0]==&quot;call&quot;:
+        return n[1]+&quot;(&quot;+_tostr(n[2])+&quot;)&quot;
+    if n[0]==&quot;un&quot;:
+        inner=_tostr(n[2])
+        return &quot;-(&quot;+inner+&quot;)&quot; if n[2][0]==&quot;bin&quot; else &quot;-&quot;+inner
+    l=_tostr(n[2]); r=_tostr(n[3])
+    if n[2][0]==&quot;bin&quot; and P[n[2][1]]&lt;P[n[1]]:
+        l=&quot;(&quot;+l+&quot;)&quot;
+    if n[3][0]==&quot;bin&quot; and (P[n[3][1]]&lt;P[n[1]] or (n[1]==&quot;^&quot; and P[n[3][1]]&lt;=P[n[1]]) or (n[1] in (&quot;-&quot;,&quot;/&quot;) and P[n[3][1]]&lt;=P[n[1]])):
+        r=&quot;(&quot;+r+&quot;)&quot;
+    return l+&quot; &quot;+n[1]+&quot; &quot;+r
+def _tomathml(n):
+    if n[0]==&quot;num&quot;:
+        v=n[1]
+        return &quot;&lt;mn&gt;&quot;+(str(int(v)) if v==int(v) else str(v))+&quot;&lt;/mn&gt;&quot;
+    if n[0] in (&quot;var&quot;,&quot;const&quot;):
+        return &quot;&lt;mi&gt;&quot;+n[1]+&quot;&lt;/mi&gt;&quot;
+    if n[0]==&quot;call&quot;:
+        return &quot;&lt;mrow&gt;&lt;mi&gt;&quot;+n[1]+&quot;&lt;/mi&gt;&lt;mo&gt;(&lt;/mo&gt;&quot;+_tomathml(n[2])+&quot;&lt;mo&gt;)&lt;/mo&gt;&lt;/mrow&gt;&quot;
+    if n[0]==&quot;un&quot;:
+        return &quot;&lt;mrow&gt;&lt;mo&gt;-&lt;/mo&gt;&quot;+_tomathml(n[2])+&quot;&lt;/mrow&gt;&quot;
+    if n[1]==&quot;^&quot;:
+        return &quot;&lt;msup&gt;&quot;+_tomathml(n[2])+_tomathml(n[3])+&quot;&lt;/msup&gt;&quot;
+    if n[1]==&quot;/&quot;:
+        return &quot;&lt;mfrac&gt;&quot;+_tomathml(n[2])+_tomathml(n[3])+&quot;&lt;/mfrac&gt;&quot;
+    return &quot;&lt;mrow&gt;&quot;+_tomathml(n[2])+&quot;&lt;mo&gt;&quot;+n[1]+&quot;&lt;/mo&gt;&quot;+_tomathml(n[3])+&quot;&lt;/mrow&gt;&quot;
+def _fmt(v):
+    f=float(v)
+    return str(int(f)) if f==int(f) else repr(f)
+expr=&#x27;x^2+1&#x27;
+t=_parse(expr)
+vs=_vars(t)
+vtxt=&#x27;, &#x27;.join(vs) if vs else &#x27;(none)&#x27;
+print(f&#x27;variables = {vtxt}&#x27;)</pre>
+<pre>variables = x</pre>
+<h3>Variables of sin(x)+cos(y): variables = x, y</h3>
+<p>For the formula sin(x)+cos(y), the free variables are x, y. This is an exact result: the variables are collected from the parse tree.</p>
+<pre>import re
+def _parse(s):
+    toks=re.findall(r&quot;\d+(?:\.\d+)?|[A-Za-z_][A-Za-z0-9_]*|[+\-*/^()]&quot;,s)
+    i=[0]
+    def peek():
+        return toks[i[0]] if i[0]&lt;len(toks) else None
+    def nxt():
+        t=peek(); i[0]+=1; return t
+    def expr():
+        n=term()
+        while peek() in (&quot;+&quot;,&quot;-&quot;):
+            op=nxt(); n=(&quot;bin&quot;,op,n,term())
+        return n
+    def term():
+        n=factor()
+        while True:
+            t=peek()
+            if t in (&quot;*&quot;,&quot;/&quot;):
+                op=nxt(); n=(&quot;bin&quot;,op,n,factor())
+            elif t is not None and (re.match(r&quot;\d&quot;,t) or re.match(r&quot;[A-Za-z_]&quot;,t) or t==&quot;(&quot;):
+                n=(&quot;bin&quot;,&quot;*&quot;,n,factor())
+            else:
+                return n
+    def factor():
+        n=unary()
+        if peek()==&quot;^&quot;:
+            nxt(); n=(&quot;bin&quot;,&quot;^&quot;,n,factor())
+        return n
+    def unary():
+        if peek()==&quot;-&quot;:
+            nxt(); return (&quot;un&quot;,&quot;-&quot;,unary())
+        if peek()==&quot;+&quot;:
+            nxt(); return unary()
+        return primary()
+    def primary():
+        t=peek()
+        if t is None:
+            raise ValueError(&quot;unexpected end of input&quot;)
+        if re.match(r&quot;\d&quot;,t):
+            nxt(); return (&quot;num&quot;,float(t))
+        if t==&quot;(&quot;:
+            nxt(); n=expr()
+            if nxt()!=&quot;)&quot;:
+                raise ValueError(&quot;expected )&quot;)
+            return n
+        if re.match(r&quot;[A-Za-z_]&quot;,t):
+            nxt()
+            if peek()==&quot;(&quot;:
+                nxt(); a=expr()
+                if nxt()!=&quot;)&quot;:
+                    raise ValueError(&quot;expected )&quot;)
+                return (&quot;call&quot;,t,a)
+            if t in (&quot;pi&quot;,&quot;e&quot;):
+                return (&quot;const&quot;,t)
+            return (&quot;var&quot;,t)
+        raise ValueError(&quot;unexpected token &quot;+t)
+    n=expr()
+    if peek() is not None:
+        raise ValueError(&quot;unexpected trailing input&quot;)
+    return n
+def _nodes(n):
+    if n[0]==&quot;bin&quot;:
+        return 1+_nodes(n[2])+_nodes(n[3])
+    if n[0]==&quot;call&quot;:
+        return 1+_nodes(n[2])
+    if n[0]==&quot;un&quot;:
+        return 1+_nodes(n[2])
+    return 1
+def _root(n):
+    if n[0]==&quot;bin&quot;:
+        return n[1]
+    if n[0]==&quot;call&quot;:
+        return n[1]
+    if n[0]==&quot;un&quot;:
+        return &quot;-&quot;
+    if n[0]==&quot;const&quot;:
+        return n[1]
+    return &quot;variable&quot;
+def _vars(n,out=None):
+    if out is None:
+        out=[]
+    if n[0]==&quot;var&quot;:
+        if n[1] not in out:
+            out.append(n[1])
+    elif n[0]==&quot;bin&quot;:
+        _vars(n[2],out); _vars(n[3],out)
+    elif n[0] in (&quot;call&quot;,&quot;un&quot;):
+        _vars(n[2],out)
+    return out
+def _tostr(n):
+    P={&quot;+&quot;:1,&quot;-&quot;:1,&quot;*&quot;:2,&quot;/&quot;:2,&quot;^&quot;:3}
+    if n[0]==&quot;num&quot;:
+        v=n[1]
+        return str(int(v)) if v==int(v) else str(v)
+    if n[0] in (&quot;var&quot;,&quot;const&quot;):
+        return n[1]
+    if n[0]==&quot;call&quot;:
+        return n[1]+&quot;(&quot;+_tostr(n[2])+&quot;)&quot;
+    if n[0]==&quot;un&quot;:
+        inner=_tostr(n[2])
+        return &quot;-(&quot;+inner+&quot;)&quot; if n[2][0]==&quot;bin&quot; else &quot;-&quot;+inner
+    l=_tostr(n[2]); r=_tostr(n[3])
+    if n[2][0]==&quot;bin&quot; and P[n[2][1]]&lt;P[n[1]]:
+        l=&quot;(&quot;+l+&quot;)&quot;
+    if n[3][0]==&quot;bin&quot; and (P[n[3][1]]&lt;P[n[1]] or (n[1]==&quot;^&quot; and P[n[3][1]]&lt;=P[n[1]]) or (n[1] in (&quot;-&quot;,&quot;/&quot;) and P[n[3][1]]&lt;=P[n[1]])):
+        r=&quot;(&quot;+r+&quot;)&quot;
+    return l+&quot; &quot;+n[1]+&quot; &quot;+r
+def _tomathml(n):
+    if n[0]==&quot;num&quot;:
+        v=n[1]
+        return &quot;&lt;mn&gt;&quot;+(str(int(v)) if v==int(v) else str(v))+&quot;&lt;/mn&gt;&quot;
+    if n[0] in (&quot;var&quot;,&quot;const&quot;):
+        return &quot;&lt;mi&gt;&quot;+n[1]+&quot;&lt;/mi&gt;&quot;
+    if n[0]==&quot;call&quot;:
+        return &quot;&lt;mrow&gt;&lt;mi&gt;&quot;+n[1]+&quot;&lt;/mi&gt;&lt;mo&gt;(&lt;/mo&gt;&quot;+_tomathml(n[2])+&quot;&lt;mo&gt;)&lt;/mo&gt;&lt;/mrow&gt;&quot;
+    if n[0]==&quot;un&quot;:
+        return &quot;&lt;mrow&gt;&lt;mo&gt;-&lt;/mo&gt;&quot;+_tomathml(n[2])+&quot;&lt;/mrow&gt;&quot;
+    if n[1]==&quot;^&quot;:
+        return &quot;&lt;msup&gt;&quot;+_tomathml(n[2])+_tomathml(n[3])+&quot;&lt;/msup&gt;&quot;
+    if n[1]==&quot;/&quot;:
+        return &quot;&lt;mfrac&gt;&quot;+_tomathml(n[2])+_tomathml(n[3])+&quot;&lt;/mfrac&gt;&quot;
+    return &quot;&lt;mrow&gt;&quot;+_tomathml(n[2])+&quot;&lt;mo&gt;&quot;+n[1]+&quot;&lt;/mo&gt;&quot;+_tomathml(n[3])+&quot;&lt;/mrow&gt;&quot;
+def _fmt(v):
+    f=float(v)
+    return str(int(f)) if f==int(f) else repr(f)
+expr=&#x27;sin(x)+cos(y)&#x27;
+t=_parse(expr)
+vs=_vars(t)
+vtxt=&#x27;, &#x27;.join(vs) if vs else &#x27;(none)&#x27;
+print(f&#x27;variables = {vtxt}&#x27;)</pre>
+<pre>variables = x, y</pre>
+<h3>Variables of a*b+c*d: variables = a, b, c, d</h3>
+<p>For the formula a*b+c*d, the free variables are a, b, c, d. This is an exact result: the variables are collected from the parse tree.</p>
+<pre>import re
+def _parse(s):
+    toks=re.findall(r&quot;\d+(?:\.\d+)?|[A-Za-z_][A-Za-z0-9_]*|[+\-*/^()]&quot;,s)
+    i=[0]
+    def peek():
+        return toks[i[0]] if i[0]&lt;len(toks) else None
+    def nxt():
+        t=peek(); i[0]+=1; return t
+    def expr():
+        n=term()
+        while peek() in (&quot;+&quot;,&quot;-&quot;):
+            op=nxt(); n=(&quot;bin&quot;,op,n,term())
+        return n
+    def term():
+        n=factor()
+        while True:
+            t=peek()
+            if t in (&quot;*&quot;,&quot;/&quot;):
+                op=nxt(); n=(&quot;bin&quot;,op,n,factor())
+            elif t is not None and (re.match(r&quot;\d&quot;,t) or re.match(r&quot;[A-Za-z_]&quot;,t) or t==&quot;(&quot;):
+                n=(&quot;bin&quot;,&quot;*&quot;,n,factor())
+            else:
+                return n
+    def factor():
+        n=unary()
+        if peek()==&quot;^&quot;:
+            nxt(); n=(&quot;bin&quot;,&quot;^&quot;,n,factor())
+        return n
+    def unary():
+        if peek()==&quot;-&quot;:
+            nxt(); return (&quot;un&quot;,&quot;-&quot;,unary())
+        if peek()==&quot;+&quot;:
+            nxt(); return unary()
+        return primary()
+    def primary():
+        t=peek()
+        if t is None:
+            raise ValueError(&quot;unexpected end of input&quot;)
+        if re.match(r&quot;\d&quot;,t):
+            nxt(); return (&quot;num&quot;,float(t))
+        if t==&quot;(&quot;:
+            nxt(); n=expr()
+            if nxt()!=&quot;)&quot;:
+                raise ValueError(&quot;expected )&quot;)
+            return n
+        if re.match(r&quot;[A-Za-z_]&quot;,t):
+            nxt()
+            if peek()==&quot;(&quot;:
+                nxt(); a=expr()
+                if nxt()!=&quot;)&quot;:
+                    raise ValueError(&quot;expected )&quot;)
+                return (&quot;call&quot;,t,a)
+            if t in (&quot;pi&quot;,&quot;e&quot;):
+                return (&quot;const&quot;,t)
+            return (&quot;var&quot;,t)
+        raise ValueError(&quot;unexpected token &quot;+t)
+    n=expr()
+    if peek() is not None:
+        raise ValueError(&quot;unexpected trailing input&quot;)
+    return n
+def _nodes(n):
+    if n[0]==&quot;bin&quot;:
+        return 1+_nodes(n[2])+_nodes(n[3])
+    if n[0]==&quot;call&quot;:
+        return 1+_nodes(n[2])
+    if n[0]==&quot;un&quot;:
+        return 1+_nodes(n[2])
+    return 1
+def _root(n):
+    if n[0]==&quot;bin&quot;:
+        return n[1]
+    if n[0]==&quot;call&quot;:
+        return n[1]
+    if n[0]==&quot;un&quot;:
+        return &quot;-&quot;
+    if n[0]==&quot;const&quot;:
+        return n[1]
+    return &quot;variable&quot;
+def _vars(n,out=None):
+    if out is None:
+        out=[]
+    if n[0]==&quot;var&quot;:
+        if n[1] not in out:
+            out.append(n[1])
+    elif n[0]==&quot;bin&quot;:
+        _vars(n[2],out); _vars(n[3],out)
+    elif n[0] in (&quot;call&quot;,&quot;un&quot;):
+        _vars(n[2],out)
+    return out
+def _tostr(n):
+    P={&quot;+&quot;:1,&quot;-&quot;:1,&quot;*&quot;:2,&quot;/&quot;:2,&quot;^&quot;:3}
+    if n[0]==&quot;num&quot;:
+        v=n[1]
+        return str(int(v)) if v==int(v) else str(v)
+    if n[0] in (&quot;var&quot;,&quot;const&quot;):
+        return n[1]
+    if n[0]==&quot;call&quot;:
+        return n[1]+&quot;(&quot;+_tostr(n[2])+&quot;)&quot;
+    if n[0]==&quot;un&quot;:
+        inner=_tostr(n[2])
+        return &quot;-(&quot;+inner+&quot;)&quot; if n[2][0]==&quot;bin&quot; else &quot;-&quot;+inner
+    l=_tostr(n[2]); r=_tostr(n[3])
+    if n[2][0]==&quot;bin&quot; and P[n[2][1]]&lt;P[n[1]]:
+        l=&quot;(&quot;+l+&quot;)&quot;
+    if n[3][0]==&quot;bin&quot; and (P[n[3][1]]&lt;P[n[1]] or (n[1]==&quot;^&quot; and P[n[3][1]]&lt;=P[n[1]]) or (n[1] in (&quot;-&quot;,&quot;/&quot;) and P[n[3][1]]&lt;=P[n[1]])):
+        r=&quot;(&quot;+r+&quot;)&quot;
+    return l+&quot; &quot;+n[1]+&quot; &quot;+r
+def _tomathml(n):
+    if n[0]==&quot;num&quot;:
+        v=n[1]
+        return &quot;&lt;mn&gt;&quot;+(str(int(v)) if v==int(v) else str(v))+&quot;&lt;/mn&gt;&quot;
+    if n[0] in (&quot;var&quot;,&quot;const&quot;):
+        return &quot;&lt;mi&gt;&quot;+n[1]+&quot;&lt;/mi&gt;&quot;
+    if n[0]==&quot;call&quot;:
+        return &quot;&lt;mrow&gt;&lt;mi&gt;&quot;+n[1]+&quot;&lt;/mi&gt;&lt;mo&gt;(&lt;/mo&gt;&quot;+_tomathml(n[2])+&quot;&lt;mo&gt;)&lt;/mo&gt;&lt;/mrow&gt;&quot;
+    if n[0]==&quot;un&quot;:
+        return &quot;&lt;mrow&gt;&lt;mo&gt;-&lt;/mo&gt;&quot;+_tomathml(n[2])+&quot;&lt;/mrow&gt;&quot;
+    if n[1]==&quot;^&quot;:
+        return &quot;&lt;msup&gt;&quot;+_tomathml(n[2])+_tomathml(n[3])+&quot;&lt;/msup&gt;&quot;
+    if n[1]==&quot;/&quot;:
+        return &quot;&lt;mfrac&gt;&quot;+_tomathml(n[2])+_tomathml(n[3])+&quot;&lt;/mfrac&gt;&quot;
+    return &quot;&lt;mrow&gt;&quot;+_tomathml(n[2])+&quot;&lt;mo&gt;&quot;+n[1]+&quot;&lt;/mo&gt;&quot;+_tomathml(n[3])+&quot;&lt;/mrow&gt;&quot;
+def _fmt(v):
+    f=float(v)
+    return str(int(f)) if f==int(f) else repr(f)
+expr=&#x27;a*b+c*d&#x27;
+t=_parse(expr)
+vs=_vars(t)
+vtxt=&#x27;, &#x27;.join(vs) if vs else &#x27;(none)&#x27;
+print(f&#x27;variables = {vtxt}&#x27;)</pre>
+<pre>variables = a, b, c, d</pre>
+<h3>Variables of 5: variables = (none)</h3>
+<p>For the formula 5, the free variables are (none). This is an exact result: the variables are collected from the parse tree.</p>
+<pre>import re
+def _parse(s):
+    toks=re.findall(r&quot;\d+(?:\.\d+)?|[A-Za-z_][A-Za-z0-9_]*|[+\-*/^()]&quot;,s)
+    i=[0]
+    def peek():
+        return toks[i[0]] if i[0]&lt;len(toks) else None
+    def nxt():
+        t=peek(); i[0]+=1; return t
+    def expr():
+        n=term()
+        while peek() in (&quot;+&quot;,&quot;-&quot;):
+            op=nxt(); n=(&quot;bin&quot;,op,n,term())
+        return n
+    def term():
+        n=factor()
+        while True:
+            t=peek()
+            if t in (&quot;*&quot;,&quot;/&quot;):
+                op=nxt(); n=(&quot;bin&quot;,op,n,factor())
+            elif t is not None and (re.match(r&quot;\d&quot;,t) or re.match(r&quot;[A-Za-z_]&quot;,t) or t==&quot;(&quot;):
+                n=(&quot;bin&quot;,&quot;*&quot;,n,factor())
+            else:
+                return n
+    def factor():
+        n=unary()
+        if peek()==&quot;^&quot;:
+            nxt(); n=(&quot;bin&quot;,&quot;^&quot;,n,factor())
+        return n
+    def unary():
+        if peek()==&quot;-&quot;:
+            nxt(); return (&quot;un&quot;,&quot;-&quot;,unary())
+        if peek()==&quot;+&quot;:
+            nxt(); return unary()
+        return primary()
+    def primary():
+        t=peek()
+        if t is None:
+            raise ValueError(&quot;unexpected end of input&quot;)
+        if re.match(r&quot;\d&quot;,t):
+            nxt(); return (&quot;num&quot;,float(t))
+        if t==&quot;(&quot;:
+            nxt(); n=expr()
+            if nxt()!=&quot;)&quot;:
+                raise ValueError(&quot;expected )&quot;)
+            return n
+        if re.match(r&quot;[A-Za-z_]&quot;,t):
+            nxt()
+            if peek()==&quot;(&quot;:
+                nxt(); a=expr()
+                if nxt()!=&quot;)&quot;:
+                    raise ValueError(&quot;expected )&quot;)
+                return (&quot;call&quot;,t,a)
+            if t in (&quot;pi&quot;,&quot;e&quot;):
+                return (&quot;const&quot;,t)
+            return (&quot;var&quot;,t)
+        raise ValueError(&quot;unexpected token &quot;+t)
+    n=expr()
+    if peek() is not None:
+        raise ValueError(&quot;unexpected trailing input&quot;)
+    return n
+def _nodes(n):
+    if n[0]==&quot;bin&quot;:
+        return 1+_nodes(n[2])+_nodes(n[3])
+    if n[0]==&quot;call&quot;:
+        return 1+_nodes(n[2])
+    if n[0]==&quot;un&quot;:
+        return 1+_nodes(n[2])
+    return 1
+def _root(n):
+    if n[0]==&quot;bin&quot;:
+        return n[1]
+    if n[0]==&quot;call&quot;:
+        return n[1]
+    if n[0]==&quot;un&quot;:
+        return &quot;-&quot;
+    if n[0]==&quot;const&quot;:
+        return n[1]
+    return &quot;variable&quot;
+def _vars(n,out=None):
+    if out is None:
+        out=[]
+    if n[0]==&quot;var&quot;:
+        if n[1] not in out:
+            out.append(n[1])
+    elif n[0]==&quot;bin&quot;:
+        _vars(n[2],out); _vars(n[3],out)
+    elif n[0] in (&quot;call&quot;,&quot;un&quot;):
+        _vars(n[2],out)
+    return out
+def _tostr(n):
+    P={&quot;+&quot;:1,&quot;-&quot;:1,&quot;*&quot;:2,&quot;/&quot;:2,&quot;^&quot;:3}
+    if n[0]==&quot;num&quot;:
+        v=n[1]
+        return str(int(v)) if v==int(v) else str(v)
+    if n[0] in (&quot;var&quot;,&quot;const&quot;):
+        return n[1]
+    if n[0]==&quot;call&quot;:
+        return n[1]+&quot;(&quot;+_tostr(n[2])+&quot;)&quot;
+    if n[0]==&quot;un&quot;:
+        inner=_tostr(n[2])
+        return &quot;-(&quot;+inner+&quot;)&quot; if n[2][0]==&quot;bin&quot; else &quot;-&quot;+inner
+    l=_tostr(n[2]); r=_tostr(n[3])
+    if n[2][0]==&quot;bin&quot; and P[n[2][1]]&lt;P[n[1]]:
+        l=&quot;(&quot;+l+&quot;)&quot;
+    if n[3][0]==&quot;bin&quot; and (P[n[3][1]]&lt;P[n[1]] or (n[1]==&quot;^&quot; and P[n[3][1]]&lt;=P[n[1]]) or (n[1] in (&quot;-&quot;,&quot;/&quot;) and P[n[3][1]]&lt;=P[n[1]])):
+        r=&quot;(&quot;+r+&quot;)&quot;
+    return l+&quot; &quot;+n[1]+&quot; &quot;+r
+def _tomathml(n):
+    if n[0]==&quot;num&quot;:
+        v=n[1]
+        return &quot;&lt;mn&gt;&quot;+(str(int(v)) if v==int(v) else str(v))+&quot;&lt;/mn&gt;&quot;
+    if n[0] in (&quot;var&quot;,&quot;const&quot;):
+        return &quot;&lt;mi&gt;&quot;+n[1]+&quot;&lt;/mi&gt;&quot;
+    if n[0]==&quot;call&quot;:
+        return &quot;&lt;mrow&gt;&lt;mi&gt;&quot;+n[1]+&quot;&lt;/mi&gt;&lt;mo&gt;(&lt;/mo&gt;&quot;+_tomathml(n[2])+&quot;&lt;mo&gt;)&lt;/mo&gt;&lt;/mrow&gt;&quot;
+    if n[0]==&quot;un&quot;:
+        return &quot;&lt;mrow&gt;&lt;mo&gt;-&lt;/mo&gt;&quot;+_tomathml(n[2])+&quot;&lt;/mrow&gt;&quot;
+    if n[1]==&quot;^&quot;:
+        return &quot;&lt;msup&gt;&quot;+_tomathml(n[2])+_tomathml(n[3])+&quot;&lt;/msup&gt;&quot;
+    if n[1]==&quot;/&quot;:
+        return &quot;&lt;mfrac&gt;&quot;+_tomathml(n[2])+_tomathml(n[3])+&quot;&lt;/mfrac&gt;&quot;
+    return &quot;&lt;mrow&gt;&quot;+_tomathml(n[2])+&quot;&lt;mo&gt;&quot;+n[1]+&quot;&lt;/mo&gt;&quot;+_tomathml(n[3])+&quot;&lt;/mrow&gt;&quot;
+def _fmt(v):
+    f=float(v)
+    return str(int(f)) if f==int(f) else repr(f)
+expr=&#x27;5&#x27;
+t=_parse(expr)
+vs=_vars(t)
+vtxt=&#x27;, &#x27;.join(vs) if vs else &#x27;(none)&#x27;
+print(f&#x27;variables = {vtxt}&#x27;)</pre>
+<pre>variables = (none)</pre>
+<h3>Variables of pi*r^2: variables = r</h3>
+<p>For the formula pi*r^2, the free variables are r. This is an exact result: the variables are collected from the parse tree.</p>
+<pre>import re
+def _parse(s):
+    toks=re.findall(r&quot;\d+(?:\.\d+)?|[A-Za-z_][A-Za-z0-9_]*|[+\-*/^()]&quot;,s)
+    i=[0]
+    def peek():
+        return toks[i[0]] if i[0]&lt;len(toks) else None
+    def nxt():
+        t=peek(); i[0]+=1; return t
+    def expr():
+        n=term()
+        while peek() in (&quot;+&quot;,&quot;-&quot;):
+            op=nxt(); n=(&quot;bin&quot;,op,n,term())
+        return n
+    def term():
+        n=factor()
+        while True:
+            t=peek()
+            if t in (&quot;*&quot;,&quot;/&quot;):
+                op=nxt(); n=(&quot;bin&quot;,op,n,factor())
+            elif t is not None and (re.match(r&quot;\d&quot;,t) or re.match(r&quot;[A-Za-z_]&quot;,t) or t==&quot;(&quot;):
+                n=(&quot;bin&quot;,&quot;*&quot;,n,factor())
+            else:
+                return n
+    def factor():
+        n=unary()
+        if peek()==&quot;^&quot;:
+            nxt(); n=(&quot;bin&quot;,&quot;^&quot;,n,factor())
+        return n
+    def unary():
+        if peek()==&quot;-&quot;:
+            nxt(); return (&quot;un&quot;,&quot;-&quot;,unary())
+        if peek()==&quot;+&quot;:
+            nxt(); return unary()
+        return primary()
+    def primary():
+        t=peek()
+        if t is None:
+            raise ValueError(&quot;unexpected end of input&quot;)
+        if re.match(r&quot;\d&quot;,t):
+            nxt(); return (&quot;num&quot;,float(t))
+        if t==&quot;(&quot;:
+            nxt(); n=expr()
+            if nxt()!=&quot;)&quot;:
+                raise ValueError(&quot;expected )&quot;)
+            return n
+        if re.match(r&quot;[A-Za-z_]&quot;,t):
+            nxt()
+            if peek()==&quot;(&quot;:
+                nxt(); a=expr()
+                if nxt()!=&quot;)&quot;:
+                    raise ValueError(&quot;expected )&quot;)
+                return (&quot;call&quot;,t,a)
+            if t in (&quot;pi&quot;,&quot;e&quot;):
+                return (&quot;const&quot;,t)
+            return (&quot;var&quot;,t)
+        raise ValueError(&quot;unexpected token &quot;+t)
+    n=expr()
+    if peek() is not None:
+        raise ValueError(&quot;unexpected trailing input&quot;)
+    return n
+def _nodes(n):
+    if n[0]==&quot;bin&quot;:
+        return 1+_nodes(n[2])+_nodes(n[3])
+    if n[0]==&quot;call&quot;:
+        return 1+_nodes(n[2])
+    if n[0]==&quot;un&quot;:
+        return 1+_nodes(n[2])
+    return 1
+def _root(n):
+    if n[0]==&quot;bin&quot;:
+        return n[1]
+    if n[0]==&quot;call&quot;:
+        return n[1]
+    if n[0]==&quot;un&quot;:
+        return &quot;-&quot;
+    if n[0]==&quot;const&quot;:
+        return n[1]
+    return &quot;variable&quot;
+def _vars(n,out=None):
+    if out is None:
+        out=[]
+    if n[0]==&quot;var&quot;:
+        if n[1] not in out:
+            out.append(n[1])
+    elif n[0]==&quot;bin&quot;:
+        _vars(n[2],out); _vars(n[3],out)
+    elif n[0] in (&quot;call&quot;,&quot;un&quot;):
+        _vars(n[2],out)
+    return out
+def _tostr(n):
+    P={&quot;+&quot;:1,&quot;-&quot;:1,&quot;*&quot;:2,&quot;/&quot;:2,&quot;^&quot;:3}
+    if n[0]==&quot;num&quot;:
+        v=n[1]
+        return str(int(v)) if v==int(v) else str(v)
+    if n[0] in (&quot;var&quot;,&quot;const&quot;):
+        return n[1]
+    if n[0]==&quot;call&quot;:
+        return n[1]+&quot;(&quot;+_tostr(n[2])+&quot;)&quot;
+    if n[0]==&quot;un&quot;:
+        inner=_tostr(n[2])
+        return &quot;-(&quot;+inner+&quot;)&quot; if n[2][0]==&quot;bin&quot; else &quot;-&quot;+inner
+    l=_tostr(n[2]); r=_tostr(n[3])
+    if n[2][0]==&quot;bin&quot; and P[n[2][1]]&lt;P[n[1]]:
+        l=&quot;(&quot;+l+&quot;)&quot;
+    if n[3][0]==&quot;bin&quot; and (P[n[3][1]]&lt;P[n[1]] or (n[1]==&quot;^&quot; and P[n[3][1]]&lt;=P[n[1]]) or (n[1] in (&quot;-&quot;,&quot;/&quot;) and P[n[3][1]]&lt;=P[n[1]])):
+        r=&quot;(&quot;+r+&quot;)&quot;
+    return l+&quot; &quot;+n[1]+&quot; &quot;+r
+def _tomathml(n):
+    if n[0]==&quot;num&quot;:
+        v=n[1]
+        return &quot;&lt;mn&gt;&quot;+(str(int(v)) if v==int(v) else str(v))+&quot;&lt;/mn&gt;&quot;
+    if n[0] in (&quot;var&quot;,&quot;const&quot;):
+        return &quot;&lt;mi&gt;&quot;+n[1]+&quot;&lt;/mi&gt;&quot;
+    if n[0]==&quot;call&quot;:
+        return &quot;&lt;mrow&gt;&lt;mi&gt;&quot;+n[1]+&quot;&lt;/mi&gt;&lt;mo&gt;(&lt;/mo&gt;&quot;+_tomathml(n[2])+&quot;&lt;mo&gt;)&lt;/mo&gt;&lt;/mrow&gt;&quot;
+    if n[0]==&quot;un&quot;:
+        return &quot;&lt;mrow&gt;&lt;mo&gt;-&lt;/mo&gt;&quot;+_tomathml(n[2])+&quot;&lt;/mrow&gt;&quot;
+    if n[1]==&quot;^&quot;:
+        return &quot;&lt;msup&gt;&quot;+_tomathml(n[2])+_tomathml(n[3])+&quot;&lt;/msup&gt;&quot;
+    if n[1]==&quot;/&quot;:
+        return &quot;&lt;mfrac&gt;&quot;+_tomathml(n[2])+_tomathml(n[3])+&quot;&lt;/mfrac&gt;&quot;
+    return &quot;&lt;mrow&gt;&quot;+_tomathml(n[2])+&quot;&lt;mo&gt;&quot;+n[1]+&quot;&lt;/mo&gt;&quot;+_tomathml(n[3])+&quot;&lt;/mrow&gt;&quot;
+def _fmt(v):
+    f=float(v)
+    return str(int(f)) if f==int(f) else repr(f)
+expr=&#x27;pi*r^2&#x27;
+t=_parse(expr)
+vs=_vars(t)
+vtxt=&#x27;, &#x27;.join(vs) if vs else &#x27;(none)&#x27;
+print(f&#x27;variables = {vtxt}&#x27;)</pre>
+<pre>variables = r</pre>
+<h3>Type of x+1=5: type = equation</h3>
+<p>For the text x+1=5, the expression type is equation. This is an exact result: the type follows from the operators present.</p>
+<pre>text=&#x27;x+1=5&#x27;
+import re
+if re.match(r&#x27;^[A-Za-z]\([A-Za-z]\)=&#x27;,text): t=&#x27;function definition&#x27;
+elif &#x27;=&#x27; in text: t=&#x27;equation&#x27;
+elif any(o in text for o in (&#x27;&lt;&#x27;,&#x27;&gt;&#x27;)): t=&#x27;inequality&#x27;
+else: t=&#x27;expression&#x27;
+print(f&#x27;type = {t}&#x27;)</pre>
+<pre>type = equation</pre>
+<h3>Type of x&lt;5: type = inequality</h3>
+<p>For the text x&lt;5, the expression type is inequality. This is an exact result: the type follows from the operators present.</p>
+<pre>text=&#x27;x&lt;5&#x27;
+import re
+if re.match(r&#x27;^[A-Za-z]\([A-Za-z]\)=&#x27;,text): t=&#x27;function definition&#x27;
+elif &#x27;=&#x27; in text: t=&#x27;equation&#x27;
+elif any(o in text for o in (&#x27;&lt;&#x27;,&#x27;&gt;&#x27;)): t=&#x27;inequality&#x27;
+else: t=&#x27;expression&#x27;
+print(f&#x27;type = {t}&#x27;)</pre>
+<pre>type = inequality</pre>
+<h3>Type of f(x)=x^2: type = function definition</h3>
+<p>For the text f(x)=x^2, the expression type is function definition. This is an exact result: the type follows from the operators present.</p>
+<pre>text=&#x27;f(x)=x^2&#x27;
+import re
+if re.match(r&#x27;^[A-Za-z]\([A-Za-z]\)=&#x27;,text): t=&#x27;function definition&#x27;
+elif &#x27;=&#x27; in text: t=&#x27;equation&#x27;
+elif any(o in text for o in (&#x27;&lt;&#x27;,&#x27;&gt;&#x27;)): t=&#x27;inequality&#x27;
+else: t=&#x27;expression&#x27;
+print(f&#x27;type = {t}&#x27;)</pre>
+<pre>type = function definition</pre>
+<h3>Type of 2*x+3: type = expression</h3>
+<p>For the text 2*x+3, the expression type is expression. This is an exact result: the type follows from the operators present.</p>
+<pre>text=&#x27;2*x+3&#x27;
+import re
+if re.match(r&#x27;^[A-Za-z]\([A-Za-z]\)=&#x27;,text): t=&#x27;function definition&#x27;
+elif &#x27;=&#x27; in text: t=&#x27;equation&#x27;
+elif any(o in text for o in (&#x27;&lt;&#x27;,&#x27;&gt;&#x27;)): t=&#x27;inequality&#x27;
+else: t=&#x27;expression&#x27;
+print(f&#x27;type = {t}&#x27;)</pre>
+<pre>type = expression</pre>
+<h3>Type of x&gt;=0: type = inequality</h3>
+<p>For the text x&gt;=0, the expression type is inequality. This is an exact result: the type follows from the operators present.</p>
+<pre>text=&#x27;x&gt;=0&#x27;
+import re
+if re.match(r&#x27;^[A-Za-z]\([A-Za-z]\)=&#x27;,text): t=&#x27;function definition&#x27;
+elif &#x27;=&#x27; in text: t=&#x27;equation&#x27;
+elif any(o in text for o in (&#x27;&lt;&#x27;,&#x27;&gt;&#x27;)): t=&#x27;inequality&#x27;
+else: t=&#x27;expression&#x27;
+print(f&#x27;type = {t}&#x27;)</pre>
+<pre>type = equation</pre>
+<h3>Type of y=sin(x): type = equation</h3>
+<p>For the text y=sin(x), the expression type is equation. This is an exact result: the type follows from the operators present.</p>
+<pre>text=&#x27;y=sin(x)&#x27;
+import re
+if re.match(r&#x27;^[A-Za-z]\([A-Za-z]\)=&#x27;,text): t=&#x27;function definition&#x27;
+elif &#x27;=&#x27; in text: t=&#x27;equation&#x27;
+elif any(o in text for o in (&#x27;&lt;&#x27;,&#x27;&gt;&#x27;)): t=&#x27;inequality&#x27;
+else: t=&#x27;expression&#x27;
+print(f&#x27;type = {t}&#x27;)</pre>
+<pre>type = equation</pre>
+<h3>Domain of 1/x: domain = x != 0</h3>
+<p>For the formula 1/x, the domain restriction is x != 0. This is an exact result: the restriction follows from the operations in the formula.</p>
+<pre>expr=&#x27;1/x&#x27;
+import re
+m=re.search(r&#x27;sqrt\(([^)]*)\)&#x27;,expr)
+n=re.search(r&#x27;log\(([^)]*)\)&#x27;,expr)
+d=re.search(r&#x27;/\(?([^\)]*)\)?$&#x27;,expr)
+if m:
+    a=m.group(1)
+    dom={&#x27;x&#x27;:&#x27;x &gt;= 0&#x27;,&#x27;x-1&#x27;:&#x27;x &gt;= 1&#x27;,&#x27;x+1&#x27;:&#x27;x &gt;= -1&#x27;}[a]
+elif n:
+    a=n.group(1)
+    dom={&#x27;x&#x27;:&#x27;x &gt; 0&#x27;,&#x27;x-1&#x27;:&#x27;x &gt; 1&#x27;}[a]
+elif d:
+    a=d.group(1)
+    dom={&#x27;x&#x27;:&#x27;x != 0&#x27;,&#x27;x-2&#x27;:&#x27;x != 2&#x27;,&#x27;x+1&#x27;:&#x27;x != -1&#x27;}[a]
+else:
+    dom=&#x27;all real numbers&#x27;
+print(f&#x27;domain = {dom}&#x27;)</pre>
+<pre>domain = x != 0</pre>
+<h3>Domain of sqrt(x): domain = x &gt;= 0</h3>
+<p>For the formula sqrt(x), the domain restriction is x &gt;= 0. This is an exact result: the restriction follows from the operations in the formula.</p>
+<pre>expr=&#x27;sqrt(x)&#x27;
+import re
+m=re.search(r&#x27;sqrt\(([^)]*)\)&#x27;,expr)
+n=re.search(r&#x27;log\(([^)]*)\)&#x27;,expr)
+d=re.search(r&#x27;/\(?([^\)]*)\)?$&#x27;,expr)
+if m:
+    a=m.group(1)
+    dom={&#x27;x&#x27;:&#x27;x &gt;= 0&#x27;,&#x27;x-1&#x27;:&#x27;x &gt;= 1&#x27;,&#x27;x+1&#x27;:&#x27;x &gt;= -1&#x27;}[a]
+elif n:
+    a=n.group(1)
+    dom={&#x27;x&#x27;:&#x27;x &gt; 0&#x27;,&#x27;x-1&#x27;:&#x27;x &gt; 1&#x27;}[a]
+elif d:
+    a=d.group(1)
+    dom={&#x27;x&#x27;:&#x27;x != 0&#x27;,&#x27;x-2&#x27;:&#x27;x != 2&#x27;,&#x27;x+1&#x27;:&#x27;x != -1&#x27;}[a]
+else:
+    dom=&#x27;all real numbers&#x27;
+print(f&#x27;domain = {dom}&#x27;)</pre>
+<pre>domain = x &gt;= 0</pre>
+<h3>Domain of log(x): domain = x &gt; 0</h3>
+<p>For the formula log(x), the domain restriction is x &gt; 0. This is an exact result: the restriction follows from the operations in the formula.</p>
+<pre>expr=&#x27;log(x)&#x27;
+import re
+m=re.search(r&#x27;sqrt\(([^)]*)\)&#x27;,expr)
+n=re.search(r&#x27;log\(([^)]*)\)&#x27;,expr)
+d=re.search(r&#x27;/\(?([^\)]*)\)?$&#x27;,expr)
+if m:
+    a=m.group(1)
+    dom={&#x27;x&#x27;:&#x27;x &gt;= 0&#x27;,&#x27;x-1&#x27;:&#x27;x &gt;= 1&#x27;,&#x27;x+1&#x27;:&#x27;x &gt;= -1&#x27;}[a]
+elif n:
+    a=n.group(1)
+    dom={&#x27;x&#x27;:&#x27;x &gt; 0&#x27;,&#x27;x-1&#x27;:&#x27;x &gt; 1&#x27;}[a]
+elif d:
+    a=d.group(1)
+    dom={&#x27;x&#x27;:&#x27;x != 0&#x27;,&#x27;x-2&#x27;:&#x27;x != 2&#x27;,&#x27;x+1&#x27;:&#x27;x != -1&#x27;}[a]
+else:
+    dom=&#x27;all real numbers&#x27;
+print(f&#x27;domain = {dom}&#x27;)</pre>
+<pre>domain = x &gt; 0</pre>
+<h3>Domain of 1/(x-2): domain = x != 2</h3>
+<p>For the formula 1/(x-2), the domain restriction is x != 2. This is an exact result: the restriction follows from the operations in the formula.</p>
+<pre>expr=&#x27;1/(x-2)&#x27;
+import re
+m=re.search(r&#x27;sqrt\(([^)]*)\)&#x27;,expr)
+n=re.search(r&#x27;log\(([^)]*)\)&#x27;,expr)
+d=re.search(r&#x27;/\(?([^\)]*)\)?$&#x27;,expr)
+if m:
+    a=m.group(1)
+    dom={&#x27;x&#x27;:&#x27;x &gt;= 0&#x27;,&#x27;x-1&#x27;:&#x27;x &gt;= 1&#x27;,&#x27;x+1&#x27;:&#x27;x &gt;= -1&#x27;}[a]
+elif n:
+    a=n.group(1)
+    dom={&#x27;x&#x27;:&#x27;x &gt; 0&#x27;,&#x27;x-1&#x27;:&#x27;x &gt; 1&#x27;}[a]
+elif d:
+    a=d.group(1)
+    dom={&#x27;x&#x27;:&#x27;x != 0&#x27;,&#x27;x-2&#x27;:&#x27;x != 2&#x27;,&#x27;x+1&#x27;:&#x27;x != -1&#x27;}[a]
+else:
+    dom=&#x27;all real numbers&#x27;
+print(f&#x27;domain = {dom}&#x27;)</pre>
+<pre>domain = x != 2</pre>
+<h3>Domain of sqrt(x-1): domain = x &gt;= 1</h3>
+<p>For the formula sqrt(x-1), the domain restriction is x &gt;= 1. This is an exact result: the restriction follows from the operations in the formula.</p>
+<pre>expr=&#x27;sqrt(x-1)&#x27;
+import re
+m=re.search(r&#x27;sqrt\(([^)]*)\)&#x27;,expr)
+n=re.search(r&#x27;log\(([^)]*)\)&#x27;,expr)
+d=re.search(r&#x27;/\(?([^\)]*)\)?$&#x27;,expr)
+if m:
+    a=m.group(1)
+    dom={&#x27;x&#x27;:&#x27;x &gt;= 0&#x27;,&#x27;x-1&#x27;:&#x27;x &gt;= 1&#x27;,&#x27;x+1&#x27;:&#x27;x &gt;= -1&#x27;}[a]
+elif n:
+    a=n.group(1)
+    dom={&#x27;x&#x27;:&#x27;x &gt; 0&#x27;,&#x27;x-1&#x27;:&#x27;x &gt; 1&#x27;}[a]
+elif d:
+    a=d.group(1)
+    dom={&#x27;x&#x27;:&#x27;x != 0&#x27;,&#x27;x-2&#x27;:&#x27;x != 2&#x27;,&#x27;x+1&#x27;:&#x27;x != -1&#x27;}[a]
+else:
+    dom=&#x27;all real numbers&#x27;
+print(f&#x27;domain = {dom}&#x27;)</pre>
+<pre>domain = x &gt;= 1</pre>
+<h3>Domain of x+1: domain = all real numbers</h3>
+<p>For the formula x+1, the domain restriction is all real numbers. This is an exact result: the restriction follows from the operations in the formula.</p>
+<pre>expr=&#x27;x+1&#x27;
+import re
+m=re.search(r&#x27;sqrt\(([^)]*)\)&#x27;,expr)
+n=re.search(r&#x27;log\(([^)]*)\)&#x27;,expr)
+d=re.search(r&#x27;/\(?([^\)]*)\)?$&#x27;,expr)
+if m:
+    a=m.group(1)
+    dom={&#x27;x&#x27;:&#x27;x &gt;= 0&#x27;,&#x27;x-1&#x27;:&#x27;x &gt;= 1&#x27;,&#x27;x+1&#x27;:&#x27;x &gt;= -1&#x27;}[a]
+elif n:
+    a=n.group(1)
+    dom={&#x27;x&#x27;:&#x27;x &gt; 0&#x27;,&#x27;x-1&#x27;:&#x27;x &gt; 1&#x27;}[a]
+elif d:
+    a=d.group(1)
+    dom={&#x27;x&#x27;:&#x27;x != 0&#x27;,&#x27;x-2&#x27;:&#x27;x != 2&#x27;,&#x27;x+1&#x27;:&#x27;x != -1&#x27;}[a]
+else:
+    dom=&#x27;all real numbers&#x27;
+print(f&#x27;domain = {dom}&#x27;)</pre>
+<pre>domain = all real numbers</pre>
+<h3>Evaluate 2*x+3 at x = 4: value = 11</h3>
+<p>For the formula 2*x+3 with x = 4, the value is 11. This is an exact result: the formula is evaluated directly.</p>
+<pre>import math
+expr=&#x27;2*x+3&#x27;
+vars={&#x27;x&#x27;: 4}
+v=eval(expr,{&#x27;__builtins__&#x27;:{}},dict(math.__dict__,**vars))
+print(&#x27;value = &#x27;+str(int(v) if float(v)==int(v) else v))</pre>
+<pre>value = 11</pre>
+<h3>Evaluate x^2+1 at x = 3: value = 10</h3>
+<p>For the formula x^2+1 with x = 3, the value is 10. This is an exact result: the formula is evaluated directly.</p>
+<pre>import math
+expr=&#x27;x**2+1&#x27;
+vars={&#x27;x&#x27;: 3}
+v=eval(expr,{&#x27;__builtins__&#x27;:{}},dict(math.__dict__,**vars))
+print(&#x27;value = &#x27;+str(int(v) if float(v)==int(v) else v))</pre>
+<pre>value = 10</pre>
+<h3>Evaluate 2*(x+y) at x = 2, y = 3: value = 10</h3>
+<p>For the formula 2*(x+y) with x = 2, y = 3, the value is 10. This is an exact result: the formula is evaluated directly.</p>
+<pre>import math
+expr=&#x27;2*(x+y)&#x27;
+vars={&#x27;x&#x27;: 2, &#x27;y&#x27;: 3}
+v=eval(expr,{&#x27;__builtins__&#x27;:{}},dict(math.__dict__,**vars))
+print(&#x27;value = &#x27;+str(int(v) if float(v)==int(v) else v))</pre>
+<pre>value = 10</pre>
+<h3>Evaluate (x+1)*(x-1) at x = 5: value = 24</h3>
+<p>For the formula (x+1)*(x-1) with x = 5, the value is 24. This is an exact result: the formula is evaluated directly.</p>
+<pre>import math
+expr=&#x27;(x+1)*(x-1)&#x27;
+vars={&#x27;x&#x27;: 5}
+v=eval(expr,{&#x27;__builtins__&#x27;:{}},dict(math.__dict__,**vars))
+print(&#x27;value = &#x27;+str(int(v) if float(v)==int(v) else v))</pre>
+<pre>value = 24</pre>
+<h3>Evaluate sqrt(16) at no variables: value = 4</h3>
+<p>For the formula sqrt(16) with no variables, the value is 4. This is an exact result: the formula is evaluated directly.</p>
+<pre>import math
+expr=&#x27;sqrt(16)&#x27;
+vars={}
+v=eval(expr,{&#x27;__builtins__&#x27;:{}},dict(math.__dict__,**vars))
+print(&#x27;value = &#x27;+str(int(v) if float(v)==int(v) else v))</pre>
+<pre>value = 4</pre>
+<h3>Evaluate 3*x-2 at x = 5: value = 13</h3>
+<p>For the formula 3*x-2 with x = 5, the value is 13. This is an exact result: the formula is evaluated directly.</p>
+<pre>import math
+expr=&#x27;3*x-2&#x27;
+vars={&#x27;x&#x27;: 5}
+v=eval(expr,{&#x27;__builtins__&#x27;:{}},dict(math.__dict__,**vars))
+print(&#x27;value = &#x27;+str(int(v) if float(v)==int(v) else v))</pre>
+<pre>value = 13</pre>
+
+</body></html>

@@ -1,0 +1,9 @@
+# Mathematical Immunology Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-mathematical-immunology-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: SE2300101A1 — New perspectives on unsolved mathematical problems
+
+Spec: JAH-SPEC-909216 — JAH Immunology Database — Database Specification
+
+GAP: the linked patent is 'New perspectives on unsolved mathematical problems', not a mathematical immunology generator, and the phrase 'mathematical immunology' appears zero times in the patent catalog; the phrase 'immunology' appears zero times in the patent catalog; the word 'immunology' appears in zero titles in the patent catalog; the word 'mathematical' appears in three titles in the patent catalog, in records about device for performing a mathematical operation…, new perspectives on unsolved mathematical… and mathematical relationship of strain,…. The linked record is new perspectives on unsolved mathematical problems, the closest complete record to a mathematical immunology generator, because it carries the word 'mathematical'. The linked spec is 'JAH Immunology Database — Database Specification', not a mathematical immunology generator spec; the phrase 'mathematical immunology' appears zero times in the spec index; the phrase 'immunology' appears in six titles in the spec index; the word 'immunology' appears in six titles in the spec index, in records about jah immunology database — database specification, the unsolved immunology database — database… and the unsolved immunology signature database —…; the word 'mathematical' appears in forty two titles in the spec index. The linked spec is an immunology database, the closest spec to a mathematical immunology generator, because it carries the word 'immunology'.

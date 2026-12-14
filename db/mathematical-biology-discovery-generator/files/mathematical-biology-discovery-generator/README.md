@@ -1,0 +1,9 @@
+# Mathematical Biology Discovery Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-mathematical-biology-discovery-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: US6900029B1 — Method of selection of a population or subpopulation of a sample utilizing &hellip;
+
+Spec: JAH-SPEC-910055 — Biology Database — Database Specification
+
+GAP: the linked patent is 'Method of selection of a population or subpopulation of a sample utilizing &hellip;', not a mathematical biology discovery generator, and the phrase 'mathematical biology discovery generator' appears zero times in the patent catalog; the word 'biology' appears in two records in the patent catalog; the word 'biological' appears in one hundred fifty three records in the patent catalog; the word 'population' appears in fifteen records in the patent catalog; the word 'epidemic' appears in five records in the patent catalog. The linked record is a method of selecting a population or subpopulation, the closest complete record to a mathematical biology discovery generator, because mathematical biology models populations. The linked spec is 'Biology Database — Database Specification', not a mathematical biology discovery generator spec; the phrase 'mathematical biology discovery generator' appears zero times in the spec index; the word 'biology' appears in two hundred twelve specs in the spec index; the word 'biological' appears in forty two specs in the spec index; the word 'population' appears in six specs in the spec index. The linked spec is a biology database, the closest spec to a mathematical biology discovery generator, because mathematical biology discovers over biology data.

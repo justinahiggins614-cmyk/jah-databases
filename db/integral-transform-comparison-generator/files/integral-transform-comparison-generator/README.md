@@ -1,0 +1,9 @@
+# Integral Transform Comparison Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-integral-transform-comparison-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: GB2217058A — Processing integral transform operations
+
+Spec: JAH-SPEC-912306 — The Ridiculous Comparison Database — Database Specification
+
+GAP: the linked patent is 'Processing integral transform operations', not an integral transform comparison generator, and the phrase 'integral transform comparison generator' appears zero times in the patent catalog; the phrase 'integral transform' appears in one record in the patent catalog, in the title, the linked record being it; the word 'transform' appears in fourteen records in the patent catalog; the word 'integral' appears in forty three records in the patent catalog; the word 'comparison' appears in five records in the patent catalog. The linked record is a processor of integral transform operations, the closest complete record to an integral transform comparison generator, because it carries the phrase integral transform in its title. The linked spec is 'The Ridiculous Comparison Database — Database Specification', not an integral transform comparison generator spec; the phrase 'integral transform comparison generator' appears zero times in the spec index; the word 'comparison' appears in seventy seven specs in the spec index; the word 'integral' appears in two specs in the spec index; the word 'transform' appears in two specs in the spec index. The linked spec is a comparison database, the closest spec to an integral transform comparison generator, because it is a database about comparison.

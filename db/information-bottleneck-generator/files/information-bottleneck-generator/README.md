@@ -1,0 +1,9 @@
+# Information Bottleneck Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-information-bottleneck-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: DE69523363T2 — Method and device for quantization estimation in data compression
+
+Spec: JAH-SPEC-925468 — AI Build Tool: Performance Bottleneck Detector — Public Edition — Database Specification
+
+GAP: the linked patent is 'Method and device for quantization estimation in data compression', not an information bottleneck generator, and the phrase 'information bottleneck' appears zero times in the patent catalog; the word 'bottleneck' appears zero times in the patent catalog; the word 'quantization' appears three times in the patent catalog, in records about quantization estimation in data compression. The linked record is quantization estimation in data compression, the closest complete record to an information bottleneck generator, because the information bottleneck compresses a signal while keeping the information that matters, and quantization is the compression step that trades kept information against discarded detail. The linked spec is 'AI Build Tool: Performance Bottleneck Detector — Public Edition — Database Specification', not an information bottleneck generator spec; the phrase 'information bottleneck' appears zero times in the spec index; the word 'bottleneck' appears eleven times in the spec index, in bottleneck detector specs and memory bandwidth bottleneck specs. The linked spec is a performance bottleneck detector, the closest spec to an information bottleneck generator, because it carries the word bottleneck and detects where information flow is squeezed.

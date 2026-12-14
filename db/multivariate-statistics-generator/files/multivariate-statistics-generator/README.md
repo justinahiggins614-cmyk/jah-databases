@@ -1,0 +1,9 @@
+# Multivariate Statistics Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-multivariate-statistics-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: KR20090077601A — How to set control limit lines for multivariate factors for yield management
+
+Spec: JAH-SPEC-909132 — JAH Probability and Statistics Database — Database Specification
+
+GAP: the linked patent is 'How to set control limit lines for multivariate factors for yield management', not a multivariate statistics generator, and the phrase 'multivariate statistics' appears zero times in the patent catalog; the word 'multivariate' appears two times in the patent catalog, in this record and a multivariate stereoscopic data record; the word 'statistics' appears two times in the patent catalog, in records about image statistics and statistics based software. The linked record sets control limit lines for multivariate factors, the closest complete record to a multivariate statistics generator, because it carries the word multivariate, and multivariate statistics studies several variables at once. The linked spec is 'JAH Probability and Statistics Database — Database Specification', not a multivariate statistics generator spec; the phrase 'multivariate statistics' appears zero times in the spec index; the word 'multivariate' appears zero times in the spec index; the word 'statistics' appears one hundred forty five times in the spec index, in statistics databases and statistics specs. The linked spec is a probability and statistics database, the closest spec to a multivariate statistics generator, because multivariate statistics is a branch of statistics.

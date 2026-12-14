@@ -1,0 +1,9 @@
+# Non-Euclidean Geometry Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-non-euclidean-geometry-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: WO2002056236A2 — Classification of polypeptides by ligand geometry and related methods
+
+Spec: JAH-SPEC-919620 — The Fundamentals of Differential Geometry Database — Database Specification
+
+GAP: the linked patent is 'Classification of polypeptides by ligand geometry and related methods', not a non-Euclidean geometry generator, and the phrase 'non-euclidean' appears 0 times in the patent catalog; the phrase 'hyperbolic geometry' appears 0 times in the patent catalog; the phrase 'spherical geometry' appears 0 times in the patent catalog; the word 'geometry' appears 7 times, in records about ligand geometry, coil-system geometry and casing geometry, not about non-Euclidean geometry. The linked record classifies polypeptides by ligand geometry, the closest complete geometry record to a non-Euclidean geometry generator, because molecular geometry is three-dimensional geometry rather than flat plane geometry. The linked spec is 'The Fundamentals of Differential Geometry Database — Database Specification', not a non-Euclidean geometry generator spec; the phrase 'non-euclidean' appears 0 times in the spec index; the phrase 'hyperbolic geometry' appears 0 times in the spec index; the phrase 'spherical geometry' appears 0 times in the spec index; the word 'geometry' appears 27 times in the spec index. The linked spec is a fundamentals of differential geometry database; differential geometry covers curved, non-Euclidean spaces, and it is the closest spec to a non-Euclidean geometry generator. It is also shipped-linked by the twins program wave-sg-77 canonical-geometric-record-generator, for the same reason.

@@ -1,0 +1,9 @@
+# Mathematical Pattern Prediction Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-mathematical-pattern-prediction-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: AU510961B2 — Pattern processing system
+
+Spec: JAH-SPEC-868395 — Pattern decoder hub for churn prediction using reservoir sampling (Deterministic Edition)
+
+GAP: the linked patent is 'Pattern processing system', not a mathematical pattern prediction generator, and the phrase 'mathematical pattern prediction generator' appears zero times in the patent catalog; the phrase 'pattern prediction' appears zero times in the patent catalog; the word 'pattern' appears in two hundred twenty six records in the patent catalog; the word 'prediction' appears in fifty eight records in the patent catalog. The linked record is a pattern processing system, the closest complete record to a mathematical pattern prediction generator, because it carries the word pattern in its title and processes patterns. The linked spec is 'Pattern decoder hub for churn prediction using reservoir sampling (Deterministic Edition)', not a mathematical pattern prediction generator spec; the phrase 'mathematical pattern prediction generator' appears zero times in the spec index; the phrase 'pattern prediction' appears zero times in the spec index; the word 'pattern' appears in four hundred eight specs in the spec index; the word 'prediction' appears in one thousand six hundred three specs in the spec index. The linked spec is a pattern decoder hub for churn prediction, the closest spec to a mathematical pattern prediction generator, because it carries the words pattern and prediction in its title.

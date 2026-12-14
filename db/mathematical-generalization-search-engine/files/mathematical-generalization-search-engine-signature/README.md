@@ -1,0 +1,9 @@
+# Mathematical Generalization Search Engine — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-mathematical-generalization-search-engine-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CN211454872U — Training system for generalization ability of autistic children
+
+Spec: JAH-SPEC-962570 — Mathematical Expression Search Database — Database Specification
+
+GAP: the linked patent is 'Training system for generalization ability of autistic children', not a mathematical generalization search engine, and the phrase 'mathematical generalization' appears zero times in the patent catalog; the phrase 'generalization search' appears zero times in the patent catalog; the word 'mathematical' appears in three titles in the patent catalog; the word 'generalization' appears in two titles in the patent catalog; the word 'search' appears in twenty seven titles in the patent catalog. The linked record is a training system for generalization ability, the closest complete record to a mathematical generalization search engine, because it carries the word 'generalization'. The linked spec is 'Mathematical Expression Search Database — Database Specification', not a mathematical generalization search engine spec; the phrase 'mathematical generalization' appears zero times in the spec index; the phrase 'generalization search' appears zero times in the spec index; the word 'mathematical' appears in forty two titles in the spec index; the word 'generalization' appears in three titles in the spec index; the word 'search' appears in three hundred seventy four titles in the spec index. The linked spec is a mathematical expression search database, the closest spec to a mathematical generalization search engine, because it carries the words 'mathematical' and 'search'.

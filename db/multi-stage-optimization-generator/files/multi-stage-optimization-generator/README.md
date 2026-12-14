@@ -1,0 +1,9 @@
+# Multi-Stage Optimization Generator — Public edition
+
+This generator produces approximations with error bounds. Run the demo with `python3 demo-multi-stage-optimization-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CN103191631A — Flue gas multistage absorption secondary-discharge environmentally-friendly &hellip;
+
+Spec: JAH-SPEC-917139 — The Dynamic Programming Database — Database Specification
+
+GAP: the linked patent is 'Flue gas multistage absorption secondary-discharge environmentally-friendly &hellip;', not a multi-stage optimization generator, and the phrase 'multi-stage optimization' appears zero times in the patent catalog; the word 'multistage' appears twelve times in the patent catalog, in records about multistage absorption, multistage cylinders and multistage grinding; the word 'multi-stage' appears twenty times in the patent catalog, in records about multi-stage systems. The linked record is a multistage absorption process, the closest complete record to a multi-stage optimization generator, because a multistage process is optimized stage by stage, and multi-stage optimization plans decisions across stages. The linked spec is 'The Dynamic Programming Database — Database Specification', not a multi-stage optimization generator spec; the phrase 'multi-stage optimization' appears zero times in the spec index; the phrase 'dynamic programming' appears three times in the spec index, in this spec and its Signature edition and a Selinger dynamic programming spec. The linked spec is a dynamic programming database, the closest spec to a multi-stage optimization generator, because multi-stage optimization is solved by dynamic programming, working backwards through the stages.

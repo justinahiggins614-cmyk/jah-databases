@@ -1,0 +1,9 @@
+# Linear Programming Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-linear-programming-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CA3157890C — Systems and methods for production-line optimization
+
+Spec: JAH-SPEC-926084 — AI Build Tool: Linear Programming Solver — Signature Edition — Database Specification
+
+GAP: the linked patent is 'Systems and methods for production-line optimization', not a linear programming generator, and the phrase 'linear programming' appears zero times in the patent catalog; the phrase 'linear program' appears zero times in the patent catalog; the phrase 'linear optimization' appears zero times in the patent catalog; the word 'simplex' appears eleven times in the patent catalog, all in records about herpes simplex virus, never about the simplex method. The linked record optimizes a production line, the closest complete record to a linear programming generator, because production planning is the classic linear programming application: a production line is planned by a linear program. The linked patent is also linked by the MATH-18 chunk for the operations-research generator and by tool Wave 10 for the optimization-solver, for both of which it is likewise the closest complete record. The linked spec is 'AI Build Tool: Linear Programming Solver — Signature Edition — Database Specification', not a linear programming generator spec; the phrase 'linear programming solver' appears two times in the spec index, in this spec and in a second Signature edition of the same tool, and no public edition of a linear programming solver spec exists in the spec index. The linked spec is a linear programming solver, the closest spec to a linear programming generator, because a linear programming generator solves linear programs.
