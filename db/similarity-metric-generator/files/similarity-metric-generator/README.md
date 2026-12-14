@@ -1,0 +1,9 @@
+# Similarity Metric Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-similarity-metric-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: JPH103478A — Concept similarity determination method
+
+Spec: JAH-SPEC-925259 — AI Build Tool: Visual Similarity Search Engine — Signature Edition — Database Specification
+
+GAP: the linked patent is 'Concept similarity determination method', not a similarity metric generator, and the phrase 'similarity metric generator' appears zero times in the patent catalog; the phrase 'similarity metric' appears zero times in the patent catalog; the word 'similarity' appears in three records in the patent catalog; the word 'metric' appears in two records in the patent catalog; the word 'distance' appears in twenty two records in the patent catalog. The linked record is a method for determining concept similarity, the closest complete record to a similarity metric generator, because it carries the word similarity in its title and determines similarity. The linked spec is 'AI Build Tool: Visual Similarity Search Engine — Signature Edition — Database Specification', not a similarity metric generator spec; the phrase 'similarity metric generator' appears zero times in the spec index; the phrase 'similarity metric' appears zero times in the spec index; the word 'similarity' appears in twenty one specs in the spec index; the word 'metric' appears in nine specs in the spec index; the word 'distance' appears in seven specs in the spec index. The linked spec is a visual similarity search engine, the closest spec to a similarity metric generator, because it carries the word similarity in its title and searches by similarity.

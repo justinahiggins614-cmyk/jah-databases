@@ -1,0 +1,9 @@
+# Post-Quantum Cryptography Mathematics Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-post-quantum-cryptography-mathematics-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CN117579276B — Quantum encryption method for feeder terminal and quantum board card module
+
+Spec: JAH-SPEC-915082 — Post-Quantum Cryptography Migration Database — Database Specification
+
+GAP: the linked patent is 'Quantum encryption method for feeder terminal and quantum board card module', not a post-quantum cryptography mathematics generator, and the phrase 'post-quantum cryptography mathematics generator' appears zero times in the patent catalog; the phrase 'post-quantum cryptography' appears zero times in the patent catalog; the word 'quantum' appears in fifty five records in the patent catalog; the word 'cryptography' appears in six records in the patent catalog. The linked record is a quantum encryption method, the closest complete record to a post-quantum cryptography mathematics generator, because it carries both quantum and encryption in its title. The linked spec is 'Post-Quantum Cryptography Migration Database — Database Specification', not a post-quantum cryptography mathematics generator spec; the phrase 'post-quantum cryptography mathematics generator' appears zero times in the spec index; the phrase 'post-quantum cryptography' appears in nine specs in the spec index; the word 'quantum' appears in four hundred eighty one specs in the spec index. The linked spec carries the phrase post-quantum cryptography in its title, the closest spec to a post-quantum cryptography mathematics generator, because post-quantum cryptography is the subject the generator covers.

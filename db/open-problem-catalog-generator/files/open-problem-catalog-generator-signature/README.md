@@ -1,0 +1,9 @@
+# Open Problem Catalog Generator — Signature edition
+
+This generator produces conjectures, not proven theorems. Run the demo with `python3 demo-open-problem-catalog-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: SE2300101A1 — New perspectives on unsolved mathematical problems
+
+Spec: JAH-SPEC-909636 — Signature Unsolved Mysteries Database — Database Specification
+
+GAP: the linked patent is 'New perspectives on unsolved mathematical problems', not an open problem catalog generator, and the phrase 'open problem catalog generator' appears zero times in the patent catalog; the phrase 'open problem' appears in zero records in the patent catalog; the word 'unsolved' appears in one record in the patent catalog; the word 'problem' appears in zero records in the patent catalog; the word 'catalog' appears in one record in the patent catalog. The linked record is a paper on unsolved mathematical problems, the closest complete record to an open problem catalog generator, because it carries the words unsolved and mathematical problems in its title. The linked spec is 'Signature Unsolved Mysteries Database — Database Specification', not an open problem catalog generator spec; the phrase 'open problem catalog generator' appears zero times in the spec index; the phrase 'open problem' appears in zero specs in the spec index; the word 'unsolved' appears in one hundred fifty four specs in the spec index; the word 'problem' appears in forty four specs in the spec index; the word 'catalog' appears in forty nine specs in the spec index. The linked spec is an unsolved mysteries database, the closest spec to an open problem catalog generator, because open problems are unsolved problems catalogued together.

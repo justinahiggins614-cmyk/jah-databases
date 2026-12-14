@@ -1,0 +1,9 @@
+# Spatial Interpolation Generator — Public edition
+
+This generator produces approximations with error bounds. Run the demo with `python3 demo-spatial-interpolation-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: AU535232B2 — Field interpolation interlaced scanning circuit
+
+Spec: JAH-SPEC-928346 — Public Frame Interpolation Database — Database Specification
+
+GAP: the linked patent is 'Field interpolation interlaced scanning circuit', not a spatial interpolation generator, and the phrase 'spatial interpolation generator' appears zero times in the patent catalog; the phrase 'spatial interpolation' appears zero times in the patent catalog; the phrase 'interpolation' appears in seventeen records in the patent catalog; the word 'spatial' appears in twenty three records in the patent catalog; the word 'interpolation' appears in seventeen records in the patent catalog. The linked record is a field interpolation circuit, the closest complete record to a spatial interpolation generator, because it carries the word interpolation in its title and interpolates a field. The linked spec is 'Public Frame Interpolation Database — Database Specification', not a spatial interpolation generator spec; the phrase 'spatial interpolation generator' appears zero times in the spec index; the phrase 'spatial interpolation' appears zero times in the spec index; the phrase 'interpolation' appears in seven specs in the spec index; the word 'spatial' appears in ninety five specs in the spec index; the word 'interpolation' appears in seven specs in the spec index. The linked spec is a frame interpolation database, the closest spec to a spatial interpolation generator, because it carries the word interpolation in its title.

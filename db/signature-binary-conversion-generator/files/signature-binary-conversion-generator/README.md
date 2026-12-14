@@ -1,0 +1,9 @@
+# Signature Binary Conversion Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-signature-binary-conversion-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: AU2025210791A1 — Block shape adaptive intra prediction directions for quadtree-binary tree
+
+Spec: JAH-SPEC-911434 — The JAH Signature Binary System Database — Database Specification
+
+GAP: the linked patent is 'Block shape adaptive intra prediction directions for quadtree-binary tree', not a signature binary conversion generator, and the phrase 'signature binary' appears 0 times in the patent catalog; the phrase 'binary conversion' appears 0 times in the patent catalog; the word 'binary' appears 44 times in the patent catalog; the word 'conversion' appears 140 times in the patent catalog; the word 'signature' appears 8 times in the patent catalog. The linked record is about quadtree-binary tree prediction directions, the closest complete record to a signature binary conversion generator, because it carries the word binary. The linked spec is 'The JAH Signature Binary System Database — Database Specification', not a signature binary conversion generator spec; the phrase 'signature binary' appears 5 times in the spec index, in signature binary databases; the phrase 'binary conversion' appears 0 times in the spec index; the word 'binary' appears 27 times in the spec index; the word 'conversion' appears 177 times in the spec index. The linked spec is a signature binary system database, the closest spec to a signature binary conversion generator, because it carries the phrase signature binary and a binary system is what binary conversion converts between.

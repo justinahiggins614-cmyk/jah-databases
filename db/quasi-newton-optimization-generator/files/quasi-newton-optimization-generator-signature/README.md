@@ -1,0 +1,9 @@
+# Quasi-Newton Optimization Generator — Signature edition
+
+This generator produces approximations with error bounds. Run the demo with `python3 demo-quasi-newton-optimization-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CN118133573A — Iterative method, device, equipment and storage medium for library basin design &hellip;
+
+Spec: JAH-SPEC-913818 — Numerical Methods and Error Bounds Database — Database Specification
+
+GAP: the linked patent is 'Iterative method, device, equipment and storage medium for library basin design', not a quasi-Newton optimization generator, and the phrase 'quasi-newton' appears zero times in the patent catalog; the phrase 'quasi newton' appears zero times in the patent catalog; the word 'bfgs' appears zero times in the patent catalog; the phrase 'iterative method' appears one time in the patent catalog, in this record. The linked record is an iterative method, the closest complete record to a quasi-Newton optimization generator, because a quasi-Newton method is an iterative optimization method. The linked spec is 'Numerical Methods and Error Bounds Database — Database Specification', not a quasi-Newton optimization generator spec; the phrase 'quasi-newton' appears zero times in the spec index; the word 'bfgs' appears zero times in the spec index; the phrase 'iterative method' appears zero times in the spec index; the phrase 'numerical methods' appears two times in the spec index, in this spec and its Signature edition. The linked spec is a numerical methods and error bounds database, the closest spec to a quasi-Newton optimization generator, because a quasi-Newton method is a numerical method whose approximations carry error bounds.

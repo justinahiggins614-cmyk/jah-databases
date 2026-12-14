@@ -1,0 +1,9 @@
+# Statistical Model Diagnostics Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-statistical-model-diagnostics-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: RU2041497C1 — Statistical analyzer of deviations in voltage level
+
+Spec: JAH-SPEC-927410 — The Mathematical Model Validation Database Database — Database Specification
+
+GAP: the linked patent is 'Statistical analyzer of deviations in voltage level', not a statistical model diagnostics generator, and the phrase 'model diagnostics' appears zero times in the patent catalog; the word 'diagnostic' appears one hundred fourteen times in the patent catalog, in records about diagnostic methods and diagnostic devices; the phrase 'residual analysis' appears zero times in the patent catalog; the phrase 'goodness of fit' appears zero times in the patent catalog; the word 'regression' appears two times in the patent catalog. The linked record is a statistical analyzer of deviations, the closest complete record to a statistical model diagnostics generator, because model diagnostics analyses the deviations of a model from the data, its residuals, and this record statistically analyses deviations. The linked spec is 'The Mathematical Model Validation Database Database — Database Specification', not a statistical model diagnostics generator spec; the phrase 'model diagnostics' appears zero times in the spec index; the word 'diagnostic' appears two hundred fifteen times in the spec index; the word 'regression' appears eighty two times in the spec index. The linked spec is a mathematical model validation database, the closest spec to a statistical model diagnostics generator, because validating a model is what model diagnostics does.

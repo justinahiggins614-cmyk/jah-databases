@@ -1,0 +1,9 @@
+# Quantum Entanglement Measure Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-quantum-entanglement-measure-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: EP3512156A1 — Entanglement and recall system using physically unclonable function technology
+
+Spec: JAH-SPEC-951553 — Entanglement Distribution Grids Future Technology Database — Database Specification
+
+GAP: the linked patent is 'Entanglement and recall system using physically unclonable function technology', not a quantum entanglement measure generator, and the phrase 'quantum entanglement measure generator' appears zero times in the patent catalog; the phrase 'quantum entanglement' appears zero times in the patent catalog; the word 'quantum' appears in thirty two records in the patent catalog; the word 'entanglement' appears in two records in the patent catalog; the word 'measure' appears in sixteen records in the patent catalog. The linked record is an entanglement and recall system, the closest complete record to a quantum entanglement measure generator, because it carries the word entanglement in its title. The linked spec is 'Entanglement Distribution Grids Future Technology Database — Database Specification', not a quantum entanglement measure generator spec; the phrase 'quantum entanglement measure generator' appears zero times in the spec index; the phrase 'quantum entanglement' appears zero times in the spec index; the word 'quantum' appears in four hundred fifteen specs in the spec index; the word 'entanglement' appears in three specs in the spec index; the word 'measure' appears in five specs in the spec index. The linked spec is an entanglement distribution grids database, the closest spec to a quantum entanglement measure generator, because it carries the word entanglement in its title.

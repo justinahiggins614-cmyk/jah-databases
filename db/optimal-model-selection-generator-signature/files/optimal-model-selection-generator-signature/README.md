@@ -1,0 +1,9 @@
+# Optimal Model Selection Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-optimal-model-selection-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: US20150228040A1 — Health Care Provider Entity Location Selection & Market Capacity Model
+
+Spec: JAH-SPEC-928362 — Signature Model Selection and Routing Database — Database Specification
+
+GAP: the linked patent is 'Health Care Provider Entity Location Selection & Market Capacity Model', not an optimal model selection generator, and the phrase 'optimal model selection' appears zero times in the patent catalog; the phrase 'model selection' appears zero times in the patent catalog; the word 'model' appears in 94 records in the patent catalog; the word 'selection' appears in 71 records in the patent catalog; the word 'optimal' appears in 13 records in the patent catalog; the word 'select' appears in 11 records in the patent catalog. The linked record carries the words model and selection in its title, the closest complete record to an optimal model selection generator, because model selection picks among models. The linked spec is 'Signature Model Selection and Routing Database — Database Specification', not an optimal model selection generator spec; the phrase 'optimal model selection' appears zero times in the spec index; the phrase 'model selection' appears in 2 specs in the spec index; the word 'model' appears in 1161 specs in the spec index; the word 'selection' appears in 67 specs in the spec index; the word 'optimal' appears in 1 spec in the spec index; the word 'select' appears in 4 specs in the spec index. The linked spec is a model selection and routing database, the closest spec to an optimal model selection generator, because model selection picks among models.

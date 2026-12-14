@@ -1,0 +1,9 @@
+# Quantum Measurement Mathematics Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-quantum-measurement-mathematics-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: WO2007080790A1 — Measurement apparatus, measurement method, and characteristic measurement unit
+
+Spec: JAH-SPEC-969228 — The Quantum Measurement Architecture Designer Database — Database Specification
+
+GAP: the linked patent is 'Measurement apparatus, measurement method, and characteristic measurement unit', not a quantum measurement mathematics generator, and the phrase 'quantum measurement mathematics generator' appears zero times in the patent catalog; the word 'quantum' appears thirty six times in the patent catalog; the word 'measurement' appears one hundred forty five times in the patent catalog; no record in the patent catalog carries both words. The linked record is a measurement apparatus and method, the closest complete record to a quantum measurement mathematics generator, because it carries the word measurement three times in its title. The linked spec is 'The Quantum Measurement Architecture Designer Database — Database Specification', not a quantum measurement mathematics generator spec; the phrase 'quantum measurement mathematics generator' appears zero times in the spec index; the word 'quantum' appears four hundred twenty eight times in the spec index; the word 'measurement' appears fifty seven times in the spec index. The linked spec is a quantum measurement architecture designer database, the closest spec to a quantum measurement mathematics generator, because it carries the phrase quantum measurement in its title.

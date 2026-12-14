@@ -1,0 +1,9 @@
+# Probability Coupling Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-probability-coupling-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CA3088204A1 — Systems and methods for modeling probability distributions using restricted and …
+
+Spec: JAH-SPEC-909132 — JAH Probability and Statistics Database — Database Specification
+
+GAP: the linked patent is 'Systems and methods for modeling probability distributions using restricted and …', not a probability coupling generator, and the phrase 'probability coupling' appears zero times in the patent catalog; the word 'coupling' appears one hundred sixteen times in the patent catalog, in records about mechanical couplings, pipe couplings and optical couplings; the word 'probability' appears four times in the patent catalog, in records about probability distributions, probability service processes, earthquake hazard probability and tuberculosis probability. The linked record models probability distributions, the closest complete record to a probability coupling generator, because a coupling joins probability distributions into one joint distribution. The linked spec is 'JAH Probability and Statistics Database — Database Specification', not a probability coupling generator spec; the phrase 'probability coupling' appears zero times in the spec index; the word 'coupling' appears four hundred thirty one times in the spec index, in coupling word records and inductive coupling specs; the word 'probability' appears ten times in the spec index, in probability databases and a probability word record. The linked spec is a probability and statistics database, the closest spec to a probability coupling generator, because a coupling is a construction of probability theory.

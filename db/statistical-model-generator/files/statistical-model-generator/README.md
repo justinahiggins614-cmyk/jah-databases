@@ -1,0 +1,9 @@
+# Statistical Model Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-statistical-model-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CA2635686A1 — A statistical-deterministic approach to natural disaster prediction
+
+Spec: JAH-SPEC-920984 — The Statistical Analysis Software Database — Database Specification
+
+GAP: the linked patent is 'A statistical-deterministic approach to natural disaster prediction', not a statistical model generator, and the phrase 'statistical model' appears zero times in the patent catalog and zero times in the spec index; the word 'statistical' appears seven times in the patent catalog, in records about statistical analysis, statistical detection, statistical data acquisition and statistical prediction, and nineteen times in the spec index. The linked record is a statistical approach to prediction, the closest complete record to a statistical model generator, because a statistical approach to prediction is a statistical model used to predict. The linked patent is also chosen by the MATH-16 chunk for the inferential statistics generator, for which it is likewise the closest complete record, and the linked spec is also linked by tool Wave 3 for the ai-data-analyst. The linked spec is 'The Statistical Analysis Software Database — Database Specification', not a statistical model generator spec; the word 'statistical' appears nineteen times in the spec index, in records about statistical inference, statistical mechanics and statistical analysis software. The linked spec is a statistical analysis software database, the closest spec to a statistical model generator, because statistical analysis software runs statistical models.

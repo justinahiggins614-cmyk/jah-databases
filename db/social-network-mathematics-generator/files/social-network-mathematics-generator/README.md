@@ -1,0 +1,9 @@
+# Social Network Mathematics Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-social-network-mathematics-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: AU1009297A — Automated wireless-call completion using a paging network
+
+Spec: JAH-WORD-054643 — Mathematics object apparatus and method
+
+GAP: the linked patent is 'Automated wireless-call completion using a paging network', not a social network mathematics generator, and the phrase 'social network mathematics' appears zero times in the patent catalog; the phrase 'social network' appears zero times in the patent catalog; the word 'social' appears in five titles in the patent catalog; the word 'network' appears in four hundred eighty nine titles in the patent catalog; the word 'mathematics' appears zero times in the patent catalog. The linked record is about automated wireless-call completion using a paging network, the closest complete record to a social network mathematics generator, because it carries the word 'network'; the same record is also the closest complete record for the financial network stability generator, which shares the word 'network'. The linked spec is 'Mathematics object apparatus and method', not a social network mathematics generator spec; the phrase 'social network mathematics' appears zero times in the spec index; the phrase 'social network' appears zero times in the spec index; the word 'social' appears in eighty five titles in the spec index; the word 'network' appears in four hundred eleven titles in the spec index; the word 'mathematics' appears in one hundred forty four titles in the spec index. The linked spec is a mathematics object record, the closest spec to a social network mathematics generator, because it carries the word 'mathematics'.

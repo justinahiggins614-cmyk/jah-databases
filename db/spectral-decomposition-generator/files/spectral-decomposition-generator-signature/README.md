@@ -1,0 +1,9 @@
+# Spectral Decomposition Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-spectral-decomposition-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: AU4637179A — Digital devices for spectrum analysis
+
+Spec: JAH-SPEC-965054 — The Signal Filtering and Spectral Analysis Software Signature Database — Database Specification
+
+GAP: the linked patent is 'Digital devices for spectrum analysis', not a spectral decomposition generator, and the phrase 'spectral decomposition generator' appears zero times in the patent catalog; the word 'spectral' appears in eighteen records in the patent catalog; the word 'spectrum' appears in thirty seven records in the patent catalog; the word 'decomposition' appears in twenty two records in the patent catalog; the word 'eigenvalue' appears zero times in the patent catalog. The linked record is a digital device for spectrum analysis, the closest complete record to a spectral decomposition generator, because spectral decomposition analyses a spectrum. The linked spec is 'The Signal Filtering and Spectral Analysis Software Signature Database — Database Specification', not a spectral decomposition generator spec; the phrase 'spectral decomposition generator' appears zero times in the spec index; the word 'spectral' appears in two specs in the spec index; the word 'spectrum' appears in four hundred sixty eight specs in the spec index; the word 'decomposition' appears in thirty six specs in the spec index. The linked spec is the Signature edition of the spectral analysis software database, the closest spec to a spectral decomposition generator, because spectral analysis decomposes signals into spectra.

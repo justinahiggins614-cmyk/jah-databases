@@ -1,0 +1,9 @@
+# Quantum Probability Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-quantum-probability-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CA3088204A1 — Systems and methods for modeling probability distributions using restricted and &hellip;
+
+Spec: JAH-SPEC-913830 — Probability and Statistical Inference Database — Database Specification
+
+GAP: the linked patent is 'Systems and methods for modeling probability distributions using restricted and &hellip;', not a quantum probability generator, and the phrase 'quantum probability generator' appears zero times in the patent catalog; the phrase 'quantum probability' appears zero times in the patent catalog; the word 'quantum' appears in thirty two records in the patent catalog; the word 'probability' appears in four records in the patent catalog. The linked record is a method for modeling probability distributions, the closest complete record to a quantum probability generator, because quantum probability is the modeling of measurement probability distributions. The linked spec is 'Probability and Statistical Inference Database — Database Specification', not a quantum probability generator spec; the phrase 'quantum probability generator' appears zero times in the spec index; the phrase 'quantum probability' appears zero times in the spec index; the word 'quantum' appears in four hundred fifteen specs in the spec index; the word 'probability' appears in nine specs in the spec index. The linked spec is a probability and statistical inference database, the closest spec to a quantum probability generator, because it carries the word probability in its title and quantum probabilities are statistical inference over measurement outcomes.

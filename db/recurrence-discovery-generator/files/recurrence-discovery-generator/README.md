@@ -1,0 +1,9 @@
+# Recurrence Discovery Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-recurrence-discovery-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CN116426635A — Biomarkers and methods for predicting recurrence risk of stage II colorectal &hellip;
+
+Spec: JAH-SPEC-909144 — JAH Research Discovery Database — Database Specification
+
+GAP: the linked patent is 'Biomarkers and methods for predicting recurrence risk of stage II colorectal &hellip;', not a recurrence discovery generator, and the phrase 'recurrence discovery generator' appears zero times in the patent catalog; the word 'recurrence' appears in one record in the patent catalog; the word 'recurrent' appears in two records in the patent catalog; the word 'recursion' appears zero times in the patent catalog; the word 'discovery' appears in fifteen records in the patent catalog. The linked record is a recurrence risk prediction method, the closest complete record to a recurrence discovery generator, because it carries the word recurrence in its title. The linked spec is 'JAH Research Discovery Database — Database Specification', not a recurrence discovery generator spec; the phrase 'recurrence discovery generator' appears zero times in the spec index; the word 'recurrence' appears zero times in the spec index; the word 'recurrent' appears zero times in the spec index; the word 'recursion' appears zero times in the spec index; the word 'discovery' appears in one hundred eighty six specs in the spec index. The linked spec is a research discovery database, the closest spec to a recurrence discovery generator, because recurrence discovery is research discovery.

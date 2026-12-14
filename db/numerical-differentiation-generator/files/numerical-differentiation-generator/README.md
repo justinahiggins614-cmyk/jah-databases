@@ -1,0 +1,9 @@
+# Numerical Differentiation Generator — Public edition
+
+This generator produces approximations, each with a reported error bound. Run the demo with `python3 demo-numerical-differentiation-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: BE851185A — FREQUENCY COMPENSATED DIFFERENTIAL AMPLIFIER
+
+Spec: JAH-SPEC-917446 — The Derivative Horizon Database — Database Specification
+
+GAP: the linked patent is 'FREQUENCY COMPENSATED DIFFERENTIAL AMPLIFIER', not a numerical differentiation generator, and the phrase 'numerical differentiation' appears zero times in the patent catalog; the word 'differentiation' appears thirty six times in the patent catalog, in records about cell differentiation; the word 'derivative' appears two thousand six hundred nine times in the patent catalog, in records about chemical derivatives; the word 'differential' appears forty seven times in the patent catalog, in records about differential amplifiers, differential pressure and differentially expressed genes. The linked record is a frequency compensated differential amplifier, the closest complete record to a numerical differentiation generator, because numerical differentiation is built from differences, and a differential amplifier is a device that forms differences. The linked spec is 'The Derivative Horizon Database — Database Specification', not a numerical differentiation generator spec; the phrase 'numerical differentiation' appears zero times in the spec index; the word 'derivative' appears two times in the spec index, in this spec and its Signature edition; the word 'differentiation' appears two times in the spec index, in classroom differentiation specs. The linked spec is a derivative horizon database, the closest spec to a numerical differentiation generator, because numerical differentiation computes derivatives.

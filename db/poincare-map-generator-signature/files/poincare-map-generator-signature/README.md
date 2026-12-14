@@ -1,0 +1,9 @@
+# Poincaré Map Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-poincare-map-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CN111383235A — A map area processing method
+
+Spec: JAH-SPEC-911888 — The Fantasy Map Generator — Database Specification
+
+GAP: the linked patent is 'A map area processing method', not a Poincare map generator, and the phrase 'poincare map generator' appears zero times in the titles of the patent catalog; the phrase 'poincare map' appears zero times in the titles of the patent catalog; the phrase 'return map' appears zero times in the titles of the patent catalog; the word 'poincare' appears zero times in the titles of the patent catalog; the word 'map' appears in the titles of thirty-eight records in the patent catalog; the word 'generator' appears in the titles of two hundred ninety-six records in the patent catalog. The linked record is a map area processing method, the closest complete record to a Poincare map generator, because it carries the word map in its title. The linked spec is 'The Fantasy Map Generator — Database Specification', not a Poincare map generator spec; the phrase 'poincare map generator' appears zero times in the titles of the spec index; the phrase 'poincare map' appears zero times in the titles of the spec index; the phrase 'return map' appears zero times in the titles of the spec index; the word 'poincare' appears zero times in the titles of the spec index; the word 'map' appears in the titles of eighty-two specs in the spec index; the word 'generator' appears in the titles of one thousand one hundred six specs in the spec index. The linked spec is a fantasy map generator database, the closest spec to a Poincare map generator, because it carries the words map and generator in its title.

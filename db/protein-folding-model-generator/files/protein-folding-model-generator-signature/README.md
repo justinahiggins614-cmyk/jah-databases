@@ -1,0 +1,9 @@
+# Protein Folding Model Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-protein-folding-model-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: US20030134352A1 — Facilitating protein folding and solubility by use of peptide extensions
+
+Spec: JAH-WORD-035049 — Folding modulation apparatus and method
+
+GAP: the linked patent is 'Facilitating protein folding and solubility by use of peptide extensions', not a protein folding model generator, and the phrase 'protein folding model' appears zero times in the patent catalog; the phrase 'protein folding' appears in one title in the patent catalog, in this record alone; the phrase 'folding' appears in eighty four titles in the patent catalog; the word 'protein' appears in six hundred forty two titles in the patent catalog; the word 'folding' appears in seventy nine titles in the patent catalog. The linked record is facilitating protein folding and solubility by use of peptide extensions, the closest complete record to a protein folding model generator, because it carries the phrase 'protein folding'. The linked spec is 'Folding modulation apparatus and method', not a protein folding model generator spec; the phrase 'protein folding model' appears zero times in the spec index; the phrase 'protein folding' appears zero times in the spec index; the phrase 'folding' appears in five hundred forty three titles in the spec index; the word 'protein' appears in forty nine titles in the spec index; the word 'folding' appears in five hundred thirty five titles in the spec index. The linked spec is a folding modulation apparatus and method, the closest spec to a protein folding model generator, because it carries the word 'folding'.

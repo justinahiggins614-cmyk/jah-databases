@@ -1,0 +1,9 @@
+# Probabilistic Combinatorics Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-probabilistic-combinatorics-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CA3088204A1 — Systems and methods for modeling probability distributions using restricted and &hellip;
+
+Spec: JAH-SPEC-966804 — The Probabilistic inference and uncertainty propagation Advanced Capability Database — Database Specification
+
+GAP: the linked patent is 'Systems and methods for modeling probability distributions using restricted and &hellip;', not a probabilistic combinatorics generator, and the phrase 'probabilistic combinatorics' appears zero times in the patent catalog; the word 'probabilistic' appears zero times in the patent catalog; the word 'probability' appears four times in the patent catalog, in records about probability distributions, probability prediction and probability assessment. The linked record models probability distributions, the closest complete record to a probabilistic combinatorics generator, because probabilistic combinatorics studies probability distributions over combinatorial structures. The linked spec is 'The Probabilistic inference and uncertainty propagation Advanced Capability Database — Database Specification', not a probabilistic combinatorics generator spec; the phrase 'probabilistic combinatorics' appears zero times in the spec index; the word 'probabilistic' appears six times in the spec index, in probabilistic inference specs. The linked spec is a probabilistic inference database, the closest spec to a probabilistic combinatorics generator, because probabilistic combinatorics reasons probabilistically about combinatorial objects.

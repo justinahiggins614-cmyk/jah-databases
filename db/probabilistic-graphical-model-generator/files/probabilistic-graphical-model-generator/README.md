@@ -1,0 +1,9 @@
+# Probabilistic Graphical Model Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-probabilistic-graphical-model-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CA2552756C — Mouse model for psoriasis and psoriatic arthritis
+
+Spec: JAH-SPEC-862125 — Programmer track console for model serving using learned indexing
+
+GAP: the linked patent is 'Mouse model for psoriasis and psoriatic arthritis', not a probabilistic graphical model generator, and the phrase 'probabilistic graphical model' appears zero times in the patent catalog; the phrase 'graphical model' appears zero times in the patent catalog; the word 'probabilistic' appears in zero titles in the patent catalog; the word 'graphical' appears in eleven titles in the patent catalog; the word 'model' appears in ninety four titles in the patent catalog. The linked record is a mouse model for psoriasis and psoriatic arthritis, the closest complete record to a probabilistic graphical model generator, because it carries the word 'model'. The linked spec is 'Programmer track console for model serving using learned indexing', not a probabilistic graphical model generator spec; the phrase 'probabilistic graphical model' appears zero times in the spec index; the phrase 'graphical model' appears zero times in the spec index; the word 'probabilistic' appears in six titles in the spec index; the word 'graphical' appears in two titles in the spec index; the word 'model' appears in one thousand one hundred sixty one titles in the spec index. The linked spec is a console for model serving, the closest spec to a probabilistic graphical model generator, because it carries the word 'model'.
