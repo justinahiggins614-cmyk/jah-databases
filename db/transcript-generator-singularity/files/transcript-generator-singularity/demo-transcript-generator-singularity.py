@@ -1,0 +1,13 @@
+"""Demo program for the Transcript Generator Database (transcript-generator-singularity).
+Run: python3 demo-transcript-generator-singularity.py
+"""
+units = [276, 184, 92]
+total = sum(units)
+largest = max(units)
+average = total // 3
+share = largest * 100 // total
+print("The generator reads 3 transcripts")
+print(f"Core: {total} marks in total, largest {largest}, average {average}, share {share} percent")
+print("100 transcripts: 46 rich transcripts and 54 plain transcripts; 0 on a server")
+print("The generator reads 3 transcripts")
+
