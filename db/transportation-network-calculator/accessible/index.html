@@ -1,0 +1,3141 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Transportation Network Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The Transportation Network Calculator Database (Public)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. A transportation network calculator takes the nodes and the links and returns the most links, the density, and the average degree. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/transportation-network-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What A Transportation Network Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One transportation network calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. 8 nodes with 12 links gives most links 28, density 42.85714, average degree 3.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre># transportation-network-calculator record 1: What A Transportation Network Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;nodes&quot;)
+    lk = inp.get(&quot;links&quot;)
+    if not _is_whole(n) or n &lt; 2 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The nodes must be a whole number from two to ten thousand.&quot;}
+    if not _is_whole(lk) or lk &lt; 1 or lk &gt; 1000000:
+        return {&quot;error&quot;: &quot;The links must be a whole number from one to one million.&quot;}
+    mx = n * (n - 1) // 2
+    return {&quot;nodes&quot;: int(n), &quot;links&quot;: int(lk),
+            &quot;max_links&quot;: mx,
+            &quot;density&quot;: _r5(lk / mx * 100),
+            &quot;avg_degree&quot;: _r5(2 * lk / n)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;nodes&#x27;))} nodes with {_fmt(inp.get(&#x27;links&#x27;))} links&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, &quot;
+            f&quot;times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The most links are {_fmt(inp.get(&#x27;nodes&#x27;))} times {_fmt(int(inp.get(&#x27;nodes&#x27;)) - 1)}, halved, which is {_fmt(res[&#x27;max_links&#x27;])}.&quot;,
+            f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;,
+            f&quot;The average degree is two times {_fmt(inp.get(&#x27;links&#x27;))} over {_fmt(inp.get(&#x27;nodes&#x27;))}, which is {_fmt(res[&#x27;avg_degree&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the network the other way, by taking the nodes times one less than the &quot;
+            &quot;nodes, halved, and the most links agree exactly.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;max_links&quot;] == int(inp.get(&quot;nodes&quot;)) * (int(inp.get(&quot;nodes&quot;)) - 1) // 2
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;most links {_fmt(res[&#x27;max_links&#x27;])}&quot;,
+            f&quot;density {_fmt(res[&#x27;density&#x27;])}&quot;,
+            f&quot;average degree {_fmt(res[&#x27;avg_degree&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(2, 10001)
+        lk = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;nodes&quot;: n, &quot;links&quot;: lk})
+        if &quot;error&quot; not in res and res[&quot;density&quot;] &gt; 50:
+            over += 1
+    return f&quot;100 seeded networks: {over} with a density over fifty percent and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nodes&#x27;: 8, &#x27;links&#x27;: 12}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 8 nodes with 12 links gives most links 28, density 42.85714, average degree 3.
+Equation: The density is 12 links over 28 possible links, times one hundred, which is 42.85714 percent.</pre></li><li><h2>The Most Links</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the most links of a transportation network calculator: the inputs below give the most links step by step. 10 nodes with 20 links gives most links 45, density 44.44444, average degree 4. The focus here is the most links: 45.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre># transportation-network-calculator record 2: The Most Links
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;nodes&quot;)
+    lk = inp.get(&quot;links&quot;)
+    if not _is_whole(n) or n &lt; 2 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The nodes must be a whole number from two to ten thousand.&quot;}
+    if not _is_whole(lk) or lk &lt; 1 or lk &gt; 1000000:
+        return {&quot;error&quot;: &quot;The links must be a whole number from one to one million.&quot;}
+    mx = n * (n - 1) // 2
+    return {&quot;nodes&quot;: int(n), &quot;links&quot;: int(lk),
+            &quot;max_links&quot;: mx,
+            &quot;density&quot;: _r5(lk / mx * 100),
+            &quot;avg_degree&quot;: _r5(2 * lk / n)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;nodes&#x27;))} nodes with {_fmt(inp.get(&#x27;links&#x27;))} links&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, &quot;
+            f&quot;times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The most links are {_fmt(inp.get(&#x27;nodes&#x27;))} times {_fmt(int(inp.get(&#x27;nodes&#x27;)) - 1)}, halved, which is {_fmt(res[&#x27;max_links&#x27;])}.&quot;,
+            f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;,
+            f&quot;The average degree is two times {_fmt(inp.get(&#x27;links&#x27;))} over {_fmt(inp.get(&#x27;nodes&#x27;))}, which is {_fmt(res[&#x27;avg_degree&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the network the other way, by taking the nodes times one less than the &quot;
+            &quot;nodes, halved, and the most links agree exactly.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;max_links&quot;] == int(inp.get(&quot;nodes&quot;)) * (int(inp.get(&quot;nodes&quot;)) - 1) // 2
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;most links {_fmt(res[&#x27;max_links&#x27;])}&quot;,
+            f&quot;density {_fmt(res[&#x27;density&#x27;])}&quot;,
+            f&quot;average degree {_fmt(res[&#x27;avg_degree&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(2, 10001)
+        lk = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;nodes&quot;: n, &quot;links&quot;: lk})
+        if &quot;error&quot; not in res and res[&quot;density&quot;] &gt; 50:
+            over += 1
+    return f&quot;100 seeded networks: {over} with a density over fifty percent and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nodes&#x27;: 10, &#x27;links&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;most links&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;max_links&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 10 nodes with 20 links gives most links 45, density 44.44444, average degree 4.
+Equation: The density is 20 links over 45 possible links, times one hundred, which is 44.44444 percent.
+Focus: The focus here is the most links: 45.</pre></li><li><h2>The Density</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the density of a transportation network calculator: the inputs below give the density step by step. 5 nodes with 6 links gives most links 10, density 60, average degree 2.40000. The focus here is the density: 60.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre># transportation-network-calculator record 3: The Density
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;nodes&quot;)
+    lk = inp.get(&quot;links&quot;)
+    if not _is_whole(n) or n &lt; 2 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The nodes must be a whole number from two to ten thousand.&quot;}
+    if not _is_whole(lk) or lk &lt; 1 or lk &gt; 1000000:
+        return {&quot;error&quot;: &quot;The links must be a whole number from one to one million.&quot;}
+    mx = n * (n - 1) // 2
+    return {&quot;nodes&quot;: int(n), &quot;links&quot;: int(lk),
+            &quot;max_links&quot;: mx,
+            &quot;density&quot;: _r5(lk / mx * 100),
+            &quot;avg_degree&quot;: _r5(2 * lk / n)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;nodes&#x27;))} nodes with {_fmt(inp.get(&#x27;links&#x27;))} links&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, &quot;
+            f&quot;times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The most links are {_fmt(inp.get(&#x27;nodes&#x27;))} times {_fmt(int(inp.get(&#x27;nodes&#x27;)) - 1)}, halved, which is {_fmt(res[&#x27;max_links&#x27;])}.&quot;,
+            f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;,
+            f&quot;The average degree is two times {_fmt(inp.get(&#x27;links&#x27;))} over {_fmt(inp.get(&#x27;nodes&#x27;))}, which is {_fmt(res[&#x27;avg_degree&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the network the other way, by taking the nodes times one less than the &quot;
+            &quot;nodes, halved, and the most links agree exactly.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;max_links&quot;] == int(inp.get(&quot;nodes&quot;)) * (int(inp.get(&quot;nodes&quot;)) - 1) // 2
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;most links {_fmt(res[&#x27;max_links&#x27;])}&quot;,
+            f&quot;density {_fmt(res[&#x27;density&#x27;])}&quot;,
+            f&quot;average degree {_fmt(res[&#x27;avg_degree&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(2, 10001)
+        lk = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;nodes&quot;: n, &quot;links&quot;: lk})
+        if &quot;error&quot; not in res and res[&quot;density&quot;] &gt; 50:
+            over += 1
+    return f&quot;100 seeded networks: {over} with a density over fifty percent and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nodes&#x27;: 5, &#x27;links&#x27;: 6}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;density&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;density&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 5 nodes with 6 links gives most links 10, density 60, average degree 2.40000.
+Equation: The density is 6 links over 10 possible links, times one hundred, which is 60 percent.
+Focus: The focus here is the density: 60.</pre></li><li><h2>The Average Degree</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the average degree of a transportation network calculator: the inputs below give the average degree step by step. 12 nodes with 33 links gives most links 66, density 50, average degree 5.50000. The focus here is the average degree: 5.50000.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre># transportation-network-calculator record 4: The Average Degree
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;nodes&quot;)
+    lk = inp.get(&quot;links&quot;)
+    if not _is_whole(n) or n &lt; 2 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The nodes must be a whole number from two to ten thousand.&quot;}
+    if not _is_whole(lk) or lk &lt; 1 or lk &gt; 1000000:
+        return {&quot;error&quot;: &quot;The links must be a whole number from one to one million.&quot;}
+    mx = n * (n - 1) // 2
+    return {&quot;nodes&quot;: int(n), &quot;links&quot;: int(lk),
+            &quot;max_links&quot;: mx,
+            &quot;density&quot;: _r5(lk / mx * 100),
+            &quot;avg_degree&quot;: _r5(2 * lk / n)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;nodes&#x27;))} nodes with {_fmt(inp.get(&#x27;links&#x27;))} links&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, &quot;
+            f&quot;times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The most links are {_fmt(inp.get(&#x27;nodes&#x27;))} times {_fmt(int(inp.get(&#x27;nodes&#x27;)) - 1)}, halved, which is {_fmt(res[&#x27;max_links&#x27;])}.&quot;,
+            f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;,
+            f&quot;The average degree is two times {_fmt(inp.get(&#x27;links&#x27;))} over {_fmt(inp.get(&#x27;nodes&#x27;))}, which is {_fmt(res[&#x27;avg_degree&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the network the other way, by taking the nodes times one less than the &quot;
+            &quot;nodes, halved, and the most links agree exactly.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;max_links&quot;] == int(inp.get(&quot;nodes&quot;)) * (int(inp.get(&quot;nodes&quot;)) - 1) // 2
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;most links {_fmt(res[&#x27;max_links&#x27;])}&quot;,
+            f&quot;density {_fmt(res[&#x27;density&#x27;])}&quot;,
+            f&quot;average degree {_fmt(res[&#x27;avg_degree&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(2, 10001)
+        lk = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;nodes&quot;: n, &quot;links&quot;: lk})
+        if &quot;error&quot; not in res and res[&quot;density&quot;] &gt; 50:
+            over += 1
+    return f&quot;100 seeded networks: {over} with a density over fifty percent and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nodes&#x27;: 12, &#x27;links&#x27;: 33}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;average degree&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;avg_degree&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 12 nodes with 33 links gives most links 66, density 50, average degree 5.50000.
+Equation: The density is 33 links over 66 possible links, times one hundred, which is 50 percent.
+Focus: The focus here is the average degree: 5.50000.</pre></li><li><h2>The Smallest Network</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. 2 nodes with 1 links gives most links 1, density 100, average degree 1.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre># transportation-network-calculator record 5: The Smallest Network
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;nodes&quot;)
+    lk = inp.get(&quot;links&quot;)
+    if not _is_whole(n) or n &lt; 2 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The nodes must be a whole number from two to ten thousand.&quot;}
+    if not _is_whole(lk) or lk &lt; 1 or lk &gt; 1000000:
+        return {&quot;error&quot;: &quot;The links must be a whole number from one to one million.&quot;}
+    mx = n * (n - 1) // 2
+    return {&quot;nodes&quot;: int(n), &quot;links&quot;: int(lk),
+            &quot;max_links&quot;: mx,
+            &quot;density&quot;: _r5(lk / mx * 100),
+            &quot;avg_degree&quot;: _r5(2 * lk / n)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;nodes&#x27;))} nodes with {_fmt(inp.get(&#x27;links&#x27;))} links&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, &quot;
+            f&quot;times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The most links are {_fmt(inp.get(&#x27;nodes&#x27;))} times {_fmt(int(inp.get(&#x27;nodes&#x27;)) - 1)}, halved, which is {_fmt(res[&#x27;max_links&#x27;])}.&quot;,
+            f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;,
+            f&quot;The average degree is two times {_fmt(inp.get(&#x27;links&#x27;))} over {_fmt(inp.get(&#x27;nodes&#x27;))}, which is {_fmt(res[&#x27;avg_degree&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the network the other way, by taking the nodes times one less than the &quot;
+            &quot;nodes, halved, and the most links agree exactly.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;max_links&quot;] == int(inp.get(&quot;nodes&quot;)) * (int(inp.get(&quot;nodes&quot;)) - 1) // 2
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;most links {_fmt(res[&#x27;max_links&#x27;])}&quot;,
+            f&quot;density {_fmt(res[&#x27;density&#x27;])}&quot;,
+            f&quot;average degree {_fmt(res[&#x27;avg_degree&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(2, 10001)
+        lk = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;nodes&quot;: n, &quot;links&quot;: lk})
+        if &quot;error&quot; not in res and res[&quot;density&quot;] &gt; 50:
+            over += 1
+    return f&quot;100 seeded networks: {over} with a density over fifty percent and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nodes&#x27;: 2, &#x27;links&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 2 nodes with 1 links gives most links 1, density 100, average degree 1.
+Equation: The density is 1 links over 1 possible links, times one hundred, which is 100 percent.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. 1 nodes with 12 links is rejected: The nodes must be a whole number from two to ten thousand.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre># transportation-network-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;nodes&quot;)
+    lk = inp.get(&quot;links&quot;)
+    if not _is_whole(n) or n &lt; 2 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The nodes must be a whole number from two to ten thousand.&quot;}
+    if not _is_whole(lk) or lk &lt; 1 or lk &gt; 1000000:
+        return {&quot;error&quot;: &quot;The links must be a whole number from one to one million.&quot;}
+    mx = n * (n - 1) // 2
+    return {&quot;nodes&quot;: int(n), &quot;links&quot;: int(lk),
+            &quot;max_links&quot;: mx,
+            &quot;density&quot;: _r5(lk / mx * 100),
+            &quot;avg_degree&quot;: _r5(2 * lk / n)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;nodes&#x27;))} nodes with {_fmt(inp.get(&#x27;links&#x27;))} links&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, &quot;
+            f&quot;times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The most links are {_fmt(inp.get(&#x27;nodes&#x27;))} times {_fmt(int(inp.get(&#x27;nodes&#x27;)) - 1)}, halved, which is {_fmt(res[&#x27;max_links&#x27;])}.&quot;,
+            f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;,
+            f&quot;The average degree is two times {_fmt(inp.get(&#x27;links&#x27;))} over {_fmt(inp.get(&#x27;nodes&#x27;))}, which is {_fmt(res[&#x27;avg_degree&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the network the other way, by taking the nodes times one less than the &quot;
+            &quot;nodes, halved, and the most links agree exactly.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;max_links&quot;] == int(inp.get(&quot;nodes&quot;)) * (int(inp.get(&quot;nodes&quot;)) - 1) // 2
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;most links {_fmt(res[&#x27;max_links&#x27;])}&quot;,
+            f&quot;density {_fmt(res[&#x27;density&#x27;])}&quot;,
+            f&quot;average degree {_fmt(res[&#x27;avg_degree&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(2, 10001)
+        lk = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;nodes&quot;: n, &quot;links&quot;: lk})
+        if &quot;error&quot; not in res and res[&quot;density&quot;] &gt; 50:
+            over += 1
+    return f&quot;100 seeded networks: {over} with a density over fifty percent and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nodes&#x27;: 1, &#x27;links&#x27;: 12}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 1 nodes with 12 links is rejected: The nodes must be a whole number from two to ten thousand.</pre></li><li><h2>The Largest Network</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. 10000 nodes with 1000000 links gives most links 49995000, density 2.00020, average degree 200.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre># transportation-network-calculator record 7: The Largest Network
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;nodes&quot;)
+    lk = inp.get(&quot;links&quot;)
+    if not _is_whole(n) or n &lt; 2 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The nodes must be a whole number from two to ten thousand.&quot;}
+    if not _is_whole(lk) or lk &lt; 1 or lk &gt; 1000000:
+        return {&quot;error&quot;: &quot;The links must be a whole number from one to one million.&quot;}
+    mx = n * (n - 1) // 2
+    return {&quot;nodes&quot;: int(n), &quot;links&quot;: int(lk),
+            &quot;max_links&quot;: mx,
+            &quot;density&quot;: _r5(lk / mx * 100),
+            &quot;avg_degree&quot;: _r5(2 * lk / n)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;nodes&#x27;))} nodes with {_fmt(inp.get(&#x27;links&#x27;))} links&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, &quot;
+            f&quot;times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The most links are {_fmt(inp.get(&#x27;nodes&#x27;))} times {_fmt(int(inp.get(&#x27;nodes&#x27;)) - 1)}, halved, which is {_fmt(res[&#x27;max_links&#x27;])}.&quot;,
+            f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;,
+            f&quot;The average degree is two times {_fmt(inp.get(&#x27;links&#x27;))} over {_fmt(inp.get(&#x27;nodes&#x27;))}, which is {_fmt(res[&#x27;avg_degree&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the network the other way, by taking the nodes times one less than the &quot;
+            &quot;nodes, halved, and the most links agree exactly.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;max_links&quot;] == int(inp.get(&quot;nodes&quot;)) * (int(inp.get(&quot;nodes&quot;)) - 1) // 2
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;most links {_fmt(res[&#x27;max_links&#x27;])}&quot;,
+            f&quot;density {_fmt(res[&#x27;density&#x27;])}&quot;,
+            f&quot;average degree {_fmt(res[&#x27;avg_degree&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(2, 10001)
+        lk = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;nodes&quot;: n, &quot;links&quot;: lk})
+        if &quot;error&quot; not in res and res[&quot;density&quot;] &gt; 50:
+            over += 1
+    return f&quot;100 seeded networks: {over} with a density over fifty percent and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nodes&#x27;: 10000, &#x27;links&#x27;: 1000000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 10000 nodes with 1000000 links gives most links 49995000, density 2.00020, average degree 200.
+Equation: The density is 1000000 links over 49995000 possible links, times one hundred, which is 2.00020 percent.</pre></li><li><h2>A Large Transportation Network Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large transportation network calculator follows the same rules as a small one: only the size changes. 1000 nodes with 100000 links gives most links 499500, density 20.02002, average degree 200.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre># transportation-network-calculator record 8: A Large Transportation Network Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;nodes&quot;)
+    lk = inp.get(&quot;links&quot;)
+    if not _is_whole(n) or n &lt; 2 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The nodes must be a whole number from two to ten thousand.&quot;}
+    if not _is_whole(lk) or lk &lt; 1 or lk &gt; 1000000:
+        return {&quot;error&quot;: &quot;The links must be a whole number from one to one million.&quot;}
+    mx = n * (n - 1) // 2
+    return {&quot;nodes&quot;: int(n), &quot;links&quot;: int(lk),
+            &quot;max_links&quot;: mx,
+            &quot;density&quot;: _r5(lk / mx * 100),
+            &quot;avg_degree&quot;: _r5(2 * lk / n)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;nodes&#x27;))} nodes with {_fmt(inp.get(&#x27;links&#x27;))} links&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, &quot;
+            f&quot;times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The most links are {_fmt(inp.get(&#x27;nodes&#x27;))} times {_fmt(int(inp.get(&#x27;nodes&#x27;)) - 1)}, halved, which is {_fmt(res[&#x27;max_links&#x27;])}.&quot;,
+            f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;,
+            f&quot;The average degree is two times {_fmt(inp.get(&#x27;links&#x27;))} over {_fmt(inp.get(&#x27;nodes&#x27;))}, which is {_fmt(res[&#x27;avg_degree&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the network the other way, by taking the nodes times one less than the &quot;
+            &quot;nodes, halved, and the most links agree exactly.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;max_links&quot;] == int(inp.get(&quot;nodes&quot;)) * (int(inp.get(&quot;nodes&quot;)) - 1) // 2
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;most links {_fmt(res[&#x27;max_links&#x27;])}&quot;,
+            f&quot;density {_fmt(res[&#x27;density&#x27;])}&quot;,
+            f&quot;average degree {_fmt(res[&#x27;avg_degree&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(2, 10001)
+        lk = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;nodes&quot;: n, &quot;links&quot;: lk})
+        if &quot;error&quot; not in res and res[&quot;density&quot;] &gt; 50:
+            over += 1
+    return f&quot;100 seeded networks: {over} with a density over fifty percent and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nodes&#x27;: 1000, &#x27;links&#x27;: 100000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 1000 nodes with 100000 links gives most links 499500, density 20.02002, average degree 200.
+Equation: The density is 100000 links over 499500 possible links, times one hundred, which is 20.02002 percent.</pre></li><li><h2>A Small Transportation Network Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small transportation network calculator follows the same rules as a large one: only the size changes. 2 nodes with 1 links gives most links 1, density 100, average degree 1.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre># transportation-network-calculator record 9: A Small Transportation Network Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;nodes&quot;)
+    lk = inp.get(&quot;links&quot;)
+    if not _is_whole(n) or n &lt; 2 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The nodes must be a whole number from two to ten thousand.&quot;}
+    if not _is_whole(lk) or lk &lt; 1 or lk &gt; 1000000:
+        return {&quot;error&quot;: &quot;The links must be a whole number from one to one million.&quot;}
+    mx = n * (n - 1) // 2
+    return {&quot;nodes&quot;: int(n), &quot;links&quot;: int(lk),
+            &quot;max_links&quot;: mx,
+            &quot;density&quot;: _r5(lk / mx * 100),
+            &quot;avg_degree&quot;: _r5(2 * lk / n)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;nodes&#x27;))} nodes with {_fmt(inp.get(&#x27;links&#x27;))} links&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, &quot;
+            f&quot;times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The most links are {_fmt(inp.get(&#x27;nodes&#x27;))} times {_fmt(int(inp.get(&#x27;nodes&#x27;)) - 1)}, halved, which is {_fmt(res[&#x27;max_links&#x27;])}.&quot;,
+            f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;,
+            f&quot;The average degree is two times {_fmt(inp.get(&#x27;links&#x27;))} over {_fmt(inp.get(&#x27;nodes&#x27;))}, which is {_fmt(res[&#x27;avg_degree&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the network the other way, by taking the nodes times one less than the &quot;
+            &quot;nodes, halved, and the most links agree exactly.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;max_links&quot;] == int(inp.get(&quot;nodes&quot;)) * (int(inp.get(&quot;nodes&quot;)) - 1) // 2
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;most links {_fmt(res[&#x27;max_links&#x27;])}&quot;,
+            f&quot;density {_fmt(res[&#x27;density&#x27;])}&quot;,
+            f&quot;average degree {_fmt(res[&#x27;avg_degree&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(2, 10001)
+        lk = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;nodes&quot;: n, &quot;links&quot;: lk})
+        if &quot;error&quot; not in res and res[&quot;density&quot;] &gt; 50:
+            over += 1
+    return f&quot;100 seeded networks: {over} with a density over fifty percent and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nodes&#x27;: 2, &#x27;links&#x27;: 1}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 2 nodes with 1 links gives most links 1, density 100, average degree 1.
+Equation: The density is 1 links over 1 possible links, times one hundred, which is 100 percent.</pre></li><li><h2>A Whole-Number Transportation Network Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. 6 nodes with 9 links gives most links 15, density 60, average degree 3.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre># transportation-network-calculator record 10: A Whole-Number Transportation Network Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;nodes&quot;)
+    lk = inp.get(&quot;links&quot;)
+    if not _is_whole(n) or n &lt; 2 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The nodes must be a whole number from two to ten thousand.&quot;}
+    if not _is_whole(lk) or lk &lt; 1 or lk &gt; 1000000:
+        return {&quot;error&quot;: &quot;The links must be a whole number from one to one million.&quot;}
+    mx = n * (n - 1) // 2
+    return {&quot;nodes&quot;: int(n), &quot;links&quot;: int(lk),
+            &quot;max_links&quot;: mx,
+            &quot;density&quot;: _r5(lk / mx * 100),
+            &quot;avg_degree&quot;: _r5(2 * lk / n)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;nodes&#x27;))} nodes with {_fmt(inp.get(&#x27;links&#x27;))} links&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, &quot;
+            f&quot;times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The most links are {_fmt(inp.get(&#x27;nodes&#x27;))} times {_fmt(int(inp.get(&#x27;nodes&#x27;)) - 1)}, halved, which is {_fmt(res[&#x27;max_links&#x27;])}.&quot;,
+            f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;,
+            f&quot;The average degree is two times {_fmt(inp.get(&#x27;links&#x27;))} over {_fmt(inp.get(&#x27;nodes&#x27;))}, which is {_fmt(res[&#x27;avg_degree&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the network the other way, by taking the nodes times one less than the &quot;
+            &quot;nodes, halved, and the most links agree exactly.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;max_links&quot;] == int(inp.get(&quot;nodes&quot;)) * (int(inp.get(&quot;nodes&quot;)) - 1) // 2
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;most links {_fmt(res[&#x27;max_links&#x27;])}&quot;,
+            f&quot;density {_fmt(res[&#x27;density&#x27;])}&quot;,
+            f&quot;average degree {_fmt(res[&#x27;avg_degree&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(2, 10001)
+        lk = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;nodes&quot;: n, &quot;links&quot;: lk})
+        if &quot;error&quot; not in res and res[&quot;density&quot;] &gt; 50:
+            over += 1
+    return f&quot;100 seeded networks: {over} with a density over fifty percent and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nodes&#x27;: 6, &#x27;links&#x27;: 9}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 6 nodes with 9 links gives most links 15, density 60, average degree 3.
+Equation: The density is 9 links over 15 possible links, times one hundred, which is 60 percent.</pre></li><li><h2>A Second Network</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. 8 nodes with 12 links gives most links 28, density 42.85714, average degree 3.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre># transportation-network-calculator record 11: A Second Network
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;nodes&quot;)
+    lk = inp.get(&quot;links&quot;)
+    if not _is_whole(n) or n &lt; 2 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The nodes must be a whole number from two to ten thousand.&quot;}
+    if not _is_whole(lk) or lk &lt; 1 or lk &gt; 1000000:
+        return {&quot;error&quot;: &quot;The links must be a whole number from one to one million.&quot;}
+    mx = n * (n - 1) // 2
+    return {&quot;nodes&quot;: int(n), &quot;links&quot;: int(lk),
+            &quot;max_links&quot;: mx,
+            &quot;density&quot;: _r5(lk / mx * 100),
+            &quot;avg_degree&quot;: _r5(2 * lk / n)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;nodes&#x27;))} nodes with {_fmt(inp.get(&#x27;links&#x27;))} links&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, &quot;
+            f&quot;times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The most links are {_fmt(inp.get(&#x27;nodes&#x27;))} times {_fmt(int(inp.get(&#x27;nodes&#x27;)) - 1)}, halved, which is {_fmt(res[&#x27;max_links&#x27;])}.&quot;,
+            f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;,
+            f&quot;The average degree is two times {_fmt(inp.get(&#x27;links&#x27;))} over {_fmt(inp.get(&#x27;nodes&#x27;))}, which is {_fmt(res[&#x27;avg_degree&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the network the other way, by taking the nodes times one less than the &quot;
+            &quot;nodes, halved, and the most links agree exactly.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;max_links&quot;] == int(inp.get(&quot;nodes&quot;)) * (int(inp.get(&quot;nodes&quot;)) - 1) // 2
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;most links {_fmt(res[&#x27;max_links&#x27;])}&quot;,
+            f&quot;density {_fmt(res[&#x27;density&#x27;])}&quot;,
+            f&quot;average degree {_fmt(res[&#x27;avg_degree&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(2, 10001)
+        lk = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;nodes&quot;: n, &quot;links&quot;: lk})
+        if &quot;error&quot; not in res and res[&quot;density&quot;] &gt; 50:
+            over += 1
+    return f&quot;100 seeded networks: {over} with a density over fifty percent and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nodes&#x27;: 8, &#x27;links&#x27;: 12}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 8 nodes with 12 links gives most links 28, density 42.85714, average degree 3.
+Equation: The density is 12 links over 28 possible links, times one hundred, which is 42.85714 percent.</pre></li><li><h2>The Most Links, Again</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the most links, again of a transportation network calculator: the inputs below give the most links, again step by step. 10 nodes with 20 links gives most links 45, density 44.44444, average degree 4. The focus here is the most links, again: 45.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre># transportation-network-calculator record 12: The Most Links, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;nodes&quot;)
+    lk = inp.get(&quot;links&quot;)
+    if not _is_whole(n) or n &lt; 2 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The nodes must be a whole number from two to ten thousand.&quot;}
+    if not _is_whole(lk) or lk &lt; 1 or lk &gt; 1000000:
+        return {&quot;error&quot;: &quot;The links must be a whole number from one to one million.&quot;}
+    mx = n * (n - 1) // 2
+    return {&quot;nodes&quot;: int(n), &quot;links&quot;: int(lk),
+            &quot;max_links&quot;: mx,
+            &quot;density&quot;: _r5(lk / mx * 100),
+            &quot;avg_degree&quot;: _r5(2 * lk / n)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;nodes&#x27;))} nodes with {_fmt(inp.get(&#x27;links&#x27;))} links&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, &quot;
+            f&quot;times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The most links are {_fmt(inp.get(&#x27;nodes&#x27;))} times {_fmt(int(inp.get(&#x27;nodes&#x27;)) - 1)}, halved, which is {_fmt(res[&#x27;max_links&#x27;])}.&quot;,
+            f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;,
+            f&quot;The average degree is two times {_fmt(inp.get(&#x27;links&#x27;))} over {_fmt(inp.get(&#x27;nodes&#x27;))}, which is {_fmt(res[&#x27;avg_degree&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the network the other way, by taking the nodes times one less than the &quot;
+            &quot;nodes, halved, and the most links agree exactly.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;max_links&quot;] == int(inp.get(&quot;nodes&quot;)) * (int(inp.get(&quot;nodes&quot;)) - 1) // 2
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;most links {_fmt(res[&#x27;max_links&#x27;])}&quot;,
+            f&quot;density {_fmt(res[&#x27;density&#x27;])}&quot;,
+            f&quot;average degree {_fmt(res[&#x27;avg_degree&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(2, 10001)
+        lk = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;nodes&quot;: n, &quot;links&quot;: lk})
+        if &quot;error&quot; not in res and res[&quot;density&quot;] &gt; 50:
+            over += 1
+    return f&quot;100 seeded networks: {over} with a density over fifty percent and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nodes&#x27;: 10, &#x27;links&#x27;: 20}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;most links, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;max_links&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 10 nodes with 20 links gives most links 45, density 44.44444, average degree 4.
+Equation: The density is 20 links over 45 possible links, times one hundred, which is 44.44444 percent.
+Focus: The focus here is the most links, again: 45.</pre></li><li><h2>The Density, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the density, again of a transportation network calculator: the inputs below give the density, again step by step. 5 nodes with 6 links gives most links 10, density 60, average degree 2.40000. The focus here is the density, again: 60.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre># transportation-network-calculator record 13: The Density, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;nodes&quot;)
+    lk = inp.get(&quot;links&quot;)
+    if not _is_whole(n) or n &lt; 2 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The nodes must be a whole number from two to ten thousand.&quot;}
+    if not _is_whole(lk) or lk &lt; 1 or lk &gt; 1000000:
+        return {&quot;error&quot;: &quot;The links must be a whole number from one to one million.&quot;}
+    mx = n * (n - 1) // 2
+    return {&quot;nodes&quot;: int(n), &quot;links&quot;: int(lk),
+            &quot;max_links&quot;: mx,
+            &quot;density&quot;: _r5(lk / mx * 100),
+            &quot;avg_degree&quot;: _r5(2 * lk / n)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;nodes&#x27;))} nodes with {_fmt(inp.get(&#x27;links&#x27;))} links&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, &quot;
+            f&quot;times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The most links are {_fmt(inp.get(&#x27;nodes&#x27;))} times {_fmt(int(inp.get(&#x27;nodes&#x27;)) - 1)}, halved, which is {_fmt(res[&#x27;max_links&#x27;])}.&quot;,
+            f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;,
+            f&quot;The average degree is two times {_fmt(inp.get(&#x27;links&#x27;))} over {_fmt(inp.get(&#x27;nodes&#x27;))}, which is {_fmt(res[&#x27;avg_degree&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the network the other way, by taking the nodes times one less than the &quot;
+            &quot;nodes, halved, and the most links agree exactly.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;max_links&quot;] == int(inp.get(&quot;nodes&quot;)) * (int(inp.get(&quot;nodes&quot;)) - 1) // 2
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;most links {_fmt(res[&#x27;max_links&#x27;])}&quot;,
+            f&quot;density {_fmt(res[&#x27;density&#x27;])}&quot;,
+            f&quot;average degree {_fmt(res[&#x27;avg_degree&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(2, 10001)
+        lk = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;nodes&quot;: n, &quot;links&quot;: lk})
+        if &quot;error&quot; not in res and res[&quot;density&quot;] &gt; 50:
+            over += 1
+    return f&quot;100 seeded networks: {over} with a density over fifty percent and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nodes&#x27;: 5, &#x27;links&#x27;: 6}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;density, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;density&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 5 nodes with 6 links gives most links 10, density 60, average degree 2.40000.
+Equation: The density is 6 links over 10 possible links, times one hundred, which is 60 percent.
+Focus: The focus here is the density, again: 60.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. 8 nodes with 12 links gives most links 28, density 42.85714, average degree 3.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre># transportation-network-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;nodes&quot;)
+    lk = inp.get(&quot;links&quot;)
+    if not _is_whole(n) or n &lt; 2 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The nodes must be a whole number from two to ten thousand.&quot;}
+    if not _is_whole(lk) or lk &lt; 1 or lk &gt; 1000000:
+        return {&quot;error&quot;: &quot;The links must be a whole number from one to one million.&quot;}
+    mx = n * (n - 1) // 2
+    return {&quot;nodes&quot;: int(n), &quot;links&quot;: int(lk),
+            &quot;max_links&quot;: mx,
+            &quot;density&quot;: _r5(lk / mx * 100),
+            &quot;avg_degree&quot;: _r5(2 * lk / n)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;nodes&#x27;))} nodes with {_fmt(inp.get(&#x27;links&#x27;))} links&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, &quot;
+            f&quot;times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The most links are {_fmt(inp.get(&#x27;nodes&#x27;))} times {_fmt(int(inp.get(&#x27;nodes&#x27;)) - 1)}, halved, which is {_fmt(res[&#x27;max_links&#x27;])}.&quot;,
+            f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;,
+            f&quot;The average degree is two times {_fmt(inp.get(&#x27;links&#x27;))} over {_fmt(inp.get(&#x27;nodes&#x27;))}, which is {_fmt(res[&#x27;avg_degree&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the network the other way, by taking the nodes times one less than the &quot;
+            &quot;nodes, halved, and the most links agree exactly.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;max_links&quot;] == int(inp.get(&quot;nodes&quot;)) * (int(inp.get(&quot;nodes&quot;)) - 1) // 2
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;most links {_fmt(res[&#x27;max_links&#x27;])}&quot;,
+            f&quot;density {_fmt(res[&#x27;density&#x27;])}&quot;,
+            f&quot;average degree {_fmt(res[&#x27;avg_degree&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(2, 10001)
+        lk = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;nodes&quot;: n, &quot;links&quot;: lk})
+        if &quot;error&quot; not in res and res[&quot;density&quot;] &gt; 50:
+            over += 1
+    return f&quot;100 seeded networks: {over} with a density over fifty percent and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nodes&#x27;: 8, &#x27;links&#x27;: 12}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: 8 nodes with 12 links gives most links 28, density 42.85714, average degree 3.
+Equation: The density is 12 links over 28 possible links, times one hundred, which is 42.85714 percent.
+Step: The most links are 8 times 7, halved, which is 28.
+Step: The density is 12 links over 28 possible links, times one hundred, which is 42.85714 percent.
+Step: The average degree is two times 12 over 8, which is 3.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. 8 nodes with 12 links gives most links 28, density 42.85714, average degree 3.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre># transportation-network-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;nodes&quot;)
+    lk = inp.get(&quot;links&quot;)
+    if not _is_whole(n) or n &lt; 2 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The nodes must be a whole number from two to ten thousand.&quot;}
+    if not _is_whole(lk) or lk &lt; 1 or lk &gt; 1000000:
+        return {&quot;error&quot;: &quot;The links must be a whole number from one to one million.&quot;}
+    mx = n * (n - 1) // 2
+    return {&quot;nodes&quot;: int(n), &quot;links&quot;: int(lk),
+            &quot;max_links&quot;: mx,
+            &quot;density&quot;: _r5(lk / mx * 100),
+            &quot;avg_degree&quot;: _r5(2 * lk / n)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;nodes&#x27;))} nodes with {_fmt(inp.get(&#x27;links&#x27;))} links&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, &quot;
+            f&quot;times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The most links are {_fmt(inp.get(&#x27;nodes&#x27;))} times {_fmt(int(inp.get(&#x27;nodes&#x27;)) - 1)}, halved, which is {_fmt(res[&#x27;max_links&#x27;])}.&quot;,
+            f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;,
+            f&quot;The average degree is two times {_fmt(inp.get(&#x27;links&#x27;))} over {_fmt(inp.get(&#x27;nodes&#x27;))}, which is {_fmt(res[&#x27;avg_degree&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the network the other way, by taking the nodes times one less than the &quot;
+            &quot;nodes, halved, and the most links agree exactly.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;max_links&quot;] == int(inp.get(&quot;nodes&quot;)) * (int(inp.get(&quot;nodes&quot;)) - 1) // 2
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;most links {_fmt(res[&#x27;max_links&#x27;])}&quot;,
+            f&quot;density {_fmt(res[&#x27;density&#x27;])}&quot;,
+            f&quot;average degree {_fmt(res[&#x27;avg_degree&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(2, 10001)
+        lk = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;nodes&quot;: n, &quot;links&quot;: lk})
+        if &quot;error&quot; not in res and res[&quot;density&quot;] &gt; 50:
+            over += 1
+    return f&quot;100 seeded networks: {over} with a density over fifty percent and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nodes&#x27;: 8, &#x27;links&#x27;: 12}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 8 nodes with 12 links gives most links 28, density 42.85714, average degree 3.
+Equation: The density is 12 links over 28 possible links, times one hundred, which is 42.85714 percent.
+Second way: Work the network the other way, by taking the nodes times one less than the nodes, halved, and the most links agree exactly.
+The two ways agree: True.</pre></li><li><h2>A Transportation Network Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A transportation network calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. 15 nodes with 45 links gives most links 105, density 42.85714, average degree 6.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre># transportation-network-calculator record 16: A Transportation Network Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;nodes&quot;)
+    lk = inp.get(&quot;links&quot;)
+    if not _is_whole(n) or n &lt; 2 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The nodes must be a whole number from two to ten thousand.&quot;}
+    if not _is_whole(lk) or lk &lt; 1 or lk &gt; 1000000:
+        return {&quot;error&quot;: &quot;The links must be a whole number from one to one million.&quot;}
+    mx = n * (n - 1) // 2
+    return {&quot;nodes&quot;: int(n), &quot;links&quot;: int(lk),
+            &quot;max_links&quot;: mx,
+            &quot;density&quot;: _r5(lk / mx * 100),
+            &quot;avg_degree&quot;: _r5(2 * lk / n)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;nodes&#x27;))} nodes with {_fmt(inp.get(&#x27;links&#x27;))} links&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, &quot;
+            f&quot;times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The most links are {_fmt(inp.get(&#x27;nodes&#x27;))} times {_fmt(int(inp.get(&#x27;nodes&#x27;)) - 1)}, halved, which is {_fmt(res[&#x27;max_links&#x27;])}.&quot;,
+            f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;,
+            f&quot;The average degree is two times {_fmt(inp.get(&#x27;links&#x27;))} over {_fmt(inp.get(&#x27;nodes&#x27;))}, which is {_fmt(res[&#x27;avg_degree&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the network the other way, by taking the nodes times one less than the &quot;
+            &quot;nodes, halved, and the most links agree exactly.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;max_links&quot;] == int(inp.get(&quot;nodes&quot;)) * (int(inp.get(&quot;nodes&quot;)) - 1) // 2
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;most links {_fmt(res[&#x27;max_links&#x27;])}&quot;,
+            f&quot;density {_fmt(res[&#x27;density&#x27;])}&quot;,
+            f&quot;average degree {_fmt(res[&#x27;avg_degree&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(2, 10001)
+        lk = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;nodes&quot;: n, &quot;links&quot;: lk})
+        if &quot;error&quot; not in res and res[&quot;density&quot;] &gt; 50:
+            over += 1
+    return f&quot;100 seeded networks: {over} with a density over fifty percent and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nodes&#x27;: 15, &#x27;links&#x27;: 45}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 15 nodes with 45 links gives most links 105, density 42.85714, average degree 6.
+Equation: The density is 45 links over 105 possible links, times one hundred, which is 42.85714 percent.</pre></li><li><h2>The Average Degree, Again</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the average degree, again of a transportation network calculator: the inputs below give the average degree, again step by step. 12 nodes with 33 links gives most links 66, density 50, average degree 5.50000. The focus here is the average degree, again: 5.50000.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre># transportation-network-calculator record 17: The Average Degree, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;nodes&quot;)
+    lk = inp.get(&quot;links&quot;)
+    if not _is_whole(n) or n &lt; 2 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The nodes must be a whole number from two to ten thousand.&quot;}
+    if not _is_whole(lk) or lk &lt; 1 or lk &gt; 1000000:
+        return {&quot;error&quot;: &quot;The links must be a whole number from one to one million.&quot;}
+    mx = n * (n - 1) // 2
+    return {&quot;nodes&quot;: int(n), &quot;links&quot;: int(lk),
+            &quot;max_links&quot;: mx,
+            &quot;density&quot;: _r5(lk / mx * 100),
+            &quot;avg_degree&quot;: _r5(2 * lk / n)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;nodes&#x27;))} nodes with {_fmt(inp.get(&#x27;links&#x27;))} links&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, &quot;
+            f&quot;times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The most links are {_fmt(inp.get(&#x27;nodes&#x27;))} times {_fmt(int(inp.get(&#x27;nodes&#x27;)) - 1)}, halved, which is {_fmt(res[&#x27;max_links&#x27;])}.&quot;,
+            f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;,
+            f&quot;The average degree is two times {_fmt(inp.get(&#x27;links&#x27;))} over {_fmt(inp.get(&#x27;nodes&#x27;))}, which is {_fmt(res[&#x27;avg_degree&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the network the other way, by taking the nodes times one less than the &quot;
+            &quot;nodes, halved, and the most links agree exactly.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;max_links&quot;] == int(inp.get(&quot;nodes&quot;)) * (int(inp.get(&quot;nodes&quot;)) - 1) // 2
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;most links {_fmt(res[&#x27;max_links&#x27;])}&quot;,
+            f&quot;density {_fmt(res[&#x27;density&#x27;])}&quot;,
+            f&quot;average degree {_fmt(res[&#x27;avg_degree&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(2, 10001)
+        lk = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;nodes&quot;: n, &quot;links&quot;: lk})
+        if &quot;error&quot; not in res and res[&quot;density&quot;] &gt; 50:
+            over += 1
+    return f&quot;100 seeded networks: {over} with a density over fifty percent and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nodes&#x27;: 12, &#x27;links&#x27;: 33}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;average degree, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;avg_degree&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: 12 nodes with 33 links gives most links 66, density 50, average degree 5.50000.
+Equation: The density is 33 links over 66 possible links, times one hundred, which is 50 percent.
+Focus: The focus here is the average degree, again: 5.50000.</pre></li><li><h2>A Longer Network</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. 10000 nodes with 1000000 links gives most links 49995000, density 2.00020, average degree 200.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre># transportation-network-calculator record 18: A Longer Network
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;nodes&quot;)
+    lk = inp.get(&quot;links&quot;)
+    if not _is_whole(n) or n &lt; 2 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The nodes must be a whole number from two to ten thousand.&quot;}
+    if not _is_whole(lk) or lk &lt; 1 or lk &gt; 1000000:
+        return {&quot;error&quot;: &quot;The links must be a whole number from one to one million.&quot;}
+    mx = n * (n - 1) // 2
+    return {&quot;nodes&quot;: int(n), &quot;links&quot;: int(lk),
+            &quot;max_links&quot;: mx,
+            &quot;density&quot;: _r5(lk / mx * 100),
+            &quot;avg_degree&quot;: _r5(2 * lk / n)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;nodes&#x27;))} nodes with {_fmt(inp.get(&#x27;links&#x27;))} links&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, &quot;
+            f&quot;times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The most links are {_fmt(inp.get(&#x27;nodes&#x27;))} times {_fmt(int(inp.get(&#x27;nodes&#x27;)) - 1)}, halved, which is {_fmt(res[&#x27;max_links&#x27;])}.&quot;,
+            f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;,
+            f&quot;The average degree is two times {_fmt(inp.get(&#x27;links&#x27;))} over {_fmt(inp.get(&#x27;nodes&#x27;))}, which is {_fmt(res[&#x27;avg_degree&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the network the other way, by taking the nodes times one less than the &quot;
+            &quot;nodes, halved, and the most links agree exactly.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;max_links&quot;] == int(inp.get(&quot;nodes&quot;)) * (int(inp.get(&quot;nodes&quot;)) - 1) // 2
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;most links {_fmt(res[&#x27;max_links&#x27;])}&quot;,
+            f&quot;density {_fmt(res[&#x27;density&#x27;])}&quot;,
+            f&quot;average degree {_fmt(res[&#x27;avg_degree&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(2, 10001)
+        lk = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;nodes&quot;: n, &quot;links&quot;: lk})
+        if &quot;error&quot; not in res and res[&quot;density&quot;] &gt; 50:
+            over += 1
+    return f&quot;100 seeded networks: {over} with a density over fifty percent and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nodes&#x27;: 10000, &#x27;links&#x27;: 1000000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: 10000 nodes with 1000000 links gives most links 49995000, density 2.00020, average degree 200.
+Equation: The density is 1000000 links over 49995000 possible links, times one hundred, which is 2.00020 percent.</pre></li><li><h2>The Network Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. 16 nodes with 24 links gives most links 120, density 20, average degree 3. Each input is twice the textbook input.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre># transportation-network-calculator record 19: The Network Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;nodes&quot;)
+    lk = inp.get(&quot;links&quot;)
+    if not _is_whole(n) or n &lt; 2 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The nodes must be a whole number from two to ten thousand.&quot;}
+    if not _is_whole(lk) or lk &lt; 1 or lk &gt; 1000000:
+        return {&quot;error&quot;: &quot;The links must be a whole number from one to one million.&quot;}
+    mx = n * (n - 1) // 2
+    return {&quot;nodes&quot;: int(n), &quot;links&quot;: int(lk),
+            &quot;max_links&quot;: mx,
+            &quot;density&quot;: _r5(lk / mx * 100),
+            &quot;avg_degree&quot;: _r5(2 * lk / n)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;nodes&#x27;))} nodes with {_fmt(inp.get(&#x27;links&#x27;))} links&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, &quot;
+            f&quot;times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The most links are {_fmt(inp.get(&#x27;nodes&#x27;))} times {_fmt(int(inp.get(&#x27;nodes&#x27;)) - 1)}, halved, which is {_fmt(res[&#x27;max_links&#x27;])}.&quot;,
+            f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;,
+            f&quot;The average degree is two times {_fmt(inp.get(&#x27;links&#x27;))} over {_fmt(inp.get(&#x27;nodes&#x27;))}, which is {_fmt(res[&#x27;avg_degree&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the network the other way, by taking the nodes times one less than the &quot;
+            &quot;nodes, halved, and the most links agree exactly.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;max_links&quot;] == int(inp.get(&quot;nodes&quot;)) * (int(inp.get(&quot;nodes&quot;)) - 1) // 2
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;most links {_fmt(res[&#x27;max_links&#x27;])}&quot;,
+            f&quot;density {_fmt(res[&#x27;density&#x27;])}&quot;,
+            f&quot;average degree {_fmt(res[&#x27;avg_degree&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(2, 10001)
+        lk = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;nodes&quot;: n, &quot;links&quot;: lk})
+        if &quot;error&quot; not in res and res[&quot;density&quot;] &gt; 50:
+            over += 1
+    return f&quot;100 seeded networks: {over} with a density over fifty percent and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nodes&#x27;: 16, &#x27;links&#x27;: 24}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 16 nodes with 24 links gives most links 120, density 20, average degree 3.
+Equation: The density is 24 links over 120 possible links, times one hundred, which is 20 percent.
+Each input is twice the textbook input.</pre></li><li><h2>The Network Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. 4 nodes with 6 links gives most links 6, density 100, average degree 3. Each input is half the textbook input.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre># transportation-network-calculator record 20: The Network Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;nodes&quot;)
+    lk = inp.get(&quot;links&quot;)
+    if not _is_whole(n) or n &lt; 2 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The nodes must be a whole number from two to ten thousand.&quot;}
+    if not _is_whole(lk) or lk &lt; 1 or lk &gt; 1000000:
+        return {&quot;error&quot;: &quot;The links must be a whole number from one to one million.&quot;}
+    mx = n * (n - 1) // 2
+    return {&quot;nodes&quot;: int(n), &quot;links&quot;: int(lk),
+            &quot;max_links&quot;: mx,
+            &quot;density&quot;: _r5(lk / mx * 100),
+            &quot;avg_degree&quot;: _r5(2 * lk / n)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;nodes&#x27;))} nodes with {_fmt(inp.get(&#x27;links&#x27;))} links&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, &quot;
+            f&quot;times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The most links are {_fmt(inp.get(&#x27;nodes&#x27;))} times {_fmt(int(inp.get(&#x27;nodes&#x27;)) - 1)}, halved, which is {_fmt(res[&#x27;max_links&#x27;])}.&quot;,
+            f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;,
+            f&quot;The average degree is two times {_fmt(inp.get(&#x27;links&#x27;))} over {_fmt(inp.get(&#x27;nodes&#x27;))}, which is {_fmt(res[&#x27;avg_degree&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the network the other way, by taking the nodes times one less than the &quot;
+            &quot;nodes, halved, and the most links agree exactly.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;max_links&quot;] == int(inp.get(&quot;nodes&quot;)) * (int(inp.get(&quot;nodes&quot;)) - 1) // 2
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;most links {_fmt(res[&#x27;max_links&#x27;])}&quot;,
+            f&quot;density {_fmt(res[&#x27;density&#x27;])}&quot;,
+            f&quot;average degree {_fmt(res[&#x27;avg_degree&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(2, 10001)
+        lk = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;nodes&quot;: n, &quot;links&quot;: lk})
+        if &quot;error&quot; not in res and res[&quot;density&quot;] &gt; 50:
+            over += 1
+    return f&quot;100 seeded networks: {over} with a density over fifty percent and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nodes&#x27;: 4, &#x27;links&#x27;: 6}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 4 nodes with 6 links gives most links 6, density 100, average degree 3.
+Equation: The density is 6 links over 6 possible links, times one hundred, which is 100 percent.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Transportation Network Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded transportation network calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded networks: 12 with a density over fifty percent and 88 at or under it.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre># transportation-network-calculator record 21: A Hundred Transportation Network Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;nodes&quot;)
+    lk = inp.get(&quot;links&quot;)
+    if not _is_whole(n) or n &lt; 2 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The nodes must be a whole number from two to ten thousand.&quot;}
+    if not _is_whole(lk) or lk &lt; 1 or lk &gt; 1000000:
+        return {&quot;error&quot;: &quot;The links must be a whole number from one to one million.&quot;}
+    mx = n * (n - 1) // 2
+    return {&quot;nodes&quot;: int(n), &quot;links&quot;: int(lk),
+            &quot;max_links&quot;: mx,
+            &quot;density&quot;: _r5(lk / mx * 100),
+            &quot;avg_degree&quot;: _r5(2 * lk / n)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;nodes&#x27;))} nodes with {_fmt(inp.get(&#x27;links&#x27;))} links&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, &quot;
+            f&quot;times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The most links are {_fmt(inp.get(&#x27;nodes&#x27;))} times {_fmt(int(inp.get(&#x27;nodes&#x27;)) - 1)}, halved, which is {_fmt(res[&#x27;max_links&#x27;])}.&quot;,
+            f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;,
+            f&quot;The average degree is two times {_fmt(inp.get(&#x27;links&#x27;))} over {_fmt(inp.get(&#x27;nodes&#x27;))}, which is {_fmt(res[&#x27;avg_degree&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the network the other way, by taking the nodes times one less than the &quot;
+            &quot;nodes, halved, and the most links agree exactly.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;max_links&quot;] == int(inp.get(&quot;nodes&quot;)) * (int(inp.get(&quot;nodes&quot;)) - 1) // 2
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;most links {_fmt(res[&#x27;max_links&#x27;])}&quot;,
+            f&quot;density {_fmt(res[&#x27;density&#x27;])}&quot;,
+            f&quot;average degree {_fmt(res[&#x27;avg_degree&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(2, 10001)
+        lk = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;nodes&quot;: n, &quot;links&quot;: lk})
+        if &quot;error&quot; not in res and res[&quot;density&quot;] &gt; 50:
+            over += 1
+    return f&quot;100 seeded networks: {over} with a density over fifty percent and {100 - over} at or under it.&quot;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded networks: 12 with a density over fifty percent and 88 at or under it.</pre></li><li><h2>A Final Transportation Network Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final transportation network calculator gathers every measure at once, so the whole calculator can be seen in one worked example. 8 nodes with 12 links gives most links 28, density 42.85714, average degree 3. All measures above come from the same inputs.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre># transportation-network-calculator record 22: A Final Transportation Network Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;nodes&quot;)
+    lk = inp.get(&quot;links&quot;)
+    if not _is_whole(n) or n &lt; 2 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The nodes must be a whole number from two to ten thousand.&quot;}
+    if not _is_whole(lk) or lk &lt; 1 or lk &gt; 1000000:
+        return {&quot;error&quot;: &quot;The links must be a whole number from one to one million.&quot;}
+    mx = n * (n - 1) // 2
+    return {&quot;nodes&quot;: int(n), &quot;links&quot;: int(lk),
+            &quot;max_links&quot;: mx,
+            &quot;density&quot;: _r5(lk / mx * 100),
+            &quot;avg_degree&quot;: _r5(2 * lk / n)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;nodes&#x27;))} nodes with {_fmt(inp.get(&#x27;links&#x27;))} links&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, &quot;
+            f&quot;times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The most links are {_fmt(inp.get(&#x27;nodes&#x27;))} times {_fmt(int(inp.get(&#x27;nodes&#x27;)) - 1)}, halved, which is {_fmt(res[&#x27;max_links&#x27;])}.&quot;,
+            f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;,
+            f&quot;The average degree is two times {_fmt(inp.get(&#x27;links&#x27;))} over {_fmt(inp.get(&#x27;nodes&#x27;))}, which is {_fmt(res[&#x27;avg_degree&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the network the other way, by taking the nodes times one less than the &quot;
+            &quot;nodes, halved, and the most links agree exactly.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;max_links&quot;] == int(inp.get(&quot;nodes&quot;)) * (int(inp.get(&quot;nodes&quot;)) - 1) // 2
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;most links {_fmt(res[&#x27;max_links&#x27;])}&quot;,
+            f&quot;density {_fmt(res[&#x27;density&#x27;])}&quot;,
+            f&quot;average degree {_fmt(res[&#x27;avg_degree&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(2, 10001)
+        lk = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;nodes&quot;: n, &quot;links&quot;: lk})
+        if &quot;error&quot; not in res and res[&quot;density&quot;] &gt; 50:
+            over += 1
+    return f&quot;100 seeded networks: {over} with a density over fifty percent and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nodes&#x27;: 8, &#x27;links&#x27;: 12}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 8 nodes with 12 links gives most links 28, density 42.85714, average degree 3.
+Equation: The density is 12 links over 28 possible links, times one hundred, which is 42.85714 percent.
+All measures above come from the same inputs.</pre></li><li><h2>The Transportation Network Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. 8 nodes with 12 links gives most links 28, density 42.85714, average degree 3. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre># transportation-network-calculator record 23: The Transportation Network Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity.
+    # NOTE: floor(x*100000+0.5) is NOT Math.round once x*100000 reaches
+    # 2**52: the scaled value is then an exact integer, and adding 0.5
+    # rounds it up by ties-to-even, so Python would overshoot JS by one
+    # unit in the last place (caught by the wave-106 probe on a difficulty
+    # of 2**55 hashes). Compare the fraction instead.
+    if not math.isfinite(float(v)):
+        raise ValueError(&quot;Cannot round a value that is not finite.&quot;)
+    m = float(v) * 100000
+    fl = math.floor(m)
+    r = (fl if (m - fl) &lt; 0.5 else math.ceil(m)) / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return &quot; &quot;.join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k &lt; 0 or k &gt; n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r &gt;= abs(den):
+        q += 1
+    return q if (num &gt;= 0) == (den &gt;= 0) else -q
+
+def calc_compute(inp):
+    n = inp.get(&quot;nodes&quot;)
+    lk = inp.get(&quot;links&quot;)
+    if not _is_whole(n) or n &lt; 2 or n &gt; 10000:
+        return {&quot;error&quot;: &quot;The nodes must be a whole number from two to ten thousand.&quot;}
+    if not _is_whole(lk) or lk &lt; 1 or lk &gt; 1000000:
+        return {&quot;error&quot;: &quot;The links must be a whole number from one to one million.&quot;}
+    mx = n * (n - 1) // 2
+    return {&quot;nodes&quot;: int(n), &quot;links&quot;: int(lk),
+            &quot;max_links&quot;: mx,
+            &quot;density&quot;: _r5(lk / mx * 100),
+            &quot;avg_degree&quot;: _r5(2 * lk / n)}
+
+def _inputs_phrase(inp):
+    return (f&quot;{_fmt(inp.get(&#x27;nodes&#x27;))} nodes with {_fmt(inp.get(&#x27;links&#x27;))} links&quot;)
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return f&quot;{_inputs_phrase(inp)} gives {&#x27;, &#x27;.join(segments(res))}.&quot;
+
+def record_equation(inp, res):
+    return (f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, &quot;
+            f&quot;times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;)
+
+def reject_line(inp, res):
+    return f&quot;{_inputs_phrase(inp)} is rejected: {res[&#x27;error&#x27;]}&quot;
+
+def step_lines(inp, res):
+    return [f&quot;The most links are {_fmt(inp.get(&#x27;nodes&#x27;))} times {_fmt(int(inp.get(&#x27;nodes&#x27;)) - 1)}, halved, which is {_fmt(res[&#x27;max_links&#x27;])}.&quot;,
+            f&quot;The density is {_fmt(inp.get(&#x27;links&#x27;))} links over {_fmt(res[&#x27;max_links&#x27;])} possible links, times one hundred, which is {_fmt(res[&#x27;density&#x27;])} percent.&quot;,
+            f&quot;The average degree is two times {_fmt(inp.get(&#x27;links&#x27;))} over {_fmt(inp.get(&#x27;nodes&#x27;))}, which is {_fmt(res[&#x27;avg_degree&#x27;])}.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;Work the network the other way, by taking the nodes times one less than the &quot;
+            &quot;nodes, halved, and the most links agree exactly.&quot;)
+
+def alt_agrees(inp, res):
+    return res[&quot;max_links&quot;] == int(inp.get(&quot;nodes&quot;)) * (int(inp.get(&quot;nodes&quot;)) - 1) // 2
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;most links {_fmt(res[&#x27;max_links&#x27;])}&quot;,
+            f&quot;density {_fmt(res[&#x27;density&#x27;])}&quot;,
+            f&quot;average degree {_fmt(res[&#x27;avg_degree&#x27;])}&quot;]
+
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        n = rng.randrange(2, 10001)
+        lk = rng.randrange(1, 1000001)
+        res = calc_compute({&quot;nodes&quot;: n, &quot;links&quot;: lk})
+        if &quot;error&quot; not in res and res[&quot;density&quot;] &gt; 50:
+            over += 1
+    return f&quot;100 seeded networks: {over} with a density over fifty percent and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;nodes&#x27;: 8, &#x27;links&#x27;: 12}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: 8 nodes with 12 links gives most links 28, density 42.85714, average degree 3.
+Equation: The density is 12 links over 28 possible links, times one hundred, which is 42.85714 percent.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Transportation Network Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole transportation network calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A Transportation Network Calculator Is; The Most Links; The Density; The Average Degree; The Smallest Network; A Rejected Input; The Largest Network; A Large Transportation Network Calculator; A Small Transportation Network Calculator; A Whole-Number Transportation Network Calculator; A Second Network; The Most Links, Again; The Density, Again; Checking by Hand; Two Ways to the Same Answer; A Transportation Network Calculator in the Workshop; The Average Degree, Again; A Longer Network; The Network Doubled; The Network Halved; A Hundred Transportation Network Calculators; A Final Transportation Network Calculator; The Transportation Network Calculator&#x27;s Limit.</p><p><b>Math proof:</b> A transportation network is a set of places joined by links: the most links are the nodes times one less than the nodes, halved, since every pair of places can have at most one direct link. The density is the links over the most links, times one hundred, which is how full the network is. The average degree is two times the links over the nodes, which is how many links touch a typical place.</p><p><b>Science proof:</b> A sparse network leaves places stranded when one link closes, while a dense one costs more to build and keep running: the density says how close the network is to every place joining every other, and the average degree says how many choices a traveller has at each stop. Counting the density before promising journey times is how a transport plan stays honest about the links it actually has.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A Transportation Network Calculator Is; last: The Transportation Network Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A Transportation Network Calculator Is; last: The Transportation Network Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>

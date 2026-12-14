@@ -1,0 +1,128 @@
+"""Demo program for the Survival Analysis Calculator Database (survival-analysis-calculator).
+Run: python3 demo-survival-analysis-calculator.py
+The calculator computes from the numbers given.
+"""
+# survival-analysis-calculator record 1: What A Survival Analysis Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f"{v:.5f}"
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return "none"
+    if isinstance(v, list):
+        return ", ".join(_fmt(x) for x in v) if v else "none"
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker's rounding and diverges on exact .5 boundaries. Non-finite
+    # values raise honestly instead of flooring infinity. The fractional
+    # comparison below matches Math.round at every magnitude; the old
+    # floor(v*1e5+0.5) diverged once v*1e5 reached 2**52, where doubles are
+    # integral and +0.5 rounds to nearest-even (FMFG equation probe).
+    if not math.isfinite(float(v)):
+        raise ValueError("Cannot round a value that is not finite.")
+    y = float(v) * 100000
+    f = math.floor(y)
+    r = (f + 1) / 100000 if y - f >= 0.5 else f / 100000
+    return 0.0 if r == 0 else r
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _is_whole(v):
+    if isinstance(v, bool):
+        return False
+    if isinstance(v, int):
+        return True
+    if isinstance(v, float):
+        return math.isfinite(v) and v == int(v)
+    return False
+
+def _is_str(v):
+    return isinstance(v, str)
+
+def _norm_text(v):
+    return " ".join(str(v).strip().lower().split())
+
+def _comb(n, k):
+    if k < 0 or k > n:
+        return 0
+    return math.comb(n, k)
+
+def _div_round(num, den):
+    # Round num/den to the nearest integer, halves away from zero.
+    q, r = divmod(abs(num), abs(den))
+    if 2 * r >= abs(den):
+        q += 1
+    return q if (num >= 0) == (den >= 0) else -q
+
+def calc_compute(inp):
+    subjects = inp.get('subjects')
+    if not _is_whole(subjects) or subjects < 1 or subjects > 10000:
+        return {"error": 'The subjects must be a whole number from one to ten thousand.'}
+    events = inp.get('events')
+    if not _is_whole(events) or events < 0 or events > 10000:
+        return {"error": 'The events must be a whole number from zero to ten thousand.'}
+    time = inp.get('time')
+    if not _is_num(time) or time < 0.1 or time > 1000:
+        return {"error": 'The time must be a number from one tenth to one thousand.'}
+    hazard = _r5(events / (subjects * time))
+    surv = _r5(math.exp(-events / subjects))
+    med = _r5(math.log(2) / hazard) if hazard > 0 else 0.0
+    risk = max(0, subjects - events)
+    return {"subjects": int(subjects), "events": int(events),
+            "time": time, "hazard_rate": hazard,
+            "survival": surv, "median_survival": med,
+            "risk_set": risk}
+def _inputs_phrase(inp):
+    return f"a survival analysis of {_fmt(inp.get('subjects'))} subjects, {_fmt(inp.get('events'))} events, and time {_fmt(inp.get('time'))}" 
+def worked_line(inp, res):
+    if "error" in res:
+        return reject_line(inp, res)
+    return f"{_inputs_phrase(inp)} gives {', '.join(segments(res))}."
+def record_equation(inp, res):
+    return f"The hazard rate is {_fmt(inp.get('events'))} over {_fmt(inp.get('subjects'))} times {_fmt(inp.get('time'))}, which is {_fmt(res['hazard_rate'])}." 
+def reject_line(inp, res):
+    return f"{_inputs_phrase(inp)} is rejected: {res['error']}"
+def step_lines(inp, res):
+    return [f"The hazard rate is {_fmt(inp.get('events'))} over {_fmt(inp.get('subjects'))} times {_fmt(inp.get('time'))}, which is {_fmt(res['hazard_rate'])}." , f"The survival is the exponential of minus {_fmt(inp.get('events'))} over {_fmt(inp.get('subjects'))}, which is {_fmt(res['survival'])}." , f"The risk set is {_fmt(inp.get('subjects'))} minus {_fmt(inp.get('events'))}, floored at zero, which is {_fmt(res['risk_set'])}." ]
+def alt_line(inp, res):
+    return f"Check the other way: the median survival times the hazard rate is {_fmt(_r5(res['median_survival'] * res['hazard_rate']))}, which is the log of two." 
+def alt_agrees(inp, res):
+    return abs(res["median_survival"] * res["hazard_rate"] - 0.69315) <= 0.001
+def focus_value(res, key):
+    return _fmt(res.get(key))
+def segments(res):
+    return [f"hazard rate {_fmt(res['hazard_rate'])}", f"survival {_fmt(res['survival'])}", f"median survival {_fmt(res['median_survival'])}", f"risk set {_fmt(res['risk_set'])}"]
+def seeded_hundred():
+    rng = random.Random(7)
+    over = 0
+    for _ in range(100):
+        subjects = rng.randrange(1, 10001)
+        events = rng.randrange(0, 10001)
+        time = rng.randrange(10, 100001) / 100
+        r = calc_compute(dict(subjects=subjects, events=events, time=time))
+        if r.get('hazard_rate', 0) > 0.02:
+            over += 1
+    return f'100 seeded survival Analysis Calculators: {over} with a hazard rate over {_fmt(0.02)} and {100 - over} at or under it.'
+
+inputs = {'subjects': 100, 'events': 20, 'time': 10}
+result = calc_compute(inputs)
+print("Worked example: " + worked_line(inputs, result))
+print("Equation: " + record_equation(inputs, result))
+

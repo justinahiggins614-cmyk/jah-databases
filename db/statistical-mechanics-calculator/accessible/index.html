@@ -1,0 +1,3579 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>The Statistical Mechanics Calculator Database (Public) (Accessible)</title></head><body>
+<h1>The Statistical Mechanics Calculator Database (Public)</h1>
+<p>Accessible version: plain text, no scripts, no sign-in, free forever. A statistical mechanics calculator works out the entropy of a system from how many microstates it can be in, and the thermal energy each particle carries, from the microstate count and the temperature. It runs entirely in the browser, with no sign-in and no payment, and every answer can be checked by hand.</p>
+<p>Twenty-four full records, ordered simple to working to advanced. Each record holds a solved example: the inputs, the worked steps, and the verified answer.</p>
+<p>Full record index: https://justinahiggins614-cmyk.github.io/jah-databases-data-2/data/statistical-mechanics-calculator/index.jsonl.gz</p>
+<ol>
+<li><h2>What A Statistical Mechanics Calculator Is</h2><p>Record 1 of 24. simple. Feasibility: buildable-now. One statistical mechanics calculator shows the whole calculator at work: the inputs below give each measure in turn, and the answers follow from the rules in the math proof. With 1000000 microstates at 300 K, the model gives entropy 19.07437 in units of 1e-23 J/K, thermal energy per particle 4.14195 in units of 1e-21 J.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre># statistical-mechanics-calculator record 1: What A Statistical Mechanics Calculator Is
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+KB = 1.380649e-23
+
+def calc_compute(inp):
+    micro = inp.get(&quot;microstates&quot;)
+    temp = inp.get(&quot;temperature_k&quot;)
+    if not _is_num(micro) or micro &lt; 1:
+        return {&quot;error&quot;: &quot;The microstate count must be a number of one or more.&quot;}
+    if not _is_num(temp) or temp &lt; 0:
+        return {&quot;error&quot;: &quot;The temperature must be a number zero or larger.&quot;}
+    s23 = KB * math.log(micro) / 1e-23
+    e21 = KB * temp / 1e-21
+    return {&quot;microstates&quot;: micro, &quot;temperature_k&quot;: temp,
+            &quot;entropy_1e-23&quot;: _r5(s23), &quot;thermal_energy_1e-21&quot;: _r5(e21)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;With &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates at &quot; + _fmt(res[&quot;temperature_k&quot;]) +
+            &quot; K, the model gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The entropy for &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates is &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;)
+
+def reject_line(inp, res):
+    return (&quot;With &quot; + _fmt(inp.get(&quot;microstates&quot;)) + &quot; microstates at &quot; +
+            _fmt(inp.get(&quot;temperature_k&quot;)) + &quot; K, the model is rejected: &quot; + res[&quot;error&quot;])
+
+def step_lines(inp, res):
+    return [&quot;The microstate count is &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; and the temperature is &quot; +
+            _fmt(inp[&quot;temperature_k&quot;]) + &quot; K.&quot;,
+            &quot;The natural logarithm of &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; is &quot; +
+            _fmt(math.log(inp[&quot;microstates&quot;])) + &quot;.&quot;,
+            &quot;The Boltzmann constant times that logarithm is the entropy: &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;,
+            &quot;The thermal energy per particle is &quot; + _fmt(res[&quot;thermal_energy_1e-21&quot;]) +
+            &quot; in units of ten to the minus twenty-one joules.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The Boltzmann constant times the common logarithm times the natural logarithm of ten is &quot; +
+            _fmt(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0)) +
+            &quot; in units of ten to the minus twenty-three joules per kelvin, the same entropy.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0) - res[&quot;entropy_1e-23&quot;]) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;entropy {_fmt(res[&#x27;entropy_1e-23&#x27;])} in units of 1e-23 J/K&quot;,
+            f&quot;thermal energy per particle {_fmt(res[&#x27;thermal_energy_1e-21&#x27;])} in units of 1e-21 J&quot;]
+
+def seeded_hundred():
+    rng = random.Random(233)
+    over = 0
+    for _ in range(100):
+        micro = 10.0 ** rng.uniform(1.0, 9.0)
+        if 1.380649 * math.log(micro) &gt; 15.0:
+            over += 1
+    return f&quot;100 seeded systems: {over} with an entropy over 15 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;microstates&#x27;: 1000000, &#x27;temperature_k&#x27;: 300}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: With 1000000 microstates at 300 K, the model gives entropy 19.07437 in units of 1e-23 J/K, thermal energy per particle 4.14195 in units of 1e-21 J.
+Equation: The entropy for 1000000 microstates is 19.07437 in units of ten to the minus twenty-three joules per kelvin.</pre></li><li><h2>The Entropy</h2><p>Record 2 of 24. simple. Feasibility: buildable-now. This record works the entropy of a statistical mechanics calculator: the inputs below give the entropy step by step. With 1000 microstates at 200 K, the model gives entropy 9.53719 in units of 1e-23 J/K, thermal energy per particle 2.76130 in units of 1e-21 J. The focus here is the entropy: 9.53719.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre># statistical-mechanics-calculator record 2: The Entropy
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+KB = 1.380649e-23
+
+def calc_compute(inp):
+    micro = inp.get(&quot;microstates&quot;)
+    temp = inp.get(&quot;temperature_k&quot;)
+    if not _is_num(micro) or micro &lt; 1:
+        return {&quot;error&quot;: &quot;The microstate count must be a number of one or more.&quot;}
+    if not _is_num(temp) or temp &lt; 0:
+        return {&quot;error&quot;: &quot;The temperature must be a number zero or larger.&quot;}
+    s23 = KB * math.log(micro) / 1e-23
+    e21 = KB * temp / 1e-21
+    return {&quot;microstates&quot;: micro, &quot;temperature_k&quot;: temp,
+            &quot;entropy_1e-23&quot;: _r5(s23), &quot;thermal_energy_1e-21&quot;: _r5(e21)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;With &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates at &quot; + _fmt(res[&quot;temperature_k&quot;]) +
+            &quot; K, the model gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The entropy for &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates is &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;)
+
+def reject_line(inp, res):
+    return (&quot;With &quot; + _fmt(inp.get(&quot;microstates&quot;)) + &quot; microstates at &quot; +
+            _fmt(inp.get(&quot;temperature_k&quot;)) + &quot; K, the model is rejected: &quot; + res[&quot;error&quot;])
+
+def step_lines(inp, res):
+    return [&quot;The microstate count is &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; and the temperature is &quot; +
+            _fmt(inp[&quot;temperature_k&quot;]) + &quot; K.&quot;,
+            &quot;The natural logarithm of &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; is &quot; +
+            _fmt(math.log(inp[&quot;microstates&quot;])) + &quot;.&quot;,
+            &quot;The Boltzmann constant times that logarithm is the entropy: &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;,
+            &quot;The thermal energy per particle is &quot; + _fmt(res[&quot;thermal_energy_1e-21&quot;]) +
+            &quot; in units of ten to the minus twenty-one joules.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The Boltzmann constant times the common logarithm times the natural logarithm of ten is &quot; +
+            _fmt(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0)) +
+            &quot; in units of ten to the minus twenty-three joules per kelvin, the same entropy.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0) - res[&quot;entropy_1e-23&quot;]) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;entropy {_fmt(res[&#x27;entropy_1e-23&#x27;])} in units of 1e-23 J/K&quot;,
+            f&quot;thermal energy per particle {_fmt(res[&#x27;thermal_energy_1e-21&#x27;])} in units of 1e-21 J&quot;]
+
+def seeded_hundred():
+    rng = random.Random(233)
+    over = 0
+    for _ in range(100):
+        micro = 10.0 ** rng.uniform(1.0, 9.0)
+        if 1.380649 * math.log(micro) &gt; 15.0:
+            over += 1
+    return f&quot;100 seeded systems: {over} with an entropy over 15 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;microstates&#x27;: 1000, &#x27;temperature_k&#x27;: 200}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;entropy&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;entropy_1e-23&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: With 1000 microstates at 200 K, the model gives entropy 9.53719 in units of 1e-23 J/K, thermal energy per particle 2.76130 in units of 1e-21 J.
+Equation: The entropy for 1000 microstates is 9.53719 in units of ten to the minus twenty-three joules per kelvin.
+Focus: The focus here is the entropy: 9.53719.</pre></li><li><h2>The Thermal Energy</h2><p>Record 3 of 24. simple. Feasibility: buildable-now. This record works the thermal energy of a statistical mechanics calculator: the inputs below give the thermal energy step by step. With 100000000 microstates at 500 K, the model gives entropy 25.43249 in units of 1e-23 J/K, thermal energy per particle 6.90325 in units of 1e-21 J. The focus here is the thermal energy: 6.90325.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre># statistical-mechanics-calculator record 3: The Thermal Energy
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+KB = 1.380649e-23
+
+def calc_compute(inp):
+    micro = inp.get(&quot;microstates&quot;)
+    temp = inp.get(&quot;temperature_k&quot;)
+    if not _is_num(micro) or micro &lt; 1:
+        return {&quot;error&quot;: &quot;The microstate count must be a number of one or more.&quot;}
+    if not _is_num(temp) or temp &lt; 0:
+        return {&quot;error&quot;: &quot;The temperature must be a number zero or larger.&quot;}
+    s23 = KB * math.log(micro) / 1e-23
+    e21 = KB * temp / 1e-21
+    return {&quot;microstates&quot;: micro, &quot;temperature_k&quot;: temp,
+            &quot;entropy_1e-23&quot;: _r5(s23), &quot;thermal_energy_1e-21&quot;: _r5(e21)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;With &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates at &quot; + _fmt(res[&quot;temperature_k&quot;]) +
+            &quot; K, the model gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The entropy for &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates is &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;)
+
+def reject_line(inp, res):
+    return (&quot;With &quot; + _fmt(inp.get(&quot;microstates&quot;)) + &quot; microstates at &quot; +
+            _fmt(inp.get(&quot;temperature_k&quot;)) + &quot; K, the model is rejected: &quot; + res[&quot;error&quot;])
+
+def step_lines(inp, res):
+    return [&quot;The microstate count is &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; and the temperature is &quot; +
+            _fmt(inp[&quot;temperature_k&quot;]) + &quot; K.&quot;,
+            &quot;The natural logarithm of &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; is &quot; +
+            _fmt(math.log(inp[&quot;microstates&quot;])) + &quot;.&quot;,
+            &quot;The Boltzmann constant times that logarithm is the entropy: &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;,
+            &quot;The thermal energy per particle is &quot; + _fmt(res[&quot;thermal_energy_1e-21&quot;]) +
+            &quot; in units of ten to the minus twenty-one joules.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The Boltzmann constant times the common logarithm times the natural logarithm of ten is &quot; +
+            _fmt(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0)) +
+            &quot; in units of ten to the minus twenty-three joules per kelvin, the same entropy.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0) - res[&quot;entropy_1e-23&quot;]) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;entropy {_fmt(res[&#x27;entropy_1e-23&#x27;])} in units of 1e-23 J/K&quot;,
+            f&quot;thermal energy per particle {_fmt(res[&#x27;thermal_energy_1e-21&#x27;])} in units of 1e-21 J&quot;]
+
+def seeded_hundred():
+    rng = random.Random(233)
+    over = 0
+    for _ in range(100):
+        micro = 10.0 ** rng.uniform(1.0, 9.0)
+        if 1.380649 * math.log(micro) &gt; 15.0:
+            over += 1
+    return f&quot;100 seeded systems: {over} with an entropy over 15 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;microstates&#x27;: 100000000, &#x27;temperature_k&#x27;: 500}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;thermal energy&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;thermal_energy_1e-21&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: With 100000000 microstates at 500 K, the model gives entropy 25.43249 in units of 1e-23 J/K, thermal energy per particle 6.90325 in units of 1e-21 J.
+Equation: The entropy for 100000000 microstates is 25.43249 in units of ten to the minus twenty-three joules per kelvin.
+Focus: The focus here is the thermal energy: 6.90325.</pre></li><li><h2>The Microstate Count</h2><p>Record 4 of 24. simple. Feasibility: buildable-now. This record works the microstate count of a statistical mechanics calculator: the inputs below give the microstate count step by step. With 100 microstates at 100 K, the model gives entropy 6.35812 in units of 1e-23 J/K, thermal energy per particle 1.38065 in units of 1e-21 J. The focus here is the microstate count: 100.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre># statistical-mechanics-calculator record 4: The Microstate Count
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+KB = 1.380649e-23
+
+def calc_compute(inp):
+    micro = inp.get(&quot;microstates&quot;)
+    temp = inp.get(&quot;temperature_k&quot;)
+    if not _is_num(micro) or micro &lt; 1:
+        return {&quot;error&quot;: &quot;The microstate count must be a number of one or more.&quot;}
+    if not _is_num(temp) or temp &lt; 0:
+        return {&quot;error&quot;: &quot;The temperature must be a number zero or larger.&quot;}
+    s23 = KB * math.log(micro) / 1e-23
+    e21 = KB * temp / 1e-21
+    return {&quot;microstates&quot;: micro, &quot;temperature_k&quot;: temp,
+            &quot;entropy_1e-23&quot;: _r5(s23), &quot;thermal_energy_1e-21&quot;: _r5(e21)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;With &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates at &quot; + _fmt(res[&quot;temperature_k&quot;]) +
+            &quot; K, the model gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The entropy for &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates is &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;)
+
+def reject_line(inp, res):
+    return (&quot;With &quot; + _fmt(inp.get(&quot;microstates&quot;)) + &quot; microstates at &quot; +
+            _fmt(inp.get(&quot;temperature_k&quot;)) + &quot; K, the model is rejected: &quot; + res[&quot;error&quot;])
+
+def step_lines(inp, res):
+    return [&quot;The microstate count is &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; and the temperature is &quot; +
+            _fmt(inp[&quot;temperature_k&quot;]) + &quot; K.&quot;,
+            &quot;The natural logarithm of &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; is &quot; +
+            _fmt(math.log(inp[&quot;microstates&quot;])) + &quot;.&quot;,
+            &quot;The Boltzmann constant times that logarithm is the entropy: &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;,
+            &quot;The thermal energy per particle is &quot; + _fmt(res[&quot;thermal_energy_1e-21&quot;]) +
+            &quot; in units of ten to the minus twenty-one joules.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The Boltzmann constant times the common logarithm times the natural logarithm of ten is &quot; +
+            _fmt(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0)) +
+            &quot; in units of ten to the minus twenty-three joules per kelvin, the same entropy.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0) - res[&quot;entropy_1e-23&quot;]) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;entropy {_fmt(res[&#x27;entropy_1e-23&#x27;])} in units of 1e-23 J/K&quot;,
+            f&quot;thermal energy per particle {_fmt(res[&#x27;thermal_energy_1e-21&#x27;])} in units of 1e-21 J&quot;]
+
+def seeded_hundred():
+    rng = random.Random(233)
+    over = 0
+    for _ in range(100):
+        micro = 10.0 ** rng.uniform(1.0, 9.0)
+        if 1.380649 * math.log(micro) &gt; 15.0:
+            over += 1
+    return f&quot;100 seeded systems: {over} with an entropy over 15 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;microstates&#x27;: 100, &#x27;temperature_k&#x27;: 100}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;microstate count&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;microstates&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: With 100 microstates at 100 K, the model gives entropy 6.35812 in units of 1e-23 J/K, thermal energy per particle 1.38065 in units of 1e-21 J.
+Equation: The entropy for 100 microstates is 6.35812 in units of ten to the minus twenty-three joules per kelvin.
+Focus: The focus here is the microstate count: 100.</pre></li><li><h2>One Microstate Only</h2><p>Record 5 of 24. simple. Feasibility: buildable-now. A zero value is allowed: the calculator works it like any other value, and the answer follows the same rules. With 1 microstates at 300 K, the model gives entropy 0 in units of 1e-23 J/K, thermal energy per particle 4.14195 in units of 1e-21 J.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre># statistical-mechanics-calculator record 5: One Microstate Only
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+KB = 1.380649e-23
+
+def calc_compute(inp):
+    micro = inp.get(&quot;microstates&quot;)
+    temp = inp.get(&quot;temperature_k&quot;)
+    if not _is_num(micro) or micro &lt; 1:
+        return {&quot;error&quot;: &quot;The microstate count must be a number of one or more.&quot;}
+    if not _is_num(temp) or temp &lt; 0:
+        return {&quot;error&quot;: &quot;The temperature must be a number zero or larger.&quot;}
+    s23 = KB * math.log(micro) / 1e-23
+    e21 = KB * temp / 1e-21
+    return {&quot;microstates&quot;: micro, &quot;temperature_k&quot;: temp,
+            &quot;entropy_1e-23&quot;: _r5(s23), &quot;thermal_energy_1e-21&quot;: _r5(e21)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;With &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates at &quot; + _fmt(res[&quot;temperature_k&quot;]) +
+            &quot; K, the model gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The entropy for &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates is &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;)
+
+def reject_line(inp, res):
+    return (&quot;With &quot; + _fmt(inp.get(&quot;microstates&quot;)) + &quot; microstates at &quot; +
+            _fmt(inp.get(&quot;temperature_k&quot;)) + &quot; K, the model is rejected: &quot; + res[&quot;error&quot;])
+
+def step_lines(inp, res):
+    return [&quot;The microstate count is &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; and the temperature is &quot; +
+            _fmt(inp[&quot;temperature_k&quot;]) + &quot; K.&quot;,
+            &quot;The natural logarithm of &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; is &quot; +
+            _fmt(math.log(inp[&quot;microstates&quot;])) + &quot;.&quot;,
+            &quot;The Boltzmann constant times that logarithm is the entropy: &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;,
+            &quot;The thermal energy per particle is &quot; + _fmt(res[&quot;thermal_energy_1e-21&quot;]) +
+            &quot; in units of ten to the minus twenty-one joules.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The Boltzmann constant times the common logarithm times the natural logarithm of ten is &quot; +
+            _fmt(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0)) +
+            &quot; in units of ten to the minus twenty-three joules per kelvin, the same entropy.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0) - res[&quot;entropy_1e-23&quot;]) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;entropy {_fmt(res[&#x27;entropy_1e-23&#x27;])} in units of 1e-23 J/K&quot;,
+            f&quot;thermal energy per particle {_fmt(res[&#x27;thermal_energy_1e-21&#x27;])} in units of 1e-21 J&quot;]
+
+def seeded_hundred():
+    rng = random.Random(233)
+    over = 0
+    for _ in range(100):
+        micro = 10.0 ** rng.uniform(1.0, 9.0)
+        if 1.380649 * math.log(micro) &gt; 15.0:
+            over += 1
+    return f&quot;100 seeded systems: {over} with an entropy over 15 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;microstates&#x27;: 1, &#x27;temperature_k&#x27;: 300}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: With 1 microstates at 300 K, the model gives entropy 0 in units of 1e-23 J/K, thermal energy per particle 4.14195 in units of 1e-21 J.
+Equation: The entropy for 1 microstates is 0 in units of ten to the minus twenty-three joules per kelvin.</pre></li><li><h2>A Rejected Input</h2><p>Record 6 of 24. simple. Feasibility: buildable-now. An input the calculator cannot work is refused rather than returning a wrong number. With 0 microstates at 300 K, the model is rejected: The microstate count must be a number of one or more.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre># statistical-mechanics-calculator record 6: A Rejected Input
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+KB = 1.380649e-23
+
+def calc_compute(inp):
+    micro = inp.get(&quot;microstates&quot;)
+    temp = inp.get(&quot;temperature_k&quot;)
+    if not _is_num(micro) or micro &lt; 1:
+        return {&quot;error&quot;: &quot;The microstate count must be a number of one or more.&quot;}
+    if not _is_num(temp) or temp &lt; 0:
+        return {&quot;error&quot;: &quot;The temperature must be a number zero or larger.&quot;}
+    s23 = KB * math.log(micro) / 1e-23
+    e21 = KB * temp / 1e-21
+    return {&quot;microstates&quot;: micro, &quot;temperature_k&quot;: temp,
+            &quot;entropy_1e-23&quot;: _r5(s23), &quot;thermal_energy_1e-21&quot;: _r5(e21)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;With &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates at &quot; + _fmt(res[&quot;temperature_k&quot;]) +
+            &quot; K, the model gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The entropy for &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates is &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;)
+
+def reject_line(inp, res):
+    return (&quot;With &quot; + _fmt(inp.get(&quot;microstates&quot;)) + &quot; microstates at &quot; +
+            _fmt(inp.get(&quot;temperature_k&quot;)) + &quot; K, the model is rejected: &quot; + res[&quot;error&quot;])
+
+def step_lines(inp, res):
+    return [&quot;The microstate count is &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; and the temperature is &quot; +
+            _fmt(inp[&quot;temperature_k&quot;]) + &quot; K.&quot;,
+            &quot;The natural logarithm of &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; is &quot; +
+            _fmt(math.log(inp[&quot;microstates&quot;])) + &quot;.&quot;,
+            &quot;The Boltzmann constant times that logarithm is the entropy: &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;,
+            &quot;The thermal energy per particle is &quot; + _fmt(res[&quot;thermal_energy_1e-21&quot;]) +
+            &quot; in units of ten to the minus twenty-one joules.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The Boltzmann constant times the common logarithm times the natural logarithm of ten is &quot; +
+            _fmt(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0)) +
+            &quot; in units of ten to the minus twenty-three joules per kelvin, the same entropy.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0) - res[&quot;entropy_1e-23&quot;]) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;entropy {_fmt(res[&#x27;entropy_1e-23&#x27;])} in units of 1e-23 J/K&quot;,
+            f&quot;thermal energy per particle {_fmt(res[&#x27;thermal_energy_1e-21&#x27;])} in units of 1e-21 J&quot;]
+
+def seeded_hundred():
+    rng = random.Random(233)
+    over = 0
+    for _ in range(100):
+        micro = 10.0 ** rng.uniform(1.0, 9.0)
+        if 1.380649 * math.log(micro) &gt; 15.0:
+            over += 1
+    return f&quot;100 seeded systems: {over} with an entropy over 15 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;microstates&#x27;: 0, &#x27;temperature_k&#x27;: 300}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: With 0 microstates at 300 K, the model is rejected: The microstate count must be a number of one or more.</pre></li><li><h2>The Smallest System</h2><p>Record 7 of 24. simple. Feasibility: buildable-now. When the inputs take their smallest working values, the calculator takes its simplest form, and the answers show the rules plainly. With 1 microstates at 0 K, the model gives entropy 0 in units of 1e-23 J/K, thermal energy per particle 0 in units of 1e-21 J.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre># statistical-mechanics-calculator record 7: The Smallest System
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+KB = 1.380649e-23
+
+def calc_compute(inp):
+    micro = inp.get(&quot;microstates&quot;)
+    temp = inp.get(&quot;temperature_k&quot;)
+    if not _is_num(micro) or micro &lt; 1:
+        return {&quot;error&quot;: &quot;The microstate count must be a number of one or more.&quot;}
+    if not _is_num(temp) or temp &lt; 0:
+        return {&quot;error&quot;: &quot;The temperature must be a number zero or larger.&quot;}
+    s23 = KB * math.log(micro) / 1e-23
+    e21 = KB * temp / 1e-21
+    return {&quot;microstates&quot;: micro, &quot;temperature_k&quot;: temp,
+            &quot;entropy_1e-23&quot;: _r5(s23), &quot;thermal_energy_1e-21&quot;: _r5(e21)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;With &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates at &quot; + _fmt(res[&quot;temperature_k&quot;]) +
+            &quot; K, the model gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The entropy for &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates is &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;)
+
+def reject_line(inp, res):
+    return (&quot;With &quot; + _fmt(inp.get(&quot;microstates&quot;)) + &quot; microstates at &quot; +
+            _fmt(inp.get(&quot;temperature_k&quot;)) + &quot; K, the model is rejected: &quot; + res[&quot;error&quot;])
+
+def step_lines(inp, res):
+    return [&quot;The microstate count is &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; and the temperature is &quot; +
+            _fmt(inp[&quot;temperature_k&quot;]) + &quot; K.&quot;,
+            &quot;The natural logarithm of &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; is &quot; +
+            _fmt(math.log(inp[&quot;microstates&quot;])) + &quot;.&quot;,
+            &quot;The Boltzmann constant times that logarithm is the entropy: &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;,
+            &quot;The thermal energy per particle is &quot; + _fmt(res[&quot;thermal_energy_1e-21&quot;]) +
+            &quot; in units of ten to the minus twenty-one joules.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The Boltzmann constant times the common logarithm times the natural logarithm of ten is &quot; +
+            _fmt(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0)) +
+            &quot; in units of ten to the minus twenty-three joules per kelvin, the same entropy.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0) - res[&quot;entropy_1e-23&quot;]) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;entropy {_fmt(res[&#x27;entropy_1e-23&#x27;])} in units of 1e-23 J/K&quot;,
+            f&quot;thermal energy per particle {_fmt(res[&#x27;thermal_energy_1e-21&#x27;])} in units of 1e-21 J&quot;]
+
+def seeded_hundred():
+    rng = random.Random(233)
+    over = 0
+    for _ in range(100):
+        micro = 10.0 ** rng.uniform(1.0, 9.0)
+        if 1.380649 * math.log(micro) &gt; 15.0:
+            over += 1
+    return f&quot;100 seeded systems: {over} with an entropy over 15 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;microstates&#x27;: 1, &#x27;temperature_k&#x27;: 0}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: With 1 microstates at 0 K, the model gives entropy 0 in units of 1e-23 J/K, thermal energy per particle 0 in units of 1e-21 J.
+Equation: The entropy for 1 microstates is 0 in units of ten to the minus twenty-three joules per kelvin.</pre></li><li><h2>A Large Statistical Mechanics Calculator</h2><p>Record 8 of 24. simple. Feasibility: buildable-now. A large statistical mechanics calculator follows the same rules as a small one: only the size changes. With 1000000000 microstates at 1000 K, the model gives entropy 28.61156 in units of 1e-23 J/K, thermal energy per particle 13.80649 in units of 1e-21 J.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre># statistical-mechanics-calculator record 8: A Large Statistical Mechanics Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+KB = 1.380649e-23
+
+def calc_compute(inp):
+    micro = inp.get(&quot;microstates&quot;)
+    temp = inp.get(&quot;temperature_k&quot;)
+    if not _is_num(micro) or micro &lt; 1:
+        return {&quot;error&quot;: &quot;The microstate count must be a number of one or more.&quot;}
+    if not _is_num(temp) or temp &lt; 0:
+        return {&quot;error&quot;: &quot;The temperature must be a number zero or larger.&quot;}
+    s23 = KB * math.log(micro) / 1e-23
+    e21 = KB * temp / 1e-21
+    return {&quot;microstates&quot;: micro, &quot;temperature_k&quot;: temp,
+            &quot;entropy_1e-23&quot;: _r5(s23), &quot;thermal_energy_1e-21&quot;: _r5(e21)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;With &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates at &quot; + _fmt(res[&quot;temperature_k&quot;]) +
+            &quot; K, the model gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The entropy for &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates is &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;)
+
+def reject_line(inp, res):
+    return (&quot;With &quot; + _fmt(inp.get(&quot;microstates&quot;)) + &quot; microstates at &quot; +
+            _fmt(inp.get(&quot;temperature_k&quot;)) + &quot; K, the model is rejected: &quot; + res[&quot;error&quot;])
+
+def step_lines(inp, res):
+    return [&quot;The microstate count is &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; and the temperature is &quot; +
+            _fmt(inp[&quot;temperature_k&quot;]) + &quot; K.&quot;,
+            &quot;The natural logarithm of &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; is &quot; +
+            _fmt(math.log(inp[&quot;microstates&quot;])) + &quot;.&quot;,
+            &quot;The Boltzmann constant times that logarithm is the entropy: &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;,
+            &quot;The thermal energy per particle is &quot; + _fmt(res[&quot;thermal_energy_1e-21&quot;]) +
+            &quot; in units of ten to the minus twenty-one joules.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The Boltzmann constant times the common logarithm times the natural logarithm of ten is &quot; +
+            _fmt(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0)) +
+            &quot; in units of ten to the minus twenty-three joules per kelvin, the same entropy.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0) - res[&quot;entropy_1e-23&quot;]) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;entropy {_fmt(res[&#x27;entropy_1e-23&#x27;])} in units of 1e-23 J/K&quot;,
+            f&quot;thermal energy per particle {_fmt(res[&#x27;thermal_energy_1e-21&#x27;])} in units of 1e-21 J&quot;]
+
+def seeded_hundred():
+    rng = random.Random(233)
+    over = 0
+    for _ in range(100):
+        micro = 10.0 ** rng.uniform(1.0, 9.0)
+        if 1.380649 * math.log(micro) &gt; 15.0:
+            over += 1
+    return f&quot;100 seeded systems: {over} with an entropy over 15 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;microstates&#x27;: 1000000000, &#x27;temperature_k&#x27;: 1000}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: With 1000000000 microstates at 1000 K, the model gives entropy 28.61156 in units of 1e-23 J/K, thermal energy per particle 13.80649 in units of 1e-21 J.
+Equation: The entropy for 1000000000 microstates is 28.61156 in units of ten to the minus twenty-three joules per kelvin.</pre></li><li><h2>A Small Statistical Mechanics Calculator</h2><p>Record 9 of 24. working. Feasibility: buildable-now. A small statistical mechanics calculator follows the same rules as a large one: only the size changes. With 10 microstates at 50 K, the model gives entropy 3.17906 in units of 1e-23 J/K, thermal energy per particle 0.69032 in units of 1e-21 J.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre># statistical-mechanics-calculator record 9: A Small Statistical Mechanics Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+KB = 1.380649e-23
+
+def calc_compute(inp):
+    micro = inp.get(&quot;microstates&quot;)
+    temp = inp.get(&quot;temperature_k&quot;)
+    if not _is_num(micro) or micro &lt; 1:
+        return {&quot;error&quot;: &quot;The microstate count must be a number of one or more.&quot;}
+    if not _is_num(temp) or temp &lt; 0:
+        return {&quot;error&quot;: &quot;The temperature must be a number zero or larger.&quot;}
+    s23 = KB * math.log(micro) / 1e-23
+    e21 = KB * temp / 1e-21
+    return {&quot;microstates&quot;: micro, &quot;temperature_k&quot;: temp,
+            &quot;entropy_1e-23&quot;: _r5(s23), &quot;thermal_energy_1e-21&quot;: _r5(e21)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;With &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates at &quot; + _fmt(res[&quot;temperature_k&quot;]) +
+            &quot; K, the model gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The entropy for &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates is &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;)
+
+def reject_line(inp, res):
+    return (&quot;With &quot; + _fmt(inp.get(&quot;microstates&quot;)) + &quot; microstates at &quot; +
+            _fmt(inp.get(&quot;temperature_k&quot;)) + &quot; K, the model is rejected: &quot; + res[&quot;error&quot;])
+
+def step_lines(inp, res):
+    return [&quot;The microstate count is &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; and the temperature is &quot; +
+            _fmt(inp[&quot;temperature_k&quot;]) + &quot; K.&quot;,
+            &quot;The natural logarithm of &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; is &quot; +
+            _fmt(math.log(inp[&quot;microstates&quot;])) + &quot;.&quot;,
+            &quot;The Boltzmann constant times that logarithm is the entropy: &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;,
+            &quot;The thermal energy per particle is &quot; + _fmt(res[&quot;thermal_energy_1e-21&quot;]) +
+            &quot; in units of ten to the minus twenty-one joules.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The Boltzmann constant times the common logarithm times the natural logarithm of ten is &quot; +
+            _fmt(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0)) +
+            &quot; in units of ten to the minus twenty-three joules per kelvin, the same entropy.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0) - res[&quot;entropy_1e-23&quot;]) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;entropy {_fmt(res[&#x27;entropy_1e-23&#x27;])} in units of 1e-23 J/K&quot;,
+            f&quot;thermal energy per particle {_fmt(res[&#x27;thermal_energy_1e-21&#x27;])} in units of 1e-21 J&quot;]
+
+def seeded_hundred():
+    rng = random.Random(233)
+    over = 0
+    for _ in range(100):
+        micro = 10.0 ** rng.uniform(1.0, 9.0)
+        if 1.380649 * math.log(micro) &gt; 15.0:
+            over += 1
+    return f&quot;100 seeded systems: {over} with an entropy over 15 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;microstates&#x27;: 10, &#x27;temperature_k&#x27;: 50}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: With 10 microstates at 50 K, the model gives entropy 3.17906 in units of 1e-23 J/K, thermal energy per particle 0.69032 in units of 1e-21 J.
+Equation: The entropy for 10 microstates is 3.17906 in units of ten to the minus twenty-three joules per kelvin.</pre></li><li><h2>A Whole-Number Statistical Mechanics Calculator</h2><p>Record 10 of 24. working. Feasibility: buildable-now. Whole-number inputs keep the arithmetic plain and easy to check by hand. With 10000 microstates at 273 K, the model gives entropy 12.71625 in units of 1e-23 J/K, thermal energy per particle 3.76917 in units of 1e-21 J.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre># statistical-mechanics-calculator record 10: A Whole-Number Statistical Mechanics Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+KB = 1.380649e-23
+
+def calc_compute(inp):
+    micro = inp.get(&quot;microstates&quot;)
+    temp = inp.get(&quot;temperature_k&quot;)
+    if not _is_num(micro) or micro &lt; 1:
+        return {&quot;error&quot;: &quot;The microstate count must be a number of one or more.&quot;}
+    if not _is_num(temp) or temp &lt; 0:
+        return {&quot;error&quot;: &quot;The temperature must be a number zero or larger.&quot;}
+    s23 = KB * math.log(micro) / 1e-23
+    e21 = KB * temp / 1e-21
+    return {&quot;microstates&quot;: micro, &quot;temperature_k&quot;: temp,
+            &quot;entropy_1e-23&quot;: _r5(s23), &quot;thermal_energy_1e-21&quot;: _r5(e21)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;With &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates at &quot; + _fmt(res[&quot;temperature_k&quot;]) +
+            &quot; K, the model gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The entropy for &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates is &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;)
+
+def reject_line(inp, res):
+    return (&quot;With &quot; + _fmt(inp.get(&quot;microstates&quot;)) + &quot; microstates at &quot; +
+            _fmt(inp.get(&quot;temperature_k&quot;)) + &quot; K, the model is rejected: &quot; + res[&quot;error&quot;])
+
+def step_lines(inp, res):
+    return [&quot;The microstate count is &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; and the temperature is &quot; +
+            _fmt(inp[&quot;temperature_k&quot;]) + &quot; K.&quot;,
+            &quot;The natural logarithm of &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; is &quot; +
+            _fmt(math.log(inp[&quot;microstates&quot;])) + &quot;.&quot;,
+            &quot;The Boltzmann constant times that logarithm is the entropy: &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;,
+            &quot;The thermal energy per particle is &quot; + _fmt(res[&quot;thermal_energy_1e-21&quot;]) +
+            &quot; in units of ten to the minus twenty-one joules.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The Boltzmann constant times the common logarithm times the natural logarithm of ten is &quot; +
+            _fmt(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0)) +
+            &quot; in units of ten to the minus twenty-three joules per kelvin, the same entropy.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0) - res[&quot;entropy_1e-23&quot;]) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;entropy {_fmt(res[&#x27;entropy_1e-23&#x27;])} in units of 1e-23 J/K&quot;,
+            f&quot;thermal energy per particle {_fmt(res[&#x27;thermal_energy_1e-21&#x27;])} in units of 1e-21 J&quot;]
+
+def seeded_hundred():
+    rng = random.Random(233)
+    over = 0
+    for _ in range(100):
+        micro = 10.0 ** rng.uniform(1.0, 9.0)
+        if 1.380649 * math.log(micro) &gt; 15.0:
+            over += 1
+    return f&quot;100 seeded systems: {over} with an entropy over 15 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;microstates&#x27;: 10000, &#x27;temperature_k&#x27;: 273}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: With 10000 microstates at 273 K, the model gives entropy 12.71625 in units of 1e-23 J/K, thermal energy per particle 3.76917 in units of 1e-21 J.
+Equation: The entropy for 10000 microstates is 12.71625 in units of ten to the minus twenty-three joules per kelvin.</pre></li><li><h2>A Decimal Count</h2><p>Record 11 of 24. working. Feasibility: buildable-now. A decimal input shows that the calculator works from numbers with a fractional part, not only from whole numbers. With 12345 microstates at 310.50000 K, the model gives entropy 13.00710 in units of 1e-23 J/K, thermal energy per particle 4.28692 in units of 1e-21 J.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre># statistical-mechanics-calculator record 11: A Decimal Count
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+KB = 1.380649e-23
+
+def calc_compute(inp):
+    micro = inp.get(&quot;microstates&quot;)
+    temp = inp.get(&quot;temperature_k&quot;)
+    if not _is_num(micro) or micro &lt; 1:
+        return {&quot;error&quot;: &quot;The microstate count must be a number of one or more.&quot;}
+    if not _is_num(temp) or temp &lt; 0:
+        return {&quot;error&quot;: &quot;The temperature must be a number zero or larger.&quot;}
+    s23 = KB * math.log(micro) / 1e-23
+    e21 = KB * temp / 1e-21
+    return {&quot;microstates&quot;: micro, &quot;temperature_k&quot;: temp,
+            &quot;entropy_1e-23&quot;: _r5(s23), &quot;thermal_energy_1e-21&quot;: _r5(e21)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;With &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates at &quot; + _fmt(res[&quot;temperature_k&quot;]) +
+            &quot; K, the model gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The entropy for &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates is &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;)
+
+def reject_line(inp, res):
+    return (&quot;With &quot; + _fmt(inp.get(&quot;microstates&quot;)) + &quot; microstates at &quot; +
+            _fmt(inp.get(&quot;temperature_k&quot;)) + &quot; K, the model is rejected: &quot; + res[&quot;error&quot;])
+
+def step_lines(inp, res):
+    return [&quot;The microstate count is &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; and the temperature is &quot; +
+            _fmt(inp[&quot;temperature_k&quot;]) + &quot; K.&quot;,
+            &quot;The natural logarithm of &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; is &quot; +
+            _fmt(math.log(inp[&quot;microstates&quot;])) + &quot;.&quot;,
+            &quot;The Boltzmann constant times that logarithm is the entropy: &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;,
+            &quot;The thermal energy per particle is &quot; + _fmt(res[&quot;thermal_energy_1e-21&quot;]) +
+            &quot; in units of ten to the minus twenty-one joules.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The Boltzmann constant times the common logarithm times the natural logarithm of ten is &quot; +
+            _fmt(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0)) +
+            &quot; in units of ten to the minus twenty-three joules per kelvin, the same entropy.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0) - res[&quot;entropy_1e-23&quot;]) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;entropy {_fmt(res[&#x27;entropy_1e-23&#x27;])} in units of 1e-23 J/K&quot;,
+            f&quot;thermal energy per particle {_fmt(res[&#x27;thermal_energy_1e-21&#x27;])} in units of 1e-21 J&quot;]
+
+def seeded_hundred():
+    rng = random.Random(233)
+    over = 0
+    for _ in range(100):
+        micro = 10.0 ** rng.uniform(1.0, 9.0)
+        if 1.380649 * math.log(micro) &gt; 15.0:
+            over += 1
+    return f&quot;100 seeded systems: {over} with an entropy over 15 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;microstates&#x27;: 12345, &#x27;temperature_k&#x27;: 310.5}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: With 12345 microstates at 310.50000 K, the model gives entropy 13.00710 in units of 1e-23 J/K, thermal energy per particle 4.28692 in units of 1e-21 J.
+Equation: The entropy for 12345 microstates is 13.00710 in units of ten to the minus twenty-three joules per kelvin.</pre></li><li><h2>The Entropy, Larger</h2><p>Record 12 of 24. working. Feasibility: buildable-now. This record works the entropy, larger of a statistical mechanics calculator: the inputs below give the entropy, larger step by step. With 10000000 microstates at 250 K, the model gives entropy 22.25343 in units of 1e-23 J/K, thermal energy per particle 3.45162 in units of 1e-21 J. The focus here is the entropy, larger: 22.25343.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre># statistical-mechanics-calculator record 12: The Entropy, Larger
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+KB = 1.380649e-23
+
+def calc_compute(inp):
+    micro = inp.get(&quot;microstates&quot;)
+    temp = inp.get(&quot;temperature_k&quot;)
+    if not _is_num(micro) or micro &lt; 1:
+        return {&quot;error&quot;: &quot;The microstate count must be a number of one or more.&quot;}
+    if not _is_num(temp) or temp &lt; 0:
+        return {&quot;error&quot;: &quot;The temperature must be a number zero or larger.&quot;}
+    s23 = KB * math.log(micro) / 1e-23
+    e21 = KB * temp / 1e-21
+    return {&quot;microstates&quot;: micro, &quot;temperature_k&quot;: temp,
+            &quot;entropy_1e-23&quot;: _r5(s23), &quot;thermal_energy_1e-21&quot;: _r5(e21)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;With &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates at &quot; + _fmt(res[&quot;temperature_k&quot;]) +
+            &quot; K, the model gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The entropy for &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates is &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;)
+
+def reject_line(inp, res):
+    return (&quot;With &quot; + _fmt(inp.get(&quot;microstates&quot;)) + &quot; microstates at &quot; +
+            _fmt(inp.get(&quot;temperature_k&quot;)) + &quot; K, the model is rejected: &quot; + res[&quot;error&quot;])
+
+def step_lines(inp, res):
+    return [&quot;The microstate count is &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; and the temperature is &quot; +
+            _fmt(inp[&quot;temperature_k&quot;]) + &quot; K.&quot;,
+            &quot;The natural logarithm of &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; is &quot; +
+            _fmt(math.log(inp[&quot;microstates&quot;])) + &quot;.&quot;,
+            &quot;The Boltzmann constant times that logarithm is the entropy: &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;,
+            &quot;The thermal energy per particle is &quot; + _fmt(res[&quot;thermal_energy_1e-21&quot;]) +
+            &quot; in units of ten to the minus twenty-one joules.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The Boltzmann constant times the common logarithm times the natural logarithm of ten is &quot; +
+            _fmt(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0)) +
+            &quot; in units of ten to the minus twenty-three joules per kelvin, the same entropy.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0) - res[&quot;entropy_1e-23&quot;]) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;entropy {_fmt(res[&#x27;entropy_1e-23&#x27;])} in units of 1e-23 J/K&quot;,
+            f&quot;thermal energy per particle {_fmt(res[&#x27;thermal_energy_1e-21&#x27;])} in units of 1e-21 J&quot;]
+
+def seeded_hundred():
+    rng = random.Random(233)
+    over = 0
+    for _ in range(100):
+        micro = 10.0 ** rng.uniform(1.0, 9.0)
+        if 1.380649 * math.log(micro) &gt; 15.0:
+            over += 1
+    return f&quot;100 seeded systems: {over} with an entropy over 15 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;microstates&#x27;: 10000000, &#x27;temperature_k&#x27;: 250}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;entropy, larger&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;entropy_1e-23&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: With 10000000 microstates at 250 K, the model gives entropy 22.25343 in units of 1e-23 J/K, thermal energy per particle 3.45162 in units of 1e-21 J.
+Equation: The entropy for 10000000 microstates is 22.25343 in units of ten to the minus twenty-three joules per kelvin.
+Focus: The focus here is the entropy, larger: 22.25343.</pre></li><li><h2>The Thermal Energy, Again</h2><p>Record 13 of 24. working. Feasibility: buildable-now. This record works the thermal energy, again of a statistical mechanics calculator: the inputs below give the thermal energy, again step by step. With 1000000000 microstates at 700 K, the model gives entropy 28.61156 in units of 1e-23 J/K, thermal energy per particle 9.66454 in units of 1e-21 J. The focus here is the thermal energy, again: 9.66454.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre># statistical-mechanics-calculator record 13: The Thermal Energy, Again
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+KB = 1.380649e-23
+
+def calc_compute(inp):
+    micro = inp.get(&quot;microstates&quot;)
+    temp = inp.get(&quot;temperature_k&quot;)
+    if not _is_num(micro) or micro &lt; 1:
+        return {&quot;error&quot;: &quot;The microstate count must be a number of one or more.&quot;}
+    if not _is_num(temp) or temp &lt; 0:
+        return {&quot;error&quot;: &quot;The temperature must be a number zero or larger.&quot;}
+    s23 = KB * math.log(micro) / 1e-23
+    e21 = KB * temp / 1e-21
+    return {&quot;microstates&quot;: micro, &quot;temperature_k&quot;: temp,
+            &quot;entropy_1e-23&quot;: _r5(s23), &quot;thermal_energy_1e-21&quot;: _r5(e21)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;With &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates at &quot; + _fmt(res[&quot;temperature_k&quot;]) +
+            &quot; K, the model gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The entropy for &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates is &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;)
+
+def reject_line(inp, res):
+    return (&quot;With &quot; + _fmt(inp.get(&quot;microstates&quot;)) + &quot; microstates at &quot; +
+            _fmt(inp.get(&quot;temperature_k&quot;)) + &quot; K, the model is rejected: &quot; + res[&quot;error&quot;])
+
+def step_lines(inp, res):
+    return [&quot;The microstate count is &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; and the temperature is &quot; +
+            _fmt(inp[&quot;temperature_k&quot;]) + &quot; K.&quot;,
+            &quot;The natural logarithm of &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; is &quot; +
+            _fmt(math.log(inp[&quot;microstates&quot;])) + &quot;.&quot;,
+            &quot;The Boltzmann constant times that logarithm is the entropy: &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;,
+            &quot;The thermal energy per particle is &quot; + _fmt(res[&quot;thermal_energy_1e-21&quot;]) +
+            &quot; in units of ten to the minus twenty-one joules.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The Boltzmann constant times the common logarithm times the natural logarithm of ten is &quot; +
+            _fmt(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0)) +
+            &quot; in units of ten to the minus twenty-three joules per kelvin, the same entropy.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0) - res[&quot;entropy_1e-23&quot;]) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;entropy {_fmt(res[&#x27;entropy_1e-23&#x27;])} in units of 1e-23 J/K&quot;,
+            f&quot;thermal energy per particle {_fmt(res[&#x27;thermal_energy_1e-21&#x27;])} in units of 1e-21 J&quot;]
+
+def seeded_hundred():
+    rng = random.Random(233)
+    over = 0
+    for _ in range(100):
+        micro = 10.0 ** rng.uniform(1.0, 9.0)
+        if 1.380649 * math.log(micro) &gt; 15.0:
+            over += 1
+    return f&quot;100 seeded systems: {over} with an entropy over 15 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;microstates&#x27;: 1000000000, &#x27;temperature_k&#x27;: 700}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;thermal energy, again&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;thermal_energy_1e-21&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: With 1000000000 microstates at 700 K, the model gives entropy 28.61156 in units of 1e-23 J/K, thermal energy per particle 9.66454 in units of 1e-21 J.
+Equation: The entropy for 1000000000 microstates is 28.61156 in units of ten to the minus twenty-three joules per kelvin.
+Focus: The focus here is the thermal energy, again: 9.66454.</pre></li><li><h2>Checking by Hand</h2><p>Record 14 of 24. working. Feasibility: buildable-now. Checking by hand means working the same example in small steps, so each step can be checked on its own. With 1000000 microstates at 300 K, the model gives entropy 19.07437 in units of 1e-23 J/K, thermal energy per particle 4.14195 in units of 1e-21 J.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre># statistical-mechanics-calculator record 14: Checking by Hand
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+KB = 1.380649e-23
+
+def calc_compute(inp):
+    micro = inp.get(&quot;microstates&quot;)
+    temp = inp.get(&quot;temperature_k&quot;)
+    if not _is_num(micro) or micro &lt; 1:
+        return {&quot;error&quot;: &quot;The microstate count must be a number of one or more.&quot;}
+    if not _is_num(temp) or temp &lt; 0:
+        return {&quot;error&quot;: &quot;The temperature must be a number zero or larger.&quot;}
+    s23 = KB * math.log(micro) / 1e-23
+    e21 = KB * temp / 1e-21
+    return {&quot;microstates&quot;: micro, &quot;temperature_k&quot;: temp,
+            &quot;entropy_1e-23&quot;: _r5(s23), &quot;thermal_energy_1e-21&quot;: _r5(e21)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;With &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates at &quot; + _fmt(res[&quot;temperature_k&quot;]) +
+            &quot; K, the model gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The entropy for &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates is &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;)
+
+def reject_line(inp, res):
+    return (&quot;With &quot; + _fmt(inp.get(&quot;microstates&quot;)) + &quot; microstates at &quot; +
+            _fmt(inp.get(&quot;temperature_k&quot;)) + &quot; K, the model is rejected: &quot; + res[&quot;error&quot;])
+
+def step_lines(inp, res):
+    return [&quot;The microstate count is &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; and the temperature is &quot; +
+            _fmt(inp[&quot;temperature_k&quot;]) + &quot; K.&quot;,
+            &quot;The natural logarithm of &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; is &quot; +
+            _fmt(math.log(inp[&quot;microstates&quot;])) + &quot;.&quot;,
+            &quot;The Boltzmann constant times that logarithm is the entropy: &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;,
+            &quot;The thermal energy per particle is &quot; + _fmt(res[&quot;thermal_energy_1e-21&quot;]) +
+            &quot; in units of ten to the minus twenty-one joules.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The Boltzmann constant times the common logarithm times the natural logarithm of ten is &quot; +
+            _fmt(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0)) +
+            &quot; in units of ten to the minus twenty-three joules per kelvin, the same entropy.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0) - res[&quot;entropy_1e-23&quot;]) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;entropy {_fmt(res[&#x27;entropy_1e-23&#x27;])} in units of 1e-23 J/K&quot;,
+            f&quot;thermal energy per particle {_fmt(res[&#x27;thermal_energy_1e-21&#x27;])} in units of 1e-21 J&quot;]
+
+def seeded_hundred():
+    rng = random.Random(233)
+    over = 0
+    for _ in range(100):
+        micro = 10.0 ** rng.uniform(1.0, 9.0)
+        if 1.380649 * math.log(micro) &gt; 15.0:
+            over += 1
+    return f&quot;100 seeded systems: {over} with an entropy over 15 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;microstates&#x27;: 1000000, &#x27;temperature_k&#x27;: 300}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+for _s in step_lines(inputs, result):
+    print(&quot;Step: &quot; + _s)
+</pre><p>Demo output:</p><pre>Worked example: With 1000000 microstates at 300 K, the model gives entropy 19.07437 in units of 1e-23 J/K, thermal energy per particle 4.14195 in units of 1e-21 J.
+Equation: The entropy for 1000000 microstates is 19.07437 in units of ten to the minus twenty-three joules per kelvin.
+Step: The microstate count is 1000000 and the temperature is 300 K.
+Step: The natural logarithm of 1000000 is 13.81551.
+Step: The Boltzmann constant times that logarithm is the entropy: 19.07437 in units of ten to the minus twenty-three joules per kelvin.
+Step: The thermal energy per particle is 4.14195 in units of ten to the minus twenty-one joules.</pre></li><li><h2>Two Ways to the Same Answer</h2><p>Record 15 of 24. working. Feasibility: buildable-now. Two ways to the same answer means the calculator can be checked against itself: both ways must agree. With 1000000 microstates at 300 K, the model gives entropy 19.07437 in units of 1e-23 J/K, thermal energy per particle 4.14195 in units of 1e-21 J.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre># statistical-mechanics-calculator record 15: Two Ways to the Same Answer
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+KB = 1.380649e-23
+
+def calc_compute(inp):
+    micro = inp.get(&quot;microstates&quot;)
+    temp = inp.get(&quot;temperature_k&quot;)
+    if not _is_num(micro) or micro &lt; 1:
+        return {&quot;error&quot;: &quot;The microstate count must be a number of one or more.&quot;}
+    if not _is_num(temp) or temp &lt; 0:
+        return {&quot;error&quot;: &quot;The temperature must be a number zero or larger.&quot;}
+    s23 = KB * math.log(micro) / 1e-23
+    e21 = KB * temp / 1e-21
+    return {&quot;microstates&quot;: micro, &quot;temperature_k&quot;: temp,
+            &quot;entropy_1e-23&quot;: _r5(s23), &quot;thermal_energy_1e-21&quot;: _r5(e21)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;With &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates at &quot; + _fmt(res[&quot;temperature_k&quot;]) +
+            &quot; K, the model gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The entropy for &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates is &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;)
+
+def reject_line(inp, res):
+    return (&quot;With &quot; + _fmt(inp.get(&quot;microstates&quot;)) + &quot; microstates at &quot; +
+            _fmt(inp.get(&quot;temperature_k&quot;)) + &quot; K, the model is rejected: &quot; + res[&quot;error&quot;])
+
+def step_lines(inp, res):
+    return [&quot;The microstate count is &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; and the temperature is &quot; +
+            _fmt(inp[&quot;temperature_k&quot;]) + &quot; K.&quot;,
+            &quot;The natural logarithm of &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; is &quot; +
+            _fmt(math.log(inp[&quot;microstates&quot;])) + &quot;.&quot;,
+            &quot;The Boltzmann constant times that logarithm is the entropy: &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;,
+            &quot;The thermal energy per particle is &quot; + _fmt(res[&quot;thermal_energy_1e-21&quot;]) +
+            &quot; in units of ten to the minus twenty-one joules.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The Boltzmann constant times the common logarithm times the natural logarithm of ten is &quot; +
+            _fmt(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0)) +
+            &quot; in units of ten to the minus twenty-three joules per kelvin, the same entropy.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0) - res[&quot;entropy_1e-23&quot;]) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;entropy {_fmt(res[&#x27;entropy_1e-23&#x27;])} in units of 1e-23 J/K&quot;,
+            f&quot;thermal energy per particle {_fmt(res[&#x27;thermal_energy_1e-21&#x27;])} in units of 1e-21 J&quot;]
+
+def seeded_hundred():
+    rng = random.Random(233)
+    over = 0
+    for _ in range(100):
+        micro = 10.0 ** rng.uniform(1.0, 9.0)
+        if 1.380649 * math.log(micro) &gt; 15.0:
+            over += 1
+    return f&quot;100 seeded systems: {over} with an entropy over 15 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;microstates&#x27;: 1000000, &#x27;temperature_k&#x27;: 300}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Second way: &quot; + alt_line(inputs, result))
+print(&quot;The two ways agree: &quot; + str(alt_agrees(inputs, result)) + &quot;.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: With 1000000 microstates at 300 K, the model gives entropy 19.07437 in units of 1e-23 J/K, thermal energy per particle 4.14195 in units of 1e-21 J.
+Equation: The entropy for 1000000 microstates is 19.07437 in units of ten to the minus twenty-three joules per kelvin.
+Second way: The Boltzmann constant times the common logarithm times the natural logarithm of ten is 19.07437 in units of ten to the minus twenty-three joules per kelvin, the same entropy.
+The two ways agree: True.</pre></li><li><h2>A Statistical Mechanics Calculator in the Workshop</h2><p>Record 16 of 24. working. Feasibility: buildable-now. A statistical mechanics calculator in the workshop shows the calculator doing ordinary work: the inputs come from a real job, and the answers are the numbers the job needs. With 100000 microstates at 400 K, the model gives entropy 15.89531 in units of 1e-23 J/K, thermal energy per particle 5.52260 in units of 1e-21 J.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre># statistical-mechanics-calculator record 16: A Statistical Mechanics Calculator in the Workshop
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+KB = 1.380649e-23
+
+def calc_compute(inp):
+    micro = inp.get(&quot;microstates&quot;)
+    temp = inp.get(&quot;temperature_k&quot;)
+    if not _is_num(micro) or micro &lt; 1:
+        return {&quot;error&quot;: &quot;The microstate count must be a number of one or more.&quot;}
+    if not _is_num(temp) or temp &lt; 0:
+        return {&quot;error&quot;: &quot;The temperature must be a number zero or larger.&quot;}
+    s23 = KB * math.log(micro) / 1e-23
+    e21 = KB * temp / 1e-21
+    return {&quot;microstates&quot;: micro, &quot;temperature_k&quot;: temp,
+            &quot;entropy_1e-23&quot;: _r5(s23), &quot;thermal_energy_1e-21&quot;: _r5(e21)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;With &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates at &quot; + _fmt(res[&quot;temperature_k&quot;]) +
+            &quot; K, the model gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The entropy for &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates is &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;)
+
+def reject_line(inp, res):
+    return (&quot;With &quot; + _fmt(inp.get(&quot;microstates&quot;)) + &quot; microstates at &quot; +
+            _fmt(inp.get(&quot;temperature_k&quot;)) + &quot; K, the model is rejected: &quot; + res[&quot;error&quot;])
+
+def step_lines(inp, res):
+    return [&quot;The microstate count is &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; and the temperature is &quot; +
+            _fmt(inp[&quot;temperature_k&quot;]) + &quot; K.&quot;,
+            &quot;The natural logarithm of &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; is &quot; +
+            _fmt(math.log(inp[&quot;microstates&quot;])) + &quot;.&quot;,
+            &quot;The Boltzmann constant times that logarithm is the entropy: &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;,
+            &quot;The thermal energy per particle is &quot; + _fmt(res[&quot;thermal_energy_1e-21&quot;]) +
+            &quot; in units of ten to the minus twenty-one joules.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The Boltzmann constant times the common logarithm times the natural logarithm of ten is &quot; +
+            _fmt(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0)) +
+            &quot; in units of ten to the minus twenty-three joules per kelvin, the same entropy.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0) - res[&quot;entropy_1e-23&quot;]) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;entropy {_fmt(res[&#x27;entropy_1e-23&#x27;])} in units of 1e-23 J/K&quot;,
+            f&quot;thermal energy per particle {_fmt(res[&#x27;thermal_energy_1e-21&#x27;])} in units of 1e-21 J&quot;]
+
+def seeded_hundred():
+    rng = random.Random(233)
+    over = 0
+    for _ in range(100):
+        micro = 10.0 ** rng.uniform(1.0, 9.0)
+        if 1.380649 * math.log(micro) &gt; 15.0:
+            over += 1
+    return f&quot;100 seeded systems: {over} with an entropy over 15 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;microstates&#x27;: 100000, &#x27;temperature_k&#x27;: 400}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: With 100000 microstates at 400 K, the model gives entropy 15.89531 in units of 1e-23 J/K, thermal energy per particle 5.52260 in units of 1e-21 J.
+Equation: The entropy for 100000 microstates is 15.89531 in units of ten to the minus twenty-three joules per kelvin.</pre></li><li><h2>The Entropy, Once More</h2><p>Record 17 of 24. advanced. Feasibility: buildable-now. This record works the entropy, once more of a statistical mechanics calculator: the inputs below give the entropy, once more step by step. With 100000 microstates at 350 K, the model gives entropy 15.89531 in units of 1e-23 J/K, thermal energy per particle 4.83227 in units of 1e-21 J. The focus here is the entropy, once more: 15.89531.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre># statistical-mechanics-calculator record 17: The Entropy, Once More
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+KB = 1.380649e-23
+
+def calc_compute(inp):
+    micro = inp.get(&quot;microstates&quot;)
+    temp = inp.get(&quot;temperature_k&quot;)
+    if not _is_num(micro) or micro &lt; 1:
+        return {&quot;error&quot;: &quot;The microstate count must be a number of one or more.&quot;}
+    if not _is_num(temp) or temp &lt; 0:
+        return {&quot;error&quot;: &quot;The temperature must be a number zero or larger.&quot;}
+    s23 = KB * math.log(micro) / 1e-23
+    e21 = KB * temp / 1e-21
+    return {&quot;microstates&quot;: micro, &quot;temperature_k&quot;: temp,
+            &quot;entropy_1e-23&quot;: _r5(s23), &quot;thermal_energy_1e-21&quot;: _r5(e21)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;With &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates at &quot; + _fmt(res[&quot;temperature_k&quot;]) +
+            &quot; K, the model gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The entropy for &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates is &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;)
+
+def reject_line(inp, res):
+    return (&quot;With &quot; + _fmt(inp.get(&quot;microstates&quot;)) + &quot; microstates at &quot; +
+            _fmt(inp.get(&quot;temperature_k&quot;)) + &quot; K, the model is rejected: &quot; + res[&quot;error&quot;])
+
+def step_lines(inp, res):
+    return [&quot;The microstate count is &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; and the temperature is &quot; +
+            _fmt(inp[&quot;temperature_k&quot;]) + &quot; K.&quot;,
+            &quot;The natural logarithm of &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; is &quot; +
+            _fmt(math.log(inp[&quot;microstates&quot;])) + &quot;.&quot;,
+            &quot;The Boltzmann constant times that logarithm is the entropy: &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;,
+            &quot;The thermal energy per particle is &quot; + _fmt(res[&quot;thermal_energy_1e-21&quot;]) +
+            &quot; in units of ten to the minus twenty-one joules.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The Boltzmann constant times the common logarithm times the natural logarithm of ten is &quot; +
+            _fmt(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0)) +
+            &quot; in units of ten to the minus twenty-three joules per kelvin, the same entropy.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0) - res[&quot;entropy_1e-23&quot;]) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;entropy {_fmt(res[&#x27;entropy_1e-23&#x27;])} in units of 1e-23 J/K&quot;,
+            f&quot;thermal energy per particle {_fmt(res[&#x27;thermal_energy_1e-21&#x27;])} in units of 1e-21 J&quot;]
+
+def seeded_hundred():
+    rng = random.Random(233)
+    over = 0
+    for _ in range(100):
+        micro = 10.0 ** rng.uniform(1.0, 9.0)
+        if 1.380649 * math.log(micro) &gt; 15.0:
+            over += 1
+    return f&quot;100 seeded systems: {over} with an entropy over 15 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;microstates&#x27;: 100000, &#x27;temperature_k&#x27;: 350}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Focus: The focus here is the &quot; + &#x27;entropy, once more&#x27; + &#x27;: &#x27; + focus_value(result, &#x27;entropy_1e-23&#x27;) + &#x27;.&#x27;)
+</pre><p>Demo output:</p><pre>Worked example: With 100000 microstates at 350 K, the model gives entropy 15.89531 in units of 1e-23 J/K, thermal energy per particle 4.83227 in units of 1e-21 J.
+Equation: The entropy for 100000 microstates is 15.89531 in units of ten to the minus twenty-three joules per kelvin.
+Focus: The focus here is the entropy, once more: 15.89531.</pre></li><li><h2>A Longer Count</h2><p>Record 18 of 24. advanced. Feasibility: buildable-now. A longer input follows the same rules as a short one: only the length changes. With 10000000000 microstates at 900 K, the model gives entropy 31.79062 in units of 1e-23 J/K, thermal energy per particle 12.42584 in units of 1e-21 J.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre># statistical-mechanics-calculator record 18: A Longer Count
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+KB = 1.380649e-23
+
+def calc_compute(inp):
+    micro = inp.get(&quot;microstates&quot;)
+    temp = inp.get(&quot;temperature_k&quot;)
+    if not _is_num(micro) or micro &lt; 1:
+        return {&quot;error&quot;: &quot;The microstate count must be a number of one or more.&quot;}
+    if not _is_num(temp) or temp &lt; 0:
+        return {&quot;error&quot;: &quot;The temperature must be a number zero or larger.&quot;}
+    s23 = KB * math.log(micro) / 1e-23
+    e21 = KB * temp / 1e-21
+    return {&quot;microstates&quot;: micro, &quot;temperature_k&quot;: temp,
+            &quot;entropy_1e-23&quot;: _r5(s23), &quot;thermal_energy_1e-21&quot;: _r5(e21)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;With &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates at &quot; + _fmt(res[&quot;temperature_k&quot;]) +
+            &quot; K, the model gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The entropy for &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates is &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;)
+
+def reject_line(inp, res):
+    return (&quot;With &quot; + _fmt(inp.get(&quot;microstates&quot;)) + &quot; microstates at &quot; +
+            _fmt(inp.get(&quot;temperature_k&quot;)) + &quot; K, the model is rejected: &quot; + res[&quot;error&quot;])
+
+def step_lines(inp, res):
+    return [&quot;The microstate count is &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; and the temperature is &quot; +
+            _fmt(inp[&quot;temperature_k&quot;]) + &quot; K.&quot;,
+            &quot;The natural logarithm of &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; is &quot; +
+            _fmt(math.log(inp[&quot;microstates&quot;])) + &quot;.&quot;,
+            &quot;The Boltzmann constant times that logarithm is the entropy: &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;,
+            &quot;The thermal energy per particle is &quot; + _fmt(res[&quot;thermal_energy_1e-21&quot;]) +
+            &quot; in units of ten to the minus twenty-one joules.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The Boltzmann constant times the common logarithm times the natural logarithm of ten is &quot; +
+            _fmt(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0)) +
+            &quot; in units of ten to the minus twenty-three joules per kelvin, the same entropy.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0) - res[&quot;entropy_1e-23&quot;]) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;entropy {_fmt(res[&#x27;entropy_1e-23&#x27;])} in units of 1e-23 J/K&quot;,
+            f&quot;thermal energy per particle {_fmt(res[&#x27;thermal_energy_1e-21&#x27;])} in units of 1e-21 J&quot;]
+
+def seeded_hundred():
+    rng = random.Random(233)
+    over = 0
+    for _ in range(100):
+        micro = 10.0 ** rng.uniform(1.0, 9.0)
+        if 1.380649 * math.log(micro) &gt; 15.0:
+            over += 1
+    return f&quot;100 seeded systems: {over} with an entropy over 15 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;microstates&#x27;: 10000000000, &#x27;temperature_k&#x27;: 900}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+</pre><p>Demo output:</p><pre>Worked example: With 10000000000 microstates at 900 K, the model gives entropy 31.79062 in units of 1e-23 J/K, thermal energy per particle 12.42584 in units of 1e-21 J.
+Equation: The entropy for 10000000000 microstates is 31.79062 in units of ten to the minus twenty-three joules per kelvin.</pre></li><li><h2>The System Doubled</h2><p>Record 19 of 24. advanced. Feasibility: buildable-now. Doubling each input shows how the answers change with their inputs. With 2000000 microstates at 600 K, the model gives entropy 20.03136 in units of 1e-23 J/K, thermal energy per particle 8.28389 in units of 1e-21 J. Each input is twice the textbook input.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre># statistical-mechanics-calculator record 19: The System Doubled
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+KB = 1.380649e-23
+
+def calc_compute(inp):
+    micro = inp.get(&quot;microstates&quot;)
+    temp = inp.get(&quot;temperature_k&quot;)
+    if not _is_num(micro) or micro &lt; 1:
+        return {&quot;error&quot;: &quot;The microstate count must be a number of one or more.&quot;}
+    if not _is_num(temp) or temp &lt; 0:
+        return {&quot;error&quot;: &quot;The temperature must be a number zero or larger.&quot;}
+    s23 = KB * math.log(micro) / 1e-23
+    e21 = KB * temp / 1e-21
+    return {&quot;microstates&quot;: micro, &quot;temperature_k&quot;: temp,
+            &quot;entropy_1e-23&quot;: _r5(s23), &quot;thermal_energy_1e-21&quot;: _r5(e21)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;With &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates at &quot; + _fmt(res[&quot;temperature_k&quot;]) +
+            &quot; K, the model gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The entropy for &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates is &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;)
+
+def reject_line(inp, res):
+    return (&quot;With &quot; + _fmt(inp.get(&quot;microstates&quot;)) + &quot; microstates at &quot; +
+            _fmt(inp.get(&quot;temperature_k&quot;)) + &quot; K, the model is rejected: &quot; + res[&quot;error&quot;])
+
+def step_lines(inp, res):
+    return [&quot;The microstate count is &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; and the temperature is &quot; +
+            _fmt(inp[&quot;temperature_k&quot;]) + &quot; K.&quot;,
+            &quot;The natural logarithm of &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; is &quot; +
+            _fmt(math.log(inp[&quot;microstates&quot;])) + &quot;.&quot;,
+            &quot;The Boltzmann constant times that logarithm is the entropy: &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;,
+            &quot;The thermal energy per particle is &quot; + _fmt(res[&quot;thermal_energy_1e-21&quot;]) +
+            &quot; in units of ten to the minus twenty-one joules.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The Boltzmann constant times the common logarithm times the natural logarithm of ten is &quot; +
+            _fmt(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0)) +
+            &quot; in units of ten to the minus twenty-three joules per kelvin, the same entropy.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0) - res[&quot;entropy_1e-23&quot;]) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;entropy {_fmt(res[&#x27;entropy_1e-23&#x27;])} in units of 1e-23 J/K&quot;,
+            f&quot;thermal energy per particle {_fmt(res[&#x27;thermal_energy_1e-21&#x27;])} in units of 1e-21 J&quot;]
+
+def seeded_hundred():
+    rng = random.Random(233)
+    over = 0
+    for _ in range(100):
+        micro = 10.0 ** rng.uniform(1.0, 9.0)
+        if 1.380649 * math.log(micro) &gt; 15.0:
+            over += 1
+    return f&quot;100 seeded systems: {over} with an entropy over 15 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;microstates&#x27;: 2000000, &#x27;temperature_k&#x27;: 600}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is twice the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: With 2000000 microstates at 600 K, the model gives entropy 20.03136 in units of 1e-23 J/K, thermal energy per particle 8.28389 in units of 1e-21 J.
+Equation: The entropy for 2000000 microstates is 20.03136 in units of ten to the minus twenty-three joules per kelvin.
+Each input is twice the textbook input.</pre></li><li><h2>The System Halved</h2><p>Record 20 of 24. advanced. Feasibility: buildable-now. Halving each input shows how the answers change with their inputs. With 500000 microstates at 150 K, the model gives entropy 18.11738 in units of 1e-23 J/K, thermal energy per particle 2.07097 in units of 1e-21 J. Each input is half the textbook input.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre># statistical-mechanics-calculator record 20: The System Halved
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+KB = 1.380649e-23
+
+def calc_compute(inp):
+    micro = inp.get(&quot;microstates&quot;)
+    temp = inp.get(&quot;temperature_k&quot;)
+    if not _is_num(micro) or micro &lt; 1:
+        return {&quot;error&quot;: &quot;The microstate count must be a number of one or more.&quot;}
+    if not _is_num(temp) or temp &lt; 0:
+        return {&quot;error&quot;: &quot;The temperature must be a number zero or larger.&quot;}
+    s23 = KB * math.log(micro) / 1e-23
+    e21 = KB * temp / 1e-21
+    return {&quot;microstates&quot;: micro, &quot;temperature_k&quot;: temp,
+            &quot;entropy_1e-23&quot;: _r5(s23), &quot;thermal_energy_1e-21&quot;: _r5(e21)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;With &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates at &quot; + _fmt(res[&quot;temperature_k&quot;]) +
+            &quot; K, the model gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The entropy for &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates is &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;)
+
+def reject_line(inp, res):
+    return (&quot;With &quot; + _fmt(inp.get(&quot;microstates&quot;)) + &quot; microstates at &quot; +
+            _fmt(inp.get(&quot;temperature_k&quot;)) + &quot; K, the model is rejected: &quot; + res[&quot;error&quot;])
+
+def step_lines(inp, res):
+    return [&quot;The microstate count is &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; and the temperature is &quot; +
+            _fmt(inp[&quot;temperature_k&quot;]) + &quot; K.&quot;,
+            &quot;The natural logarithm of &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; is &quot; +
+            _fmt(math.log(inp[&quot;microstates&quot;])) + &quot;.&quot;,
+            &quot;The Boltzmann constant times that logarithm is the entropy: &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;,
+            &quot;The thermal energy per particle is &quot; + _fmt(res[&quot;thermal_energy_1e-21&quot;]) +
+            &quot; in units of ten to the minus twenty-one joules.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The Boltzmann constant times the common logarithm times the natural logarithm of ten is &quot; +
+            _fmt(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0)) +
+            &quot; in units of ten to the minus twenty-three joules per kelvin, the same entropy.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0) - res[&quot;entropy_1e-23&quot;]) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;entropy {_fmt(res[&#x27;entropy_1e-23&#x27;])} in units of 1e-23 J/K&quot;,
+            f&quot;thermal energy per particle {_fmt(res[&#x27;thermal_energy_1e-21&#x27;])} in units of 1e-21 J&quot;]
+
+def seeded_hundred():
+    rng = random.Random(233)
+    over = 0
+    for _ in range(100):
+        micro = 10.0 ** rng.uniform(1.0, 9.0)
+        if 1.380649 * math.log(micro) &gt; 15.0:
+            over += 1
+    return f&quot;100 seeded systems: {over} with an entropy over 15 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;microstates&#x27;: 500000, &#x27;temperature_k&#x27;: 150}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;Each input is half the textbook input.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: With 500000 microstates at 150 K, the model gives entropy 18.11738 in units of 1e-23 J/K, thermal energy per particle 2.07097 in units of 1e-21 J.
+Equation: The entropy for 500000 microstates is 18.11738 in units of ten to the minus twenty-three joules per kelvin.
+Each input is half the textbook input.</pre></li><li><h2>A Hundred Statistical Mechanics Calculators</h2><p>Record 21 of 24. advanced. Feasibility: buildable-now. A hundred seeded statistical mechanics calculators show the calculator working at scale: the demo counts how many pass a set mark. 100 seeded systems: 56 with an entropy over 15 and 44 at or under it.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre># statistical-mechanics-calculator record 21: A Hundred Statistical Mechanics Calculators
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+KB = 1.380649e-23
+
+def calc_compute(inp):
+    micro = inp.get(&quot;microstates&quot;)
+    temp = inp.get(&quot;temperature_k&quot;)
+    if not _is_num(micro) or micro &lt; 1:
+        return {&quot;error&quot;: &quot;The microstate count must be a number of one or more.&quot;}
+    if not _is_num(temp) or temp &lt; 0:
+        return {&quot;error&quot;: &quot;The temperature must be a number zero or larger.&quot;}
+    s23 = KB * math.log(micro) / 1e-23
+    e21 = KB * temp / 1e-21
+    return {&quot;microstates&quot;: micro, &quot;temperature_k&quot;: temp,
+            &quot;entropy_1e-23&quot;: _r5(s23), &quot;thermal_energy_1e-21&quot;: _r5(e21)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;With &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates at &quot; + _fmt(res[&quot;temperature_k&quot;]) +
+            &quot; K, the model gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The entropy for &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates is &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;)
+
+def reject_line(inp, res):
+    return (&quot;With &quot; + _fmt(inp.get(&quot;microstates&quot;)) + &quot; microstates at &quot; +
+            _fmt(inp.get(&quot;temperature_k&quot;)) + &quot; K, the model is rejected: &quot; + res[&quot;error&quot;])
+
+def step_lines(inp, res):
+    return [&quot;The microstate count is &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; and the temperature is &quot; +
+            _fmt(inp[&quot;temperature_k&quot;]) + &quot; K.&quot;,
+            &quot;The natural logarithm of &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; is &quot; +
+            _fmt(math.log(inp[&quot;microstates&quot;])) + &quot;.&quot;,
+            &quot;The Boltzmann constant times that logarithm is the entropy: &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;,
+            &quot;The thermal energy per particle is &quot; + _fmt(res[&quot;thermal_energy_1e-21&quot;]) +
+            &quot; in units of ten to the minus twenty-one joules.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The Boltzmann constant times the common logarithm times the natural logarithm of ten is &quot; +
+            _fmt(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0)) +
+            &quot; in units of ten to the minus twenty-three joules per kelvin, the same entropy.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0) - res[&quot;entropy_1e-23&quot;]) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;entropy {_fmt(res[&#x27;entropy_1e-23&#x27;])} in units of 1e-23 J/K&quot;,
+            f&quot;thermal energy per particle {_fmt(res[&#x27;thermal_energy_1e-21&#x27;])} in units of 1e-21 J&quot;]
+
+def seeded_hundred():
+    rng = random.Random(233)
+    over = 0
+    for _ in range(100):
+        micro = 10.0 ** rng.uniform(1.0, 9.0)
+        if 1.380649 * math.log(micro) &gt; 15.0:
+            over += 1
+    return f&quot;100 seeded systems: {over} with an entropy over 15 and {100 - over} at or under it.&quot;
+
+print(seeded_hundred())
+</pre><p>Demo output:</p><pre>100 seeded systems: 56 with an entropy over 15 and 44 at or under it.</pre></li><li><h2>A Final Statistical Mechanics Calculator</h2><p>Record 22 of 24. advanced. Feasibility: buildable-now. A final statistical mechanics calculator gathers every measure at once, so the whole calculator can be seen in one worked example. With 1000000 microstates at 300 K, the model gives entropy 19.07437 in units of 1e-23 J/K, thermal energy per particle 4.14195 in units of 1e-21 J. All measures above come from the same inputs.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre># statistical-mechanics-calculator record 22: A Final Statistical Mechanics Calculator
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+KB = 1.380649e-23
+
+def calc_compute(inp):
+    micro = inp.get(&quot;microstates&quot;)
+    temp = inp.get(&quot;temperature_k&quot;)
+    if not _is_num(micro) or micro &lt; 1:
+        return {&quot;error&quot;: &quot;The microstate count must be a number of one or more.&quot;}
+    if not _is_num(temp) or temp &lt; 0:
+        return {&quot;error&quot;: &quot;The temperature must be a number zero or larger.&quot;}
+    s23 = KB * math.log(micro) / 1e-23
+    e21 = KB * temp / 1e-21
+    return {&quot;microstates&quot;: micro, &quot;temperature_k&quot;: temp,
+            &quot;entropy_1e-23&quot;: _r5(s23), &quot;thermal_energy_1e-21&quot;: _r5(e21)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;With &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates at &quot; + _fmt(res[&quot;temperature_k&quot;]) +
+            &quot; K, the model gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The entropy for &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates is &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;)
+
+def reject_line(inp, res):
+    return (&quot;With &quot; + _fmt(inp.get(&quot;microstates&quot;)) + &quot; microstates at &quot; +
+            _fmt(inp.get(&quot;temperature_k&quot;)) + &quot; K, the model is rejected: &quot; + res[&quot;error&quot;])
+
+def step_lines(inp, res):
+    return [&quot;The microstate count is &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; and the temperature is &quot; +
+            _fmt(inp[&quot;temperature_k&quot;]) + &quot; K.&quot;,
+            &quot;The natural logarithm of &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; is &quot; +
+            _fmt(math.log(inp[&quot;microstates&quot;])) + &quot;.&quot;,
+            &quot;The Boltzmann constant times that logarithm is the entropy: &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;,
+            &quot;The thermal energy per particle is &quot; + _fmt(res[&quot;thermal_energy_1e-21&quot;]) +
+            &quot; in units of ten to the minus twenty-one joules.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The Boltzmann constant times the common logarithm times the natural logarithm of ten is &quot; +
+            _fmt(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0)) +
+            &quot; in units of ten to the minus twenty-three joules per kelvin, the same entropy.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0) - res[&quot;entropy_1e-23&quot;]) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;entropy {_fmt(res[&#x27;entropy_1e-23&#x27;])} in units of 1e-23 J/K&quot;,
+            f&quot;thermal energy per particle {_fmt(res[&#x27;thermal_energy_1e-21&#x27;])} in units of 1e-21 J&quot;]
+
+def seeded_hundred():
+    rng = random.Random(233)
+    over = 0
+    for _ in range(100):
+        micro = 10.0 ** rng.uniform(1.0, 9.0)
+        if 1.380649 * math.log(micro) &gt; 15.0:
+            over += 1
+    return f&quot;100 seeded systems: {over} with an entropy over 15 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;microstates&#x27;: 1000000, &#x27;temperature_k&#x27;: 300}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;All measures above come from the same inputs.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: With 1000000 microstates at 300 K, the model gives entropy 19.07437 in units of 1e-23 J/K, thermal energy per particle 4.14195 in units of 1e-21 J.
+Equation: The entropy for 1000000 microstates is 19.07437 in units of ten to the minus twenty-three joules per kelvin.
+All measures above come from the same inputs.</pre></li><li><h2>The Statistical Mechanics Calculator&#x27;s Limit</h2><p>Record 23 of 24. advanced. Feasibility: buildable-now. This record states the honest limit of the calculator: it computes from the numbers given and takes no live measurement of its own. With 1000000 microstates at 300 K, the model gives entropy 19.07437 in units of 1e-23 J/K, thermal energy per particle 4.14195 in units of 1e-21 J. This calculator computes from the numbers given: 0 live measurements are taken.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre># statistical-mechanics-calculator record 23: The Statistical Mechanics Calculator&#x27;s Limit
+
+import math, re, random
+from fractions import Fraction
+
+def _fmt(v):
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, int):
+        return str(v)
+    if isinstance(v, float):
+        if v == 0:
+            v = 0.0
+        if v == int(v):
+            return str(int(v))
+        return f&quot;{v:.5f}&quot;
+    if isinstance(v, str):
+        return v
+    if v is None:
+        return &quot;none&quot;
+    if isinstance(v, list):
+        return &quot;, &quot;.join(_fmt(x) for x in v) if v else &quot;none&quot;
+    return str(v)
+
+def _r5(v):
+    # JS Math.round semantics (round half up, toward +infinity on a tie) so
+    # Python and the Node generators agree exactly; Python round() is
+    # banker&#x27;s rounding and diverges on exact .5 boundaries (e.g. 0.015625
+    # -&gt; 0.01562 in Python, 0.01563 in JS).
+    r = math.floor(float(v) * 100000 + 0.5) / 100000
+    return 0.0 if r == 0 else r
+
+def _sci(v):
+    return f&quot;{float(v):.3e}&quot;
+
+def _sci17(v):
+    # 17 significant digits, exponent unpadded to match JS toExponential(16);
+    # round-trips the exact double, so an equation string is exactly
+    # recomputable from its printed inputs (needed for escape-velocity
+    # masses/radii, where 3-decimal scientific loses precision).
+    s = f&quot;{float(v):.16e}&quot;
+    return s.replace(&quot;e+0&quot;, &quot;e+&quot;).replace(&quot;e-0&quot;, &quot;e-&quot;)
+
+def _is_num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+def _pt2(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;)&quot;
+
+def _pt3(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;)&quot;
+
+def _pt4(p):
+    return &quot;(&quot; + _fmt(p[0]) + &quot;, &quot; + _fmt(p[1]) + &quot;, &quot; + _fmt(p[2]) + &quot;, &quot; + _fmt(p[3]) + &quot;)&quot;
+
+def _pts2_str(pts):
+    return &quot;, &quot;.join(_pt2(p) for p in pts)
+
+def _dist2(ax, ay, bx, by):
+    return math.hypot(bx - ax, by - ay)
+
+def _tri_area(ax, ay, bx, by, cx, cy):
+    return abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2.0
+
+def _circumcenter(ax, ay, bx, by, cx, cy):
+    d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) &lt; 1e-12:
+        return None
+    sq = lambda x, y: x * x + y * y
+    ux = (sq(ax, ay) * (by - cy) + sq(bx, by) * (cy - ay) + sq(cx, cy) * (ay - by)) / d
+    uy = (sq(ax, ay) * (cx - bx) + sq(bx, by) * (ax - cx) + sq(cx, cy) * (bx - ax)) / d
+    return (ux, uy)
+
+def _tri_points(inp):
+    return (inp.get(&quot;ax&quot;), inp.get(&quot;ay&quot;), inp.get(&quot;bx&quot;), inp.get(&quot;by&quot;),
+            inp.get(&quot;cx&quot;), inp.get(&quot;cy&quot;))
+
+def _check_tri(inp):
+    ax, ay, bx, by, cx, cy = _tri_points(inp)
+    for v in (ax, ay, bx, by, cx, cy):
+        if not _is_num(v):
+            return None, &quot;Each vertex coordinate must be a number.&quot;
+    if _tri_area(ax, ay, bx, by, cx, cy) &lt; 1e-12:
+        return None, &quot;The three points must form a triangle: they must not lie on one line.&quot;
+    return (ax, ay, bx, by, cx, cy), None
+
+
+KB = 1.380649e-23
+
+def calc_compute(inp):
+    micro = inp.get(&quot;microstates&quot;)
+    temp = inp.get(&quot;temperature_k&quot;)
+    if not _is_num(micro) or micro &lt; 1:
+        return {&quot;error&quot;: &quot;The microstate count must be a number of one or more.&quot;}
+    if not _is_num(temp) or temp &lt; 0:
+        return {&quot;error&quot;: &quot;The temperature must be a number zero or larger.&quot;}
+    s23 = KB * math.log(micro) / 1e-23
+    e21 = KB * temp / 1e-21
+    return {&quot;microstates&quot;: micro, &quot;temperature_k&quot;: temp,
+            &quot;entropy_1e-23&quot;: _r5(s23), &quot;thermal_energy_1e-21&quot;: _r5(e21)}
+
+def worked_line(inp, res):
+    if &quot;error&quot; in res:
+        return reject_line(inp, res)
+    return (&quot;With &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates at &quot; + _fmt(res[&quot;temperature_k&quot;]) +
+            &quot; K, the model gives &quot; + &quot;, &quot;.join(segments(res)) + &quot;.&quot;)
+
+def record_equation(inp, res):
+    return (&quot;The entropy for &quot; + _fmt(res[&quot;microstates&quot;]) + &quot; microstates is &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;)
+
+def reject_line(inp, res):
+    return (&quot;With &quot; + _fmt(inp.get(&quot;microstates&quot;)) + &quot; microstates at &quot; +
+            _fmt(inp.get(&quot;temperature_k&quot;)) + &quot; K, the model is rejected: &quot; + res[&quot;error&quot;])
+
+def step_lines(inp, res):
+    return [&quot;The microstate count is &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; and the temperature is &quot; +
+            _fmt(inp[&quot;temperature_k&quot;]) + &quot; K.&quot;,
+            &quot;The natural logarithm of &quot; + _fmt(inp[&quot;microstates&quot;]) + &quot; is &quot; +
+            _fmt(math.log(inp[&quot;microstates&quot;])) + &quot;.&quot;,
+            &quot;The Boltzmann constant times that logarithm is the entropy: &quot; +
+            _fmt(res[&quot;entropy_1e-23&quot;]) + &quot; in units of ten to the minus twenty-three joules per kelvin.&quot;,
+            &quot;The thermal energy per particle is &quot; + _fmt(res[&quot;thermal_energy_1e-21&quot;]) +
+            &quot; in units of ten to the minus twenty-one joules.&quot;]
+
+def alt_line(inp, res):
+    return (&quot;The Boltzmann constant times the common logarithm times the natural logarithm of ten is &quot; +
+            _fmt(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0)) +
+            &quot; in units of ten to the minus twenty-three joules per kelvin, the same entropy.&quot;)
+
+def alt_agrees(inp, res):
+    return abs(1.380649 * math.log10(inp[&quot;microstates&quot;]) * math.log(10.0) - res[&quot;entropy_1e-23&quot;]) &lt;= 0.0001
+
+def focus_value(res, key):
+    return _fmt(res.get(key))
+
+def segments(res):
+    return [f&quot;entropy {_fmt(res[&#x27;entropy_1e-23&#x27;])} in units of 1e-23 J/K&quot;,
+            f&quot;thermal energy per particle {_fmt(res[&#x27;thermal_energy_1e-21&#x27;])} in units of 1e-21 J&quot;]
+
+def seeded_hundred():
+    rng = random.Random(233)
+    over = 0
+    for _ in range(100):
+        micro = 10.0 ** rng.uniform(1.0, 9.0)
+        if 1.380649 * math.log(micro) &gt; 15.0:
+            over += 1
+    return f&quot;100 seeded systems: {over} with an entropy over 15 and {100 - over} at or under it.&quot;
+
+inputs = {&#x27;microstates&#x27;: 1000000, &#x27;temperature_k&#x27;: 300}
+result = calc_compute(inputs)
+print(&quot;Worked example: &quot; + worked_line(inputs, result))
+print(&quot;Equation: &quot; + record_equation(inputs, result))
+print(&quot;This calculator computes from the numbers given: 0 live measurements are taken.&quot;)
+</pre><p>Demo output:</p><pre>Worked example: With 1000000 microstates at 300 K, the model gives entropy 19.07437 in units of 1e-23 J/K, thermal energy per particle 4.14195 in units of 1e-21 J.
+Equation: The entropy for 1000000 microstates is 19.07437 in units of ten to the minus twenty-three joules per kelvin.
+This calculator computes from the numbers given: 0 live measurements are taken.</pre></li><li><h2>Statistical Mechanics Calculator Field Guide Index</h2><p>Record 24 of 24. index. Feasibility: buildable-now. This record is the field guide index for the whole statistical mechanics calculator database: it lists all twenty-three content records in ladder order, simple to working to advanced, and tells a reader where to start. Records: What A Statistical Mechanics Calculator Is; The Entropy; The Thermal Energy; The Microstate Count; One Microstate Only; A Rejected Input; The Smallest System; A Large Statistical Mechanics Calculator; A Small Statistical Mechanics Calculator; A Whole-Number Statistical Mechanics Calculator; A Decimal Count; The Entropy, Larger; The Thermal Energy, Again; Checking by Hand; Two Ways to the Same Answer; A Statistical Mechanics Calculator in the Workshop; The Entropy, Once More; A Longer Count; The System Doubled; The System Halved; A Hundred Statistical Mechanics Calculators; A Final Statistical Mechanics Calculator; The Statistical Mechanics Calculator&#x27;s Limit.</p><p><b>Math proof:</b> The entropy is the Boltzmann constant times the natural logarithm of the microstate count. The thermal energy per particle is the Boltzmann constant times the temperature. The entropy can also be found from the common logarithm times the natural logarithm of ten, which must agree with the first way.</p><p><b>Science proof:</b> A system with more ways to arrange itself has more entropy: a gas spread through a room has far more microstates than the same gas squeezed into a corner. Warmth gives each particle thermal energy, and the same rule links the counting of arrangements to the heat a body holds, which is why one calculator serves them all.</p><p>Demo program:</p><pre>print(&quot;24 records: 23 content + 1 index&quot;)
+print(&quot;First: What A Statistical Mechanics Calculator Is; last: The Statistical Mechanics Calculator&#x27;s Limit&quot;)</pre><p>Demo output:</p><pre>24 records: 23 content + 1 index
+First: What A Statistical Mechanics Calculator Is; last: The Statistical Mechanics Calculator&#x27;s Limit</pre></li>
+</ol>
+<nav aria-label="THE JAH NETWORK"><h2>THE JAH NETWORK</h2><p><a href="https://justinahiggins614-cmyk.github.io/jah-databases/">The JAH Network hub</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-databases/all-websites.html">All websites directory</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-wiki/">JAH Wiki</a> | <a href="https://justinahiggins614-cmyk.github.io/jah-dictionary/">The Signature Dictionary</a> | <a href="https://justinahiggins614-cmyk.github.io/cyber-patent-catalog/">Globally Rejustered Patent Catalog</a> | <a href="https://justinahiggins614-cmyk.github.io/signature-one-archive/">Signature Spec Catalog Pending Patents</a></p></nav>
+</body></html>
