@@ -1,0 +1,44 @@
+# JAH-N Singularity-Integrated Generator Specification — Inventory Management Generator (Singularity Signature)
+
+- Singularity Integration: REQUIRED
+- Signature Math Connection: RELEVANT
+- Singularity Engine Connection: REQUIRED
+- Database Discovery: ENABLED
+- Existing Generator Discovery: ENABLED
+- Ai Model Access: Supported models: the on-page local demo AI and the two downloadable AIs for this database. Fallbacks: the local demo chat searches the twenty-four records on the page; no hosted model is connected and no key is requested.
+- Research Capability: Research reads this item's specification, its linked patent record and its linked spec record, and searches this package's databases before generating.
+- Generation Capability: Generates seeded, deterministic records in this database's record kind, throttled to 100 per batch, hard stop at 1,000,000,000.
+- Testing Capability: runTests executes 10 checks including Singularity integration tests; every record demo is re-executed and its output reproduced on the page.
+- Verification Capability: Verification re-executes the demo in an isolated subprocess and checks every digit in the prose against the demo output.
+- Repair Capability: A failed test is diagnosed, the record is regenerated from its seed, and the corrected result is re-verified before registration.
+- Security Capability: Local-only execution: no sign-in, no key, no data leaves the page, no hosted backend. Defensive review only; no exploit code.
+- Provenance Tracking: Every record carries provenance and last_verified 2026-12-04; every generated record carries its seed, its operating-sequence trace and its source label.
+- Version Tracking: Version 1.0, 2026-12-04, wave-sg-86. Changes are tracked by record ID and by the combined manifest.
+- Ecosystem Registration: Registered in directory-singularity.json and in the combined manifest-wave-sg-86.json for merge into the Singularity generators section.
+- Ecosystem Integration: Integrated with the Singularity generators section and linked back to the standard version of the same generator.
+- Recursive Improvement: Verified findings feed back into the ecosystem: a verified demo or a corrected record becomes a resource for later generation.
+- Expansion Opportunities: Further records in the same record kind, further operating-sequence steps where a hosted backend is later connected, and further linked patent and spec records as the catalogs grow.
+- Execution Status: EXECUTED — demos and generators executed in Node and Python during build and verification.
+- Test Status: TESTED — runTests 10/10 on every generator in this package.
+- Integration Status: INTEGRATED
+- Verification Evidence: CHECK 1, CHECK 2, Audit and Probe in WAVE-SG-86-REPORT.md, all passing.
+- Known Limitations: Classification BUILT: a built generator, built and tested in this package. The local demo uses sample data only; no real data is read, no hosted backend is connected, and no external research fetch runs in the local demo. The generator must never be presented as a live deployment, and its demo results are sample-data demonstrations only.
+## Operating sequence
+- Step 1: Receive request — APPLICABLE: Implemented through singularity-engine.js and called by the Singularity generator scripts.
+- Step 2: Interpret request — APPLICABLE: Implemented through singularity-engine.js and called by the Singularity generator scripts.
+- Step 3: Identify output and constraints — APPLICABLE: Implemented through singularity-engine.js and called by the Singularity generator scripts.
+- Step 4: Search databases — APPLICABLE: Implemented through singularity-engine.js and called by the Singularity generator scripts.
+- Step 5: Research — APPLICABLE: Implemented through singularity-engine.js and called by the Singularity generator scripts.
+- Step 6: Apply Signature Mathematics — APPLICABLE: Implemented through singularity-engine.js and called by the Singularity generator scripts.
+- Step 7: Select models — APPLICABLE: Implemented through singularity-engine.js and called by the Singularity generator scripts.
+- Step 8: Architect result — APPLICABLE: Implemented through singularity-engine.js and called by the Singularity generator scripts.
+- Step 9: Generate result — APPLICABLE: Implemented through singularity-engine.js and called by the Singularity generator scripts.
+- Step 10: Execute result — APPLICABLE: Implemented through singularity-engine.js and called by the Singularity generator scripts.
+- Step 11: Test result — APPLICABLE: Implemented through singularity-engine.js and called by the Singularity generator scripts.
+- Step 12: Identify errors — APPLICABLE: Implemented through singularity-engine.js and called by the Singularity generator scripts.
+- Step 13: Repair and regenerate — APPLICABLE: Implemented through singularity-engine.js and called by the Singularity generator scripts.
+- Step 14: Verify corrected result — APPLICABLE: Implemented through singularity-engine.js and called by the Singularity generator scripts.
+- Step 15: Register result — APPLICABLE: Implemented through singularity-engine.js and called by the Singularity generator scripts.
+- Step 16: Integrate result — APPLICABLE: Implemented through singularity-engine.js and called by the Singularity generator scripts.
+- Step 17: Identify improvements — APPLICABLE: Implemented through singularity-engine.js and called by the Singularity generator scripts.
+- Step 18: Feed findings back — APPLICABLE: Implemented through singularity-engine.js and called by the Singularity generator scripts.

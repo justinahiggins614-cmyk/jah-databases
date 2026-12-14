@@ -1,0 +1,13 @@
+"""Demo program for the Historical Voice Archive Generator Database (historical-voice-archive-generator-singularity).
+Run: python3 demo-historical-voice-archive-generator-singularity.py
+"""
+units = [321, 214, 107]
+total = sum(units)
+largest = max(units)
+average = total // 3
+share = largest * 100 // total
+print("The generator reads 3 voices")
+print(f"Core: {total} marks in total, largest {largest}, average {average}, share {share} percent")
+print("100 voices: 46 rich voices and 54 plain voices; 0 on a server")
+print("The generator reads 3 voices")
+

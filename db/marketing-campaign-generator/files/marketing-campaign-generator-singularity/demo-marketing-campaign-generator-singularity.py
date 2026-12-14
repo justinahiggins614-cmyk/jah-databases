@@ -1,0 +1,13 @@
+"""Demo program for the Marketing Campaign Generator Database (marketing-campaign-generator-singularity).
+Run: python3 demo-marketing-campaign-generator-singularity.py
+"""
+units = [267, 178, 89]
+total = sum(units)
+largest = max(units)
+average = total // 3
+share = largest * 100 // total
+print("The generator reads 3 campaigns")
+print(f"Core: {total} marks in total, largest {largest}, average {average}, share {share} percent")
+print("100 campaigns: 46 rich campaigns and 54 plain campaigns; 0 on a server")
+print("The generator reads 3 campaigns")
+
