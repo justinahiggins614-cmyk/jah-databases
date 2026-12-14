@@ -4,11 +4,11 @@
    src "generated" and are never presented as archive records. */
 (function (root) {
   var SLUG = "universal-technology-generator-signature";
-  var PREFIX = "JAH-F091S-";
-  var RECORD_KIND = "universal technology generator record";
+  var PREFIX = "JAH-TCHN-S-";
+  var RECORD_KIND = "universal technology record";
   var HARD_STOP = 1000000000;
   var MAX_BATCH = 100;
-  var SEED_TITLES = ["Capability Request Parsing", "Development Plan Generation", "Required Component Lists", "Test Strategy Generation", "Deliverable Templates", "Feasibility Screening", "Cost and Schedule Estimates", "Risk Registers for Generated Plans", "Plan Validation Checks", "Iteration and Refinement", "Human Review Gates", "Plan Provenance", "Generated Plan Libraries", "Cross-Domain Plan Reuse", "Plan Quality Benchmarks", "Generator Audit Trails", "Plan Template Versioning", "Capability Decomposition", "Component Dependency Maps", "Test Coverage Targets", "Deliverable Acceptance Criteria", "Plan Cost Reconciliation", "Multi-Plan Comparison", "Generator Configuration Presets"];
+  var SEED_TITLES = ["What Universal Technology Is", "A Universal Technology Overview", "A Universal Technology History", "A Universal Technology Design", "A Universal Technology Problem", "A Universal Technology Solution", "The Universal Technology Parts", "A Universal Technology Measure", "A Universal Technology Total", "A Universal Technology Average", "A Universal Technology Range", "A Universal Technology List", "A Universal Technology Route", "A Universal Technology Check", "A Universal Technology Signal", "The Local Universal Technology Demo", "A Universal Technology That Grows", "A Universal Technology Query", "A Universal Technology Result", "A Universal Technology Limit", "A Universal Technology Report", "A Hundred Universal Technologys", "A Final Universal Technology", "Universal Technology Field Guide Index"];
   function fnv1a(s) {
     var h = 0x811c9dc5;
     for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
@@ -22,20 +22,22 @@
   }
   function generateRecord(seed) {
     var s = (seed === undefined || seed === null) ? 1 : seed;
-    var idx = fnv1a(SLUG + "|" + String(s)) % SEED_TITLES.length;
-    var title = SEED_TITLES[idx];
-    return { id: genId(s), slug: SLUG, title: "Generated: " + title,
-      record_kind: RECORD_KIND, src: "generated",
-      description: "A boundlessly generated record in the family of " + title + ", produced by the seeded generator for this database." };
+    var title = SEED_TITLES[Math.abs(fnv1a(SLUG + "|" + String(s))) % SEED_TITLES.length];
+    return { id: genId(s), slug: SLUG, record_kind: RECORD_KIND, title: title,
+      description: "A generated " + RECORD_KIND + ": " + title + ".",
+      src: "generated", seed: s };
   }
-  function generateBatch(n, seed) {
-    var out = [], count = Math.min(n || 1, MAX_BATCH);
-    for (var i = 0; i < count; i++) { out.push(generateRecord((seed || 1) + i)); }
+  function generateBatch(n, startSeed) {
+    var out = [], seen = {}, count = Math.min(n, MAX_BATCH), base = startSeed || 1;
+    for (var i = 0; i < count; i++) {
+      var rec = generateRecord(base + i);
+      if (!seen[rec.id]) { seen[rec.id] = true; out.push(rec); }
+    }
     return out;
   }
-  function searchRecords(q, pool) {
-    q = String(q || "").toLowerCase();
-    return (pool || SEED_TITLES).filter(function (t) { return t.toLowerCase().indexOf(q) !== -1; });
+  function searchRecords(q) {
+    var needle = String(q || "").toLowerCase();
+    return SEED_TITLES.filter(function (t) { return t.toLowerCase().indexOf(needle) !== -1; });
   }
   function validateRecord(rec) {
     var problems = [];

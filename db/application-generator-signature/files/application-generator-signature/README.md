@@ -1,4 +1,4 @@
-# Application Generator Database — files (application-generator-signature)
+# Application Database — files (application-generator-signature)
 
 - `demo-application-generator-signature.py` — runnable demo program (run with `python3 demo-application-generator-signature.py`).
 - `application-generator-signature-sample.txt` — a plain-text sample of the database.

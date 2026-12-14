@@ -1,0 +1,7 @@
+# Universal Material and Molecular Architecture Generator Database — files (universal-material-and-molecular-architecture-generator)
+
+- `demo-universal-material-and-molecular-architecture-generator.py` — runnable demo program (run with `python3 demo-universal-material-and-molecular-architecture-generator.py`).
+- `universal-material-and-molecular-architecture-generator-sample.txt` — a plain-text sample of the database.
+- The full database is `data/universal-material-and-molecular-architecture-generator/index.jsonl.gz` (24 records).
+- The generator is `gen-universal-material-and-molecular-architecture-generator.js`; the generator website is `generator/`.
+- The two AI specs are `ai/website-ai.json` and `ai/thing-ai.json`.

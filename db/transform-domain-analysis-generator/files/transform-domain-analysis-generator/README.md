@@ -1,0 +1,9 @@
+# Transform Domain Analysis Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-transform-domain-analysis-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: US4298950A — Multipoint pipeline processor for computing the discrete fourier transform
+
+Spec: JAH-SPEC-965053 — The Signal Filtering and Spectral Analysis Software Database — Database Specification
+
+GAP: the linked patent is 'Multipoint pipeline processor for computing the discrete fourier transform', not a transform domain analysis generator, and the phrase 'transform domain analysis generator' appears zero times in the patent catalog; the word 'transform' appears in fourteen records in the patent catalog; the word 'fourier' appears in five records in the patent catalog; the word 'domain' appears in fifty six records in the patent catalog; the word 'frequency' appears in one hundred fifty nine records in the patent catalog. The linked record is a processor for computing the discrete Fourier transform, the closest complete record to a transform domain analysis generator, because the Fourier transform is the transform domain. The linked spec is 'The Signal Filtering and Spectral Analysis Software Database — Database Specification', not a transform domain analysis generator spec; the phrase 'transform domain analysis generator' appears zero times in the spec index; the word 'transform' appears in two specs in the spec index; the word 'fourier' appears zero times in the spec index; the word 'spectral' appears in two specs in the spec index; the word 'frequency' appears in four hundred forty seven specs in the spec index. The linked spec is a spectral analysis software database, the closest spec to a transform domain analysis generator, because spectral analysis is analysis in the transform domain.

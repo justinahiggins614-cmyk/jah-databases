@@ -1,4 +1,4 @@
-# Prime Number Generator Database — files (prime-number-generator-signature)
+# Prime Number Database — files (prime-number-generator-signature)
 
 - `demo-prime-number-generator-signature.py` — runnable demo program (run with `python3 demo-prime-number-generator-signature.py`).
 - `prime-number-generator-signature-sample.txt` — a plain-text sample of the database.

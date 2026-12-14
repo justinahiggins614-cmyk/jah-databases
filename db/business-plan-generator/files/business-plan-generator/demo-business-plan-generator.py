@@ -1,5 +1,7 @@
-"""Demo program for the Business Plan Generator Database (business-plan-generator).
+"""Demo program for the Business Plan Database (business-plan-generator).
 Run: python3 demo-business-plan-generator.py
 """
-sections = 5
-print(f"A plan with {sections} sections: summary, market, product, money, team")
+subject = "Business Plan"
+records = 24
+print(f"{subject}: {records} records, edition business-plan-generator")
+print(f"First record: {'What Business Plan Is'}")

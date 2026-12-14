@@ -1,0 +1,9 @@
+# Time Series Mathematics Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-time-series-mathematics-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CN117853584A — A visual map positioning method and system based on time series
+
+Spec: JAH-SPEC-909870 — Public Time Series AI Database — Database Specification
+
+GAP: the linked patent is 'A visual map positioning method and system based on time series', not a time series mathematics generator, and the phrase 'time series mathematics generator' appears zero times in the patent catalog; the phrase 'time series' appears in four records in the patent catalog, in the titles, the linked record being one of them; the word 'time' appears in two hundred three records in the patent catalog; the word 'series' appears in thirty eight records in the patent catalog. The linked record is a positioning method based on time series, the closest complete record to a time series mathematics generator, because it carries the phrase time series in its title. The linked spec is 'Public Time Series AI Database — Database Specification', not a time series mathematics generator spec; the phrase 'time series mathematics generator' appears zero times in the spec index; the phrase 'time series' appears in four specs in the spec index, in the titles, the linked record being one of them; the word 'time' appears in nine hundred forty one specs in the spec index; the word 'series' appears in two thousand seventy two specs in the spec index. The linked spec is a time series AI database, the closest spec to a time series mathematics generator, because it carries the phrase time series in its title.

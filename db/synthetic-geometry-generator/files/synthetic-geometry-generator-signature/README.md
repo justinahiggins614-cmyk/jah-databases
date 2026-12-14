@@ -1,0 +1,9 @@
+# Synthetic Geometry Generator — Signature edition
+
+This generator produces exact results. Run the demo with `python3 demo-synthetic-geometry-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: US20070123702A1 — Oligonucleotdies having A-DNA form and B-DNA form conformational geometry
+
+Spec: JAH-SPEC-915734 — Geometry Tutoring Database — JAH Databases — Database Specification
+
+GAP: the linked patent is 'Oligonucleotdies having A-DNA form and B-DNA form conformational geometry', not a synthetic geometry generator, and the phrase 'synthetic geometry' appears zero times in the patent catalog; the word 'synthetic' appears one hundred seventy nine times in the patent catalog, in records about synthetic peptides, synthetic oils and synthetic grafts; the word 'geometry' appears seven times in the patent catalog, in records about ligand geometry, coil geometry, appliance geometry and casing geometry. The linked record has A-DNA form and B-DNA form conformational geometry, the closest complete record to a synthetic geometry generator, because it carries the word geometry and describes a constructed form, and synthetic geometry is geometry built by construction rather than by coordinates. The linked spec is 'Geometry Tutoring Database — JAH Databases — Database Specification', not a synthetic geometry generator spec; the phrase 'synthetic geometry' appears zero times in the spec index; the word 'synthetic' appears one hundred one times in the spec index, in synthetic data and synthetic biology specs; the word 'geometry' appears twenty seven times in the spec index, in geometry databases and geometry word records. The linked spec is a geometry tutoring database, the closest spec to a synthetic geometry generator, because synthetic geometry is the classical geometry taught by construction and proof.

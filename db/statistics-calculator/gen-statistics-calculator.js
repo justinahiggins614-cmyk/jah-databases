@@ -4,11 +4,11 @@
    src "generated" and are never presented as archive records. */
 (function (root) {
   var SLUG = "statistics-calculator";
-  var PREFIX = "JAH-STATI-";
-  var RECORD_KIND = "statistics calculator record";
+  var PREFIX = "JAH-SSTE-";
+  var RECORD_KIND = "statistics record";
   var HARD_STOP = 1000000000;
   var MAX_BATCH = 100;
-  var SEED_TITLES = ["The Average of Five Numbers", "The Middle Value of a Small List", "The Most Common Value in a List", "How Spread Out Five Numbers Are", "The Range of a Set of Test Scores", "An Average That Ignores the Highest and Lowest", "The Average of a Whole Class", "A List Summarised in Five Numbers", "Comparing the Averages of Two Groups", "A Running Average That Updates With Each Value", "The Spread of a Season of Match Scores", "Averages Across a Whole School Year", "A Summary That Shows the Shape of the Data", "Finding the Outliers in a Small List", "Averages for Groups of Different Sizes", "Comparing Two Seasons With One Summary", "A Statistics Summary for a Large Survey", "A Spread That Adjusts for Sample Size", "A Statistics Model for a Whole Population", "Finding Patterns in a Thousand Values", "A Statistics Calculator for a Million Rows", "A Statistics Summary That Handles Missing Values", "A Statistics Calculator for All Public Data", "Statistics Calculator Field Guide Index"];
+  var SEED_TITLES = ["What Statistics Is", "A Statistics Overview", "A Statistics History", "A Statistics Design", "A Statistics Problem", "A Statistics Solution", "The Statistics Parts", "A Statistics Measure", "A Statistics Total", "A Statistics Average", "A Statistics Range", "A Statistics List", "A Statistics Route", "A Statistics Check", "A Statistics Signal", "The Local Statistics Demo", "A Statistics That Grows", "A Statistics Query", "A Statistics Result", "A Statistics Limit", "A Statistics Report", "A Hundred Statisticses", "A Final Statistics", "Statistics Field Guide Index"];
   function fnv1a(s) {
     var h = 0x811c9dc5;
     for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
@@ -22,20 +22,22 @@
   }
   function generateRecord(seed) {
     var s = (seed === undefined || seed === null) ? 1 : seed;
-    var idx = fnv1a(SLUG + "|" + String(s)) % SEED_TITLES.length;
-    var title = SEED_TITLES[idx];
-    return { id: genId(s), slug: SLUG, title: "Generated: " + title,
-      record_kind: RECORD_KIND, src: "generated",
-      description: "A boundlessly generated record in the family of " + title + ", produced by the seeded generator for this database." };
+    var title = SEED_TITLES[Math.abs(fnv1a(SLUG + "|" + String(s))) % SEED_TITLES.length];
+    return { id: genId(s), slug: SLUG, record_kind: RECORD_KIND, title: title,
+      description: "A generated " + RECORD_KIND + ": " + title + ".",
+      src: "generated", seed: s };
   }
-  function generateBatch(n, seed) {
-    var out = [], count = Math.min(n || 1, MAX_BATCH);
-    for (var i = 0; i < count; i++) { out.push(generateRecord((seed || 1) + i)); }
+  function generateBatch(n, startSeed) {
+    var out = [], seen = {}, count = Math.min(n, MAX_BATCH), base = startSeed || 1;
+    for (var i = 0; i < count; i++) {
+      var rec = generateRecord(base + i);
+      if (!seen[rec.id]) { seen[rec.id] = true; out.push(rec); }
+    }
     return out;
   }
-  function searchRecords(q, pool) {
-    q = String(q || "").toLowerCase();
-    return (pool || SEED_TITLES).filter(function (t) { return t.toLowerCase().indexOf(q) !== -1; });
+  function searchRecords(q) {
+    var needle = String(q || "").toLowerCase();
+    return SEED_TITLES.filter(function (t) { return t.toLowerCase().indexOf(needle) !== -1; });
   }
   function validateRecord(rec) {
     var problems = [];

@@ -4,11 +4,11 @@
    src "generated" and are never presented as archive records. */
 (function (root) {
   var SLUG = "construction-calculator";
-  var PREFIX = "JAH-CONSR-";
-  var RECORD_KIND = "construction calculator record";
+  var PREFIX = "JAH-CCNB-";
+  var RECORD_KIND = "construction record";
   var HARD_STOP = 1000000000;
   var MAX_BATCH = 100;
-  var SEED_TITLES = ["How Much Concrete a Small Slab Needs", "Counting the Bricks for One Wall", "A Roof Area Turned Into Tiles Needed", "How Much Paint a Room Needs", "Counting the Floorboards for One Room", "A Fence Length Turned Into Posts and Panels", "How Much Gravel a Driveway Needs", "A Staircase Rise and Run Worked Out", "Concrete, Bricks, and Timber for One Extension", "A Roof Estimate That Includes Waste and Cuts", "Paint for a Whole House, Room by Room", "A Materials List for a Garden Shed", "Flooring for Rooms of Different Shapes", "A Fence Estimate Across Sloping Ground", "A Driveway Estimate With a Drainage Fall", "Comparing Two Wall Materials by Cost and Weight", "A Materials Estimate for a Two-Storey House", "A Construction Estimate That Adjusts for Waste", "A Load Estimate for a Beam Across a Room", "A Materials Schedule for a Whole Building", "A Construction Estimate With a Safety Margin", "Estimating Materials for a Building on a Hillside", "A Construction Calculator for a Whole City Block", "Construction Calculator Field Guide Index"];
+  var SEED_TITLES = ["What Construction Is", "A Construction Overview", "A Construction History", "A Construction Design", "A Construction Problem", "A Construction Solution", "The Construction Parts", "A Construction Measure", "A Construction Total", "A Construction Average", "A Construction Range", "A Construction List", "A Construction Route", "A Construction Check", "A Construction Signal", "The Local Construction Demo", "A Construction That Grows", "A Construction Query", "A Construction Result", "A Construction Limit", "A Construction Report", "A Hundred Constructions", "A Final Construction", "Construction Field Guide Index"];
   function fnv1a(s) {
     var h = 0x811c9dc5;
     for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
@@ -22,20 +22,22 @@
   }
   function generateRecord(seed) {
     var s = (seed === undefined || seed === null) ? 1 : seed;
-    var idx = fnv1a(SLUG + "|" + String(s)) % SEED_TITLES.length;
-    var title = SEED_TITLES[idx];
-    return { id: genId(s), slug: SLUG, title: "Generated: " + title,
-      record_kind: RECORD_KIND, src: "generated",
-      description: "A boundlessly generated record in the family of " + title + ", produced by the seeded generator for this database." };
+    var title = SEED_TITLES[Math.abs(fnv1a(SLUG + "|" + String(s))) % SEED_TITLES.length];
+    return { id: genId(s), slug: SLUG, record_kind: RECORD_KIND, title: title,
+      description: "A generated " + RECORD_KIND + ": " + title + ".",
+      src: "generated", seed: s };
   }
-  function generateBatch(n, seed) {
-    var out = [], count = Math.min(n || 1, MAX_BATCH);
-    for (var i = 0; i < count; i++) { out.push(generateRecord((seed || 1) + i)); }
+  function generateBatch(n, startSeed) {
+    var out = [], seen = {}, count = Math.min(n, MAX_BATCH), base = startSeed || 1;
+    for (var i = 0; i < count; i++) {
+      var rec = generateRecord(base + i);
+      if (!seen[rec.id]) { seen[rec.id] = true; out.push(rec); }
+    }
     return out;
   }
-  function searchRecords(q, pool) {
-    q = String(q || "").toLowerCase();
-    return (pool || SEED_TITLES).filter(function (t) { return t.toLowerCase().indexOf(q) !== -1; });
+  function searchRecords(q) {
+    var needle = String(q || "").toLowerCase();
+    return SEED_TITLES.filter(function (t) { return t.toLowerCase().indexOf(needle) !== -1; });
   }
   function validateRecord(rec) {
     var problems = [];

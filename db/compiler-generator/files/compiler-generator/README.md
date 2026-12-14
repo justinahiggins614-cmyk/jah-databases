@@ -1,4 +1,4 @@
-# Compiler Generator Database — files (compiler-generator)
+# Compiler Database — files (compiler-generator)
 
 - `demo-compiler-generator.py` — runnable demo program (run with `python3 demo-compiler-generator.py`).
 - `compiler-generator-sample.txt` — a plain-text sample of the database.

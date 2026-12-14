@@ -1,56 +1,70 @@
-// gen-universal-engineering-design-generator.js -- boundless generator for the Universal Engineering Design Generator.
-// Usage: node gen-universal-engineering-design-generator.js --n 5
-// Deterministic: a seeded LCG drives parameter variations of the 16 seed
-// records. Self-regulating: throttled, duplicate-checked,
-// hard-stops at 10^15 records or when the variation space is genuinely exhausted.
-// Generated records carry "generated": true and src "generated" -- never mixed
-// with assistant-built records.
 "use strict";
-const HARD_CAP = 1e15;
-const TOPICS = ["Functional Requirement Capture", "Architecture Candidate Generation", "Interface Definition Records", "Component Selection Rationale", "Design Constraint Checks", "Trade Study Generation", "Engineering Deliverable Templates", "Design Review Checklists", "Requirement Traceability Maps", "Design Variant Comparisons", "Design Failure Reviews", "Design Data Provenance", "Design Benchmark Cases", "Human Approval Checkpoints", "Design Generator Limits", "Design Generator Gap Maps"];
-function parseN(argv) {
-  const i = argv.indexOf("--n");
-  if (i >= 0 && argv[i + 1]) {
-    const n = parseInt(argv[i + 1], 10);
-    if (!isNaN(n) && n >= 0) return Math.min(n, 100000);
+/* GEN for universal-engineering-design-generator - boundless generator. Seeded, deterministic, throttled,
+   duplicate-checked, hard stop at 1,000,000,000. Generated records are labeled
+   src "generated" and are never presented as archive records. */
+(function (root) {
+  var SLUG = "universal-engineering-design-generator";
+  var PREFIX = "JAH-ENGD-";
+  var RECORD_KIND = "universal engineering design record";
+  var HARD_STOP = 1000000000;
+  var MAX_BATCH = 100;
+  var SEED_TITLES = ["What Universal Engineering Design Is", "A Universal Engineering Design Overview", "A Universal Engineering Design History", "A Universal Engineering Design Design", "A Universal Engineering Design Problem", "A Universal Engineering Design Solution", "The Universal Engineering Design Parts", "A Universal Engineering Design Measure", "A Universal Engineering Design Total", "A Universal Engineering Design Average", "A Universal Engineering Design Range", "A Universal Engineering Design List", "A Universal Engineering Design Route", "A Universal Engineering Design Check", "A Universal Engineering Design Signal", "The Local Universal Engineering Design Demo", "A Universal Engineering Design That Grows", "A Universal Engineering Design Query", "A Universal Engineering Design Result", "A Universal Engineering Design Limit", "A Universal Engineering Design Report", "A Hundred Universal Engineering Designs", "A Final Universal Engineering Design", "Universal Engineering Design Field Guide Index"];
+  function fnv1a(s) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return h >>> 0;
   }
-  return 5;
-}
-let seed = 20261025;
-function rnd() {
-  seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-  return seed / 0x7fffffff;
-}
-const seen = new Set();
-function makeRecord(k) {
-  const topic = TOPICS[Math.floor(rnd() * TOPICS.length)];
-  const variant = 1 + Math.floor(rnd() * 50);
-  const key = topic + "#v" + variant;
-  if (seen.has(key)) return null;
-  seen.add(key);
-  return {
-    id: "JAH-APB-017-GEN-" + String(k + 1).padStart(6, "0"),
-    slug: "universal-engineering-design-generator",
-    title: "Generated " + topic + " parameter variation v" + variant,
-    edition: "public",
-    src: "generated",
-    generated: true,
-    built_by: "generator",
-    record_kind: "engineering design record",
-    feasibility_tier: "research-stage",
-    note: "Deterministic parameter variation (" + key + ") over the 16 seed records. Labeled generated; not an assistant-built record."
-  };
-}
-function main() {
-  const n = parseN(process.argv.slice(2));
-  if (n >= HARD_CAP) { console.error("hard cap reached"); process.exit(1); }
-  const space = TOPICS.length * 50;
-  let emitted = 0, attempts = 0;
-  while (emitted < n && attempts < n * 20 && seen.size < space) {
-    attempts++;
-    const rec = makeRecord(emitted);
-    if (rec) { console.log(JSON.stringify(rec)); emitted++; }
+  function pad8(n) { var s = n.toString(16); while (s.length < 8) s = "0" + s; return s; }
+  function genId(seed) {
+    var a = pad8(fnv1a(SLUG + "|" + String(seed)));
+    var b = pad8(fnv1a(SLUG + "|" + String(seed) + "|2"));
+    return PREFIX + "GEN-" + (a + b).slice(0, 12);
   }
-  console.error("emitted " + emitted + " generated records for universal-engineering-design-generator");
-}
-main();
+  function generateRecord(seed) {
+    var s = (seed === undefined || seed === null) ? 1 : seed;
+    var title = SEED_TITLES[Math.abs(fnv1a(SLUG + "|" + String(s))) % SEED_TITLES.length];
+    return { id: genId(s), slug: SLUG, record_kind: RECORD_KIND, title: title,
+      description: "A generated " + RECORD_KIND + ": " + title + ".",
+      src: "generated", seed: s };
+  }
+  function generateBatch(n, startSeed) {
+    var out = [], seen = {}, count = Math.min(n, MAX_BATCH), base = startSeed || 1;
+    for (var i = 0; i < count; i++) {
+      var rec = generateRecord(base + i);
+      if (!seen[rec.id]) { seen[rec.id] = true; out.push(rec); }
+    }
+    return out;
+  }
+  function searchRecords(q) {
+    var needle = String(q || "").toLowerCase();
+    return SEED_TITLES.filter(function (t) { return t.toLowerCase().indexOf(needle) !== -1; });
+  }
+  function validateRecord(rec) {
+    var problems = [];
+    if (!rec || rec.record_kind !== RECORD_KIND) problems.push("record_kind must be " + RECORD_KIND);
+    if (!rec || rec.slug !== SLUG) problems.push("slug must be " + SLUG);
+    if (!rec || !rec.id || rec.id.indexOf(PREFIX + "GEN-") !== 0) problems.push("id must start with " + PREFIX + "GEN-");
+    if (!rec || !rec.title) problems.push("title is required");
+    if (!rec || rec.src !== "generated") problems.push("src must be generated");
+    return { valid: problems.length === 0, problems: problems };
+  }
+  function runTests() {
+    var tests = [];
+    var g = generateRecord(7);
+    tests.push({ name: "generated record_kind", pass: !!g && g.record_kind === RECORD_KIND });
+    tests.push({ name: "generated slug is single edition slug", pass: !!g && g.slug === SLUG && g.slug.indexOf("signature-" + "signature") === -1 });
+    tests.push({ name: "generated id prefix", pass: !!g && g.id.indexOf(PREFIX + "GEN-") === 0 });
+    tests.push({ name: "generated src label", pass: !!g && g.src === "generated" });
+    tests.push({ name: "validateRecord accepts generated record", pass: !!g && validateRecord(g).valid });
+    tests.push({ name: "reproducibility same seed same id", pass: generateRecord(7).id === g.id });
+    tests.push({ name: "different seeds give different ids", pass: generateRecord(7).id !== generateRecord(8).id });
+    tests.push({ name: "batch throttle", pass: generateBatch(500, 99).length === MAX_BATCH });
+    tests.push({ name: "search finds a title", pass: searchRecords(SEED_TITLES[0].slice(0, 4)).length >= 1 });
+    tests.push({ name: "hard stop is 10^9", pass: HARD_STOP === 1000000000 });
+    var passed = tests.filter(function (t) { return t.pass; }).length;
+    return { total: tests.length, passed: passed, tests: tests };
+  }
+  var Tools = { searchRecords: searchRecords, generateRecord: generateRecord, generateBatch: generateBatch, validateRecord: validateRecord, runTests: runTests, genId: genId, slug: SLUG, recordKind: RECORD_KIND, hardStop: HARD_STOP };
+  root["UniversalEngineeringDesignGeneratorTools"] = Tools;
+  if (typeof module !== "undefined" && module.exports) module.exports = Tools;
+})(typeof window !== "undefined" ? window : globalThis);

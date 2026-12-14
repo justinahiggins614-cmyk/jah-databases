@@ -4,11 +4,11 @@
    src "generated" and are never presented as archive records. */
 (function (root) {
   var SLUG = "business-plan-generator";
-  var PREFIX = "JAH-BPLN-";
-  var RECORD_KIND = "business plan generator record";
+  var PREFIX = "JAH-BUPL-";
+  var RECORD_KIND = "business plan record";
   var HARD_STOP = 1000000000;
   var MAX_BATCH = 100;
-  var SEED_TITLES = ["What a Business Plan Generator Is", "A Market Size", "A Price", "A Startup Cost", "A Monthly Cost", "A Break-Even", "A First Year", "A Team", "A Competitor Count", "A Goal", "A Milestone", "A Risk", "The Local Demo", "A Plan That Grows", "A Funding Ask", "A Profit Forecast", "A Cash Flow", "A Marketing Budget", "A Hiring Plan", "All Checks Pass", "A Hundred Customers", "A Final Plan", "A One-Page Plan", "Business Plan Generator Field Guide Index"];
+  var SEED_TITLES = ["What Business Plan Is", "A Business Plan Overview", "A Business Plan History", "A Business Plan Design", "A Business Plan Problem", "A Business Plan Solution", "The Business Plan Parts", "A Business Plan Measure", "A Business Plan Total", "A Business Plan Average", "A Business Plan Range", "A Business Plan List", "A Business Plan Route", "A Business Plan Check", "A Business Plan Signal", "The Local Business Plan Demo", "A Business Plan That Grows", "A Business Plan Query", "A Business Plan Result", "A Business Plan Limit", "A Business Plan Report", "A Hundred Business Plans", "A Final Business Plan", "Business Plan Field Guide Index"];
   function fnv1a(s) {
     var h = 0x811c9dc5;
     for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
@@ -22,20 +22,22 @@
   }
   function generateRecord(seed) {
     var s = (seed === undefined || seed === null) ? 1 : seed;
-    var idx = fnv1a(SLUG + "|" + String(s)) % SEED_TITLES.length;
-    var title = SEED_TITLES[idx];
-    return { id: genId(s), slug: SLUG, title: "Generated: " + title,
-      record_kind: RECORD_KIND, src: "generated",
-      description: "A boundlessly generated record in the family of " + title + ", produced by the seeded generator for this database." };
+    var title = SEED_TITLES[Math.abs(fnv1a(SLUG + "|" + String(s))) % SEED_TITLES.length];
+    return { id: genId(s), slug: SLUG, record_kind: RECORD_KIND, title: title,
+      description: "A generated " + RECORD_KIND + ": " + title + ".",
+      src: "generated", seed: s };
   }
-  function generateBatch(n, seed) {
-    var out = [], count = Math.min(n || 1, MAX_BATCH);
-    for (var i = 0; i < count; i++) { out.push(generateRecord((seed || 1) + i)); }
+  function generateBatch(n, startSeed) {
+    var out = [], seen = {}, count = Math.min(n, MAX_BATCH), base = startSeed || 1;
+    for (var i = 0; i < count; i++) {
+      var rec = generateRecord(base + i);
+      if (!seen[rec.id]) { seen[rec.id] = true; out.push(rec); }
+    }
     return out;
   }
-  function searchRecords(q, pool) {
-    q = String(q || "").toLowerCase();
-    return (pool || SEED_TITLES).filter(function (t) { return t.toLowerCase().indexOf(q) !== -1; });
+  function searchRecords(q) {
+    var needle = String(q || "").toLowerCase();
+    return SEED_TITLES.filter(function (t) { return t.toLowerCase().indexOf(needle) !== -1; });
   }
   function validateRecord(rec) {
     var problems = [];

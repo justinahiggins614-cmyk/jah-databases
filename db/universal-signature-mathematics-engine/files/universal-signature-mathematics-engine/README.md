@@ -1,0 +1,9 @@
+# Universal Signature Mathematics Engine — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-universal-signature-mathematics-engine.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: CA1103353A — Signature verification method and apparatus utilizing both acceleration and &hellip;
+
+Spec: JAH-SPEC-909508 — Signature Mathematics Database — Database Specification
+
+GAP: the linked patent is 'Signature verification method and apparatus utilizing both acceleration and &hellip;', not a universal signature mathematics engine, and the phrase 'signature mathematics' appears 0 times in the patent catalog; the phrase 'signature math' appears 0 times in the patent catalog; the word 'signature' appears 8 times in the patent catalog, in records about signature verification; the word 'mathematics' appears 0 times in the patent catalog; the word 'universal' appears 72 times in the patent catalog. The linked record is a signature verification method, the closest complete record to a universal signature mathematics engine, because it carries the word signature and verifies a signature, and Signature mathematics is the mathematics of signatures. The linked spec is 'Signature Mathematics Database — Database Specification', not a universal signature mathematics engine spec; the phrase 'signature mathematics' appears 1 time in the spec index, in this spec; the phrase 'signature math' appears 99 times in the spec index; the word 'mathematics' appears 144 times in the spec index. The linked spec is the Signature Mathematics database, the closest spec to a universal signature mathematics engine, because it is the Signature mathematics database itself.

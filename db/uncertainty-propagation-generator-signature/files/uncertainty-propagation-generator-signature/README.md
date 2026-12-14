@@ -1,0 +1,9 @@
+# Uncertainty Propagation Generator — Signature edition
+
+This generator produces approximations with error bounds. Run the demo with `python3 demo-uncertainty-propagation-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: US7467045B2 — Method for assessment of uncertainty and risk
+
+Spec: JAH-SPEC-966804 — The Probabilistic inference and uncertainty propagation Advanced Capability Database — Database Specification
+
+GAP: the linked patent is 'Method for assessment of uncertainty and risk', not an uncertainty propagation generator, and the phrase 'uncertainty propagation' appears zero times in the patent catalog; the word 'uncertainty' appears in one title in the patent catalog, in this record alone; the word 'propagation' appears in seventeen titles in the patent catalog, in records about wavefront propagation, fracture propagation and plant propagation. The linked record is a method for assessment of uncertainty and risk, the closest complete record to an uncertainty propagation generator, because it carries the word 'uncertainty'. The linked spec is 'The Probabilistic inference and uncertainty propagation Advanced Capability Database — Database Specification', not an uncertainty propagation generator spec; the phrase 'uncertainty propagation' appears in two titles in the spec index, in this spec and its Signature edition; the word 'uncertainty' appears in thirty nine titles in the spec index; the word 'propagation' appears in ten titles in the spec index. The linked spec is a probabilistic inference and uncertainty propagation capability database, the closest spec to an uncertainty propagation generator, because it carries the phrase 'uncertainty propagation'.

@@ -1,0 +1,7 @@
+# Universal AI Invention Architect Database — files (universal-ai-invention-architect)
+
+- `demo-universal-ai-invention-architect.py` — runnable demo program (run with `python3 demo-universal-ai-invention-architect.py`).
+- `universal-ai-invention-architect-sample.txt` — a plain-text sample of the database.
+- The full database is `data/universal-ai-invention-architect/index.jsonl.gz` (24 records).
+- The generator is `gen-universal-ai-invention-architect.js`; the generator website is `generator/`.
+- The two AI specs are `ai/website-ai.json` and `ai/thing-ai.json`.

@@ -1,0 +1,9 @@
+# Watershed Mathematics Generator — Public edition
+
+This generator produces exact results. Run the demo with `python3 demo-watershed-mathematics-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: KR20050090158A — A method for calculating the runoff of basin using the clipping of a digital &hellip;
+
+Spec: JAH-SPEC-928176 — The Watershed Management Database Database — Database Specification
+
+GAP: the linked patent is 'A method for calculating the runoff of basin using the clipping of a digital &hellip;', not a watershed mathematics generator, and the phrase 'watershed mathematics generator' appears zero times in the patent catalog; the word 'watershed' appears zero times in the patent catalog; the word 'drainage' appears in seventeen records in the patent catalog; the word 'catchment' appears zero times in the patent catalog; the word 'basin' appears in seven records in the patent catalog. The linked record is the only record in the catalog whose abstract mentions a target watershed, the closest complete record to a watershed mathematics generator, because it calculates runoff in a target watershed. The linked spec is 'The Watershed Management Database Database — Database Specification', not a watershed mathematics generator spec; the phrase 'watershed mathematics generator' appears zero times in the spec index; the word 'watershed' appears in four specs in the spec index; the word 'drainage' appears in eleven specs in the spec index; the word 'basin' appears in seventeen specs in the spec index. The linked spec is a watershed management database, the closest spec to a watershed mathematics generator, because watershed mathematics describes watersheds.

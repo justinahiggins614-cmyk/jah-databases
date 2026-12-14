@@ -1,5 +1,7 @@
-"""Demo program for the Compiler Generator Database (compiler-generator).
+"""Demo program for the Compiler Database (compiler-generator).
 Run: python3 demo-compiler-generator.py
 """
-rules = ["add", "sub", "mul"]
-print(f"The generator builds a compiler from {len(rules)} rules")
+subject = "Compiler"
+records = 24
+print(f"{subject}: {records} records, edition compiler-generator")
+print(f"First record: {'What Compiler Is'}")

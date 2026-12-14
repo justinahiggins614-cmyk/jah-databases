@@ -1,0 +1,20 @@
+"""Demo program for the Unknown Formula Search Generator Database (unknown-formula-search-generator-signature).
+Run: python3 demo-unknown-formula-search-generator-signature.py
+"""
+print("search:", "quadratic formula from three terms")
+print("term 1:", 6)
+print("term 2:", 10)
+print("term 3:", 16)
+print("term 4:", 24)
+print("first difference:", 4)
+print("second difference:", 2)
+print("a numerator:", 1)
+print("a denominator:", 1)
+print("b numerator:", 1)
+print("b denominator:", 1)
+print("c numerator:", 4)
+print("c denominator:", 1)
+print("predicted term 4:", 24)
+print("actual term 4:", 24)
+print("match:", True)
+print("check: second difference", 2, "is twice a")

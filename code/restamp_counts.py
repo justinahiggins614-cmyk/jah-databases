@@ -60,8 +60,9 @@ def load_json(path):
 
 
 def dump_canonical(data, raw):
-    """Re-dump in the file's own format (indent=1, trailing newline)."""
-    out = json.dumps(data, indent=1, ensure_ascii=False)
+    """Re-dump compact: manifest/api crossed GitHub's 100MB file limit at
+    indent=1 (2026-12-14, 86,774 databases); compact keeps them pushable."""
+    out = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
     out += "\n" if raw.endswith("\n") else ""
     if raw.endswith("\n") and not out.endswith("\n"):
         out += "\n"

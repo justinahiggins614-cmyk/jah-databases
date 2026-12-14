@@ -1,0 +1,9 @@
+# Temporal Interpolation Generator — Signature edition
+
+This generator produces approximations with error bounds. Run the demo with `python3 demo-temporal-interpolation-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
+
+Patent: WO1993015586A1 — A partial interpolation method and apparatus for frame rate conversion
+
+Spec: JAH-SPEC-928347 — Signature Frame Interpolation Database — Database Specification
+
+GAP: the linked patent is 'A partial interpolation method and apparatus for frame rate conversion', not a temporal interpolation generator, and the phrase 'temporal interpolation generator' appears zero times in the patent catalog; the phrase 'temporal interpolation' appears zero times in the patent catalog; the phrase 'interpolation' appears in seventeen records in the patent catalog; the word 'temporal' appears in two records in the patent catalog; the word 'interpolation' appears in seventeen records in the patent catalog. The linked record is an interpolation method for frame rate conversion, the closest complete record to a temporal interpolation generator, because it carries the word interpolation in its title and converts frame rates over time. The linked spec is 'Signature Frame Interpolation Database — Database Specification', not a temporal interpolation generator spec; the phrase 'temporal interpolation generator' appears zero times in the spec index; the phrase 'temporal interpolation' appears zero times in the spec index; the phrase 'interpolation' appears in seven specs in the spec index; the word 'temporal' appears in forty four specs in the spec index; the word 'interpolation' appears in seven specs in the spec index. The linked spec is a frame interpolation database, the closest spec to a temporal interpolation generator, because it carries the word interpolation in its title.

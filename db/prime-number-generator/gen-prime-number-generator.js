@@ -4,11 +4,11 @@
    src "generated" and are never presented as archive records. */
 (function (root) {
   var SLUG = "prime-number-generator";
-  var PREFIX = "JAH-PRIM-";
-  var RECORD_KIND = "prime number generator record";
+  var PREFIX = "JAH-PNUM-";
+  var RECORD_KIND = "prime number record";
   var HARD_STOP = 1000000000;
   var MAX_BATCH = 100;
-  var SEED_TITLES = ["What a Prime Number Generator Is", "The First Primes", "Two Is the Only Even Prime", "Thirteen Is Prime", "Counting Primes Below Thirty", "A Prime Gap", "Twin Primes", "Ninety-Seven Is Prime", "The Sieve", "Twenty-Nine Is Prime", "The Largest Prime Below One Hundred", "Adding the First Ten Primes", "Forty-One Is Prime", "A Product of Primes", "The Local Demo", "Two Primes", "Seventeen Is Prime", "A Mersenne Prime", "Fifty-Three Is Prime", "Primes Between Fifty and Sixty", "All Checks Pass", "The Hundredth Prime", "The Thousandth Prime", "Prime Number Generator Field Guide Index"];
+  var SEED_TITLES = ["What Prime Number Is", "A Prime Number Overview", "A Prime Number History", "A Prime Number Design", "A Prime Number Problem", "A Prime Number Solution", "The Prime Number Parts", "A Prime Number Measure", "A Prime Number Total", "A Prime Number Average", "A Prime Number Range", "A Prime Number List", "A Prime Number Route", "A Prime Number Check", "A Prime Number Signal", "The Local Prime Number Demo", "A Prime Number That Grows", "A Prime Number Query", "A Prime Number Result", "A Prime Number Limit", "A Prime Number Report", "A Hundred Prime Numbers", "A Final Prime Number", "Prime Number Field Guide Index"];
   function fnv1a(s) {
     var h = 0x811c9dc5;
     for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
@@ -22,20 +22,22 @@
   }
   function generateRecord(seed) {
     var s = (seed === undefined || seed === null) ? 1 : seed;
-    var idx = fnv1a(SLUG + "|" + String(s)) % SEED_TITLES.length;
-    var title = SEED_TITLES[idx];
-    return { id: genId(s), slug: SLUG, title: "Generated: " + title,
-      record_kind: RECORD_KIND, src: "generated",
-      description: "A boundlessly generated record in the family of " + title + ", produced by the seeded generator for this database." };
+    var title = SEED_TITLES[Math.abs(fnv1a(SLUG + "|" + String(s))) % SEED_TITLES.length];
+    return { id: genId(s), slug: SLUG, record_kind: RECORD_KIND, title: title,
+      description: "A generated " + RECORD_KIND + ": " + title + ".",
+      src: "generated", seed: s };
   }
-  function generateBatch(n, seed) {
-    var out = [], count = Math.min(n || 1, MAX_BATCH);
-    for (var i = 0; i < count; i++) { out.push(generateRecord((seed || 1) + i)); }
+  function generateBatch(n, startSeed) {
+    var out = [], seen = {}, count = Math.min(n, MAX_BATCH), base = startSeed || 1;
+    for (var i = 0; i < count; i++) {
+      var rec = generateRecord(base + i);
+      if (!seen[rec.id]) { seen[rec.id] = true; out.push(rec); }
+    }
     return out;
   }
-  function searchRecords(q, pool) {
-    q = String(q || "").toLowerCase();
-    return (pool || SEED_TITLES).filter(function (t) { return t.toLowerCase().indexOf(q) !== -1; });
+  function searchRecords(q) {
+    var needle = String(q || "").toLowerCase();
+    return SEED_TITLES.filter(function (t) { return t.toLowerCase().indexOf(needle) !== -1; });
   }
   function validateRecord(rec) {
     var problems = [];

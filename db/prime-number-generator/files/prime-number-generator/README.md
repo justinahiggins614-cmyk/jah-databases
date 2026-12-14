@@ -1,4 +1,4 @@
-# Prime Number Generator Database — files (prime-number-generator)
+# Prime Number Database — files (prime-number-generator)
 
 - `demo-prime-number-generator.py` — runnable demo program (run with `python3 demo-prime-number-generator.py`).
 - `prime-number-generator-sample.txt` — a plain-text sample of the database.

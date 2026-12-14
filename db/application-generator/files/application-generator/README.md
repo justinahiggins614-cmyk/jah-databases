@@ -1,4 +1,4 @@
-# Application Generator Database — files (application-generator)
+# Application Database — files (application-generator)
 
 - `demo-application-generator.py` — runnable demo program (run with `python3 demo-application-generator.py`).
 - `application-generator-sample.txt` — a plain-text sample of the database.

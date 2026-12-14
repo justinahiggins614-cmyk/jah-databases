@@ -4,11 +4,11 @@
    src "generated" and are never presented as archive records. */
 (function (root) {
   var SLUG = "application-generator-signature";
-  var PREFIX = "JAH-APPG-S-";
-  var RECORD_KIND = "application generator record";
+  var PREFIX = "JAH-PPLC-S-";
+  var RECORD_KIND = "application record";
   var HARD_STOP = 1000000000;
   var MAX_BATCH = 100;
-  var SEED_TITLES = ["What an Application Generator Is", "A Template", "A Field", "A Page", "A Total", "A Largest App", "An Average", "A Check", "A List", "A Double", "A Range", "A Sorted List", "The Local Demo", "A Generator That Grows", "A Name", "A Button", "A Limit", "A Report", "A Repeat", "All Checks Pass", "A Hundred Apps", "A Final Generation", "An Application Generator's Limit", "Application Generator Field Guide Index"];
+  var SEED_TITLES = ["What Application Is", "A Application Overview", "A Application History", "A Application Design", "A Application Problem", "A Application Solution", "The Application Parts", "A Application Measure", "A Application Total", "A Application Average", "A Application Range", "A Application List", "A Application Route", "A Application Check", "A Application Signal", "The Local Application Demo", "A Application That Grows", "A Application Query", "A Application Result", "A Application Limit", "A Application Report", "A Hundred Applications", "A Final Application", "Application Field Guide Index"];
   function fnv1a(s) {
     var h = 0x811c9dc5;
     for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
@@ -22,20 +22,22 @@
   }
   function generateRecord(seed) {
     var s = (seed === undefined || seed === null) ? 1 : seed;
-    var idx = fnv1a(SLUG + "|" + String(s)) % SEED_TITLES.length;
-    var title = SEED_TITLES[idx];
-    return { id: genId(s), slug: SLUG, title: "Generated: " + title,
-      record_kind: RECORD_KIND, src: "generated",
-      description: "A boundlessly generated record in the family of " + title + ", produced by the seeded generator for this database." };
+    var title = SEED_TITLES[Math.abs(fnv1a(SLUG + "|" + String(s))) % SEED_TITLES.length];
+    return { id: genId(s), slug: SLUG, record_kind: RECORD_KIND, title: title,
+      description: "A generated " + RECORD_KIND + ": " + title + ".",
+      src: "generated", seed: s };
   }
-  function generateBatch(n, seed) {
-    var out = [], count = Math.min(n || 1, MAX_BATCH);
-    for (var i = 0; i < count; i++) { out.push(generateRecord((seed || 1) + i)); }
+  function generateBatch(n, startSeed) {
+    var out = [], seen = {}, count = Math.min(n, MAX_BATCH), base = startSeed || 1;
+    for (var i = 0; i < count; i++) {
+      var rec = generateRecord(base + i);
+      if (!seen[rec.id]) { seen[rec.id] = true; out.push(rec); }
+    }
     return out;
   }
-  function searchRecords(q, pool) {
-    q = String(q || "").toLowerCase();
-    return (pool || SEED_TITLES).filter(function (t) { return t.toLowerCase().indexOf(q) !== -1; });
+  function searchRecords(q) {
+    var needle = String(q || "").toLowerCase();
+    return SEED_TITLES.filter(function (t) { return t.toLowerCase().indexOf(needle) !== -1; });
   }
   function validateRecord(rec) {
     var problems = [];

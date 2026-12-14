@@ -1,15 +1,7 @@
-"""Demo program for the Universal Technology Generator Database (universal-technology-generator).
+"""Demo program for the Universal Technology Database (universal-technology-generator).
 Run: python3 demo-universal-technology-generator.py
 """
-base = 154.0
-effort = 12.0
-risk = 0.10
-score = base + effort - risk * 100.0
-margin = score - 50.0
-print('base value:', base)
-print('effort units:', effort)
-print('risk factor:', risk)
-print('plan completeness score:', round(score, 2))
-print('margin over threshold:', round(margin, 2))
-print('passes threshold:', margin > 0)
-
+subject = "Universal Technology"
+records = 24
+print(f"{subject}: {records} records, edition universal-technology-generator")
+print(f"First record: {'What Universal Technology Is'}")
