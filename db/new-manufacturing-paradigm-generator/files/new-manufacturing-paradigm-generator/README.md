@@ -1,0 +1,7 @@
+# New Manufacturing Paradigm Generator Database — files (new-manufacturing-paradigm-generator)
+
+- `demo-new-manufacturing-paradigm-generator.py` — runnable demo program (run with `python3 demo-new-manufacturing-paradigm-generator.py`).
+- `new-manufacturing-paradigm-generator-sample.txt` — a plain-text sample of the database.
+- The full database is `data/new-manufacturing-paradigm-generator/index.jsonl.gz` (24 records).
+- The generator is `gen-new-manufacturing-paradigm-generator.js`; the generator website is `generator/`.
+- The two AI specs are `ai/website-ai.json` and `ai/thing-ai.json`.

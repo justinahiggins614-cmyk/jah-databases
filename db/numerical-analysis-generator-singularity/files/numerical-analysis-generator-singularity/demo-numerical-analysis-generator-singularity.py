@@ -1,0 +1,13 @@
+"""Demo program for the Numerical Analysis Generator Database (numerical-analysis-generator-singularity).
+Run: python3 demo-numerical-analysis-generator-singularity.py
+"""
+units = [339, 226, 113]
+total = sum(units)
+largest = max(units)
+average = total // 3
+share = largest * 100 // total
+print("The generator reads 3 figures")
+print(f"Core: {total} marks in total, largest {largest}, average {average}, share {share} percent")
+print("100 figures: 46 rich figures and 54 plain figures; 0 on a server")
+print("The generator reads 3 figures")
+

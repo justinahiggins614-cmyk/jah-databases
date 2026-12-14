@@ -1,0 +1,13 @@
+"""Demo program for the Multiplayer Party Game Generator Database (multiplayer-party-game-generator-singularity).
+Run: python3 demo-multiplayer-party-game-generator-singularity.py
+"""
+units = [294, 196, 98]
+total = sum(units)
+largest = max(units)
+average = total // 3
+share = largest * 100 // total
+print("The generator reads 3 parties")
+print(f"Core: {total} marks in total, largest {largest}, average {average}, share {share} percent")
+print("100 parties: 46 rich parties and 54 plain parties; 0 on a server")
+print("The generator reads 3 parties")
+
