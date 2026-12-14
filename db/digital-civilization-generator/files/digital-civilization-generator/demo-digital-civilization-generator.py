@@ -1,0 +1,13 @@
+"""Demo program for the Digital Civilization Generator Database (digital-civilization-generator).
+Run: python3 demo-digital-civilization-generator.py
+"""
+units = [276, 184, 92]
+total = sum(units)
+largest = max(units)
+average = total // 3
+share = largest * 100 // total
+print("The generator reads 3 civilizations")
+print(f"Core: {total} marks in total, largest {largest}, average {average}, share {share} percent")
+print("100 civilizations: 46 rich civilizations and 54 plain civilizations; 0 on a server")
+print("The generator reads 3 civilizations")
+

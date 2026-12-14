@@ -1,0 +1,13 @@
+"""Demo program for the Database Schema Generator Database (database-schema-generator-singularity).
+Run: python3 demo-database-schema-generator-singularity.py
+"""
+units = [312, 208, 104]
+total = sum(units)
+largest = max(units)
+average = total // 3
+share = largest * 100 // total
+print("The generator reads 3 schemas")
+print(f"Core: {total} marks in total, largest {largest}, average {average}, share {share} percent")
+print("100 schemas: 46 rich schemas and 54 plain schemas; 0 on a server")
+print("The generator reads 3 schemas")
+

@@ -1,0 +1,13 @@
+"""Demo program for the Code Repair Generator Database (code-repair-generator-signature).
+Run: python3 demo-code-repair-generator-signature.py
+"""
+units = [1050, 700, 350]
+total = sum(units)
+largest = max(units)
+average = total // 3
+share = largest * 100 // total
+print("The generator reads 3 repairs")
+print(f"Core: {total} marks in total, largest {largest}, average {average}, share {share} percent")
+print("100 repairs: 46 rich repairs and 54 plain repairs; 0 on a server")
+print("The generator reads 3 repairs")
+

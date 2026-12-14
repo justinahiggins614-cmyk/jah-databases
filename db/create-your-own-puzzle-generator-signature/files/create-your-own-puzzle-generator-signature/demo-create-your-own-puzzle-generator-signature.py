@@ -1,0 +1,13 @@
+"""Demo program for the Create Your Own Puzzle Generator Database (create-your-own-puzzle-generator-signature).
+Run: python3 demo-create-your-own-puzzle-generator-signature.py
+"""
+units = [294, 196, 98]
+total = sum(units)
+largest = max(units)
+average = total // 3
+share = largest * 100 // total
+print("The generator reads 3 puzzles")
+print(f"Core: {total} marks in total, largest {largest}, average {average}, share {share} percent")
+print("100 puzzles: 46 rich puzzles and 54 plain puzzles; 0 on a server")
+print("The generator reads 3 puzzles")
+
