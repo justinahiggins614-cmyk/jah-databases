@@ -1,0 +1,3 @@
+# GeForce RTX 5070 Ti Generator
+
+Boundless generator gen-nvidia-geforce-rtx-5070-ti.js. Deterministic, throttled, duplicate-checked, hard stop 1,000,000,000 per file. Generated records labeled simulated.
