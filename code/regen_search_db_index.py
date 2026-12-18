@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """Regenerate api/v1/search-db-index.json from data/manifest.json.
 
-The search index is the static client-side list of EVERY database in the
-live manifest: one entry per database, ordered by slug ascending. There was
+The search index is the static client-side METADATA list of EVERY database
+in the merged manifest: one entry per database (slug, name, tagline,
+record_count, ai_name — record text is NOT indexed), ordered by slug
+ascending. The live served copy can lag the merged manifest while GitHub
+Pages deploys catch up; counts are stamped with date, scope, and state.
+This script also writes api/v1/counts.json (tiny) so the Command Center
+never downloads the whole index just to show a number. There was
 no repo script for it (merges regenerated it ad hoc); this script is the
 procedure from now on, so a merge that adds databases can re-run it instead
 of leaving the index a merge behind.
@@ -33,6 +38,16 @@ except Exception:  # pragma: no cover
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANIFEST = os.path.join(ROOT, "data", "manifest.json")
 OUT = os.path.join(ROOT, "api", "v1", "search-db-index.json")
+COUNTS = os.path.join(ROOT, "api", "v1", "counts.json")
+NOTE = (
+    "Static client-side search index: one METADATA entry per database in "
+    "the merged manifest (slug, name, tagline, record_count, ai_name), "
+    "ordered by slug ascending. Record text is not in this index; "
+    "record-title search covers the 160-record pilot in "
+    "search-index.json only. The live served copy can lag the merged "
+    "manifest while GitHub Pages deploys catch up. No server: the search "
+    "page matches in the reader's browser. There is no live server "
+    "search API.")
 
 
 def main():
@@ -59,18 +74,36 @@ def main():
                           ["slug", "name", "tagline", "record_count",
                            "ai_name"]),
         "total_databases": len(rows),
-        "total_records": sum(e.get("record_count", 0) for e in dbs),
+        "total_records": sum((e.get("record_count") or 0) for e in dbs),
         "source": (f"data/manifest.json ({len(dbs):,} databases, "
                    f"{len(raw):,} bytes, sha256 "
                    f"{hashlib.sha256(raw).hexdigest()})"),
         "generated": today,
-        "note": old.get("note"),
+        "note": NOTE,
         "databases": rows,
     }
     blob = json.dumps(new, ensure_ascii=False,
                       separators=(",", ":")).encode("utf-8")
     with open(OUT, "wb") as f:
         f.write(blob)
+    counts = {}
+    if os.path.exists(COUNTS):
+        with open(COUNTS, encoding="utf-8") as f:
+            counts = json.load(f)
+    counts.update({
+        "generated": today,
+        "state": ("merged in repo; live served copy can lag until "
+                  "GitHub Pages deploys succeed"),
+        "scope": ("databases/records from data/manifest.json via "
+                  "api/v1/search-db-index.json; websites from "
+                  "all-websites.json"),
+        "databases": len(rows),
+        "records": new["total_records"],
+        "pilot_records": counts.get("pilot_records", 160),
+        "pilot_databases": counts.get("pilot_databases", 10),
+    })
+    with open(COUNTS, "w", encoding="utf-8") as f:
+        f.write(json.dumps(counts, indent=1) + "\n")
     print(f"STATUS: search-db-index regenerated — {len(rows):,} databases, "
           f"{new['total_records']:,} records, {len(blob):,} bytes")
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>JAH API v1 — Search (static)</title>
-<meta name="description" content="Static client-side search over the full database index (63,047 databases) plus the 160-record api/v1 pilot record index. No server: matching runs in the reader's browser.">
+<meta name="description" content="Static client-side search over database metadata (slug, name, tagline) for 87,356 databases in the merged manifest, plus record titles for a 160-record pilot subset only — not full record-text search. No server: matching runs in the reader's browser; the live served index can lag the merged manifest.">
 <style>body{font-family:system-ui,sans-serif;max-width:720px;margin:2em auto;padding:0 1em;line-height:1.5}code{background:#f0f0f0;padding:0 .2em}li{margin-bottom:.6em}h2{margin-top:1.5em}</style>
 </head>
 <body>
@@ -11,8 +11,15 @@
 <p>This is the static form of <code>GET /api/v1/search?q={text}&amp;cursor=page:&lt;n&gt;</code>.
 There is no server on GitHub Pages and no live server search API: this page matches your query
 in your browser over two files — <a href="search-db-index.json">search-db-index.json</a>
-(one entry per database in the live manifest: 63,047 databases, by slug, name, and tagline)
-and <a href="search-index.json">search-index.json</a> (160 pilot record titles, 10 databases).
+(one <b>metadata</b> entry per database in the merged manifest: 87,356 databases, stamped 2026-12-18,
+searched by slug, name, and tagline only — record text is <b>not</b> in this index)
+and <a href="search-index.json">search-index.json</a> (record <b>titles</b> for a pilot subset only:
+160 records across 10 databases). Honest coverage: database metadata = all merged databases;
+record titles = pilot subset; full record text = not searched here. The live served copy of the
+index can lag the merged manifest while GitHub Pages deploys catch up — the status line below
+reports the totals of the index your browser actually loaded. Add <code>&amp;websites=1</code>
+to also search website titles from <code>all-websites.json</code> (91,267 websites, merged,
+2026-12-17; an extra ~8.6 MB download, so it is opt-in).
 Text-only readers: fetch both files and match client-side
 (case-insensitive; every query word must appear in the searched text).</p>
 <form method="get" action="search">
@@ -32,12 +39,16 @@ use <code>?q={text}&amp;cursor=page:2</code> for the next page.</p></noscript>
 <p id="status"></p>
 <h2 id="db-heading" hidden>Databases</h2>
 <ol id="db-results"></ol>
-<h2 id="rec-heading" hidden>Pilot records</h2>
+<h2 id="rec-heading" hidden>Pilot records (titles only, 160-record subset)</h2>
 <ol id="rec-results"></ol>
+<pre id="record-text" hidden></pre>
+<h2 id="web-heading" hidden>Websites (titles, opt-in)</h2>
+<ol id="web-results"></ol>
 <p id="pages"></p>
-<p><small>Database search covers all 63,047 databases in the live manifest
-(source: <code>data/manifest.json</code>, 2026-11-18; index generated 2026-11-18, 15,517,163 bytes).
-Record search covers the 10 pilot databases' titles only (160 records).
+<p><small>Database metadata search covers all 87,356 databases in the merged manifest
+(source: <code>data/manifest.json</code>, stamped 2026-12-18; index generated 2026-12-18, 31,139,063 bytes;
+state: merged in the repo — the served copy may lag until Pages deploys succeed).
+Record search covers the 10 pilot databases' titles only (160 records), not record text.
 To read records outside the pilot, use the plain-text mirrors or the compressed indexes —
 see the <a href="../../docs/AI_ACCESS.md">AI access guide</a>.
 There is no live server search API; a hosted Worker API is blocked on Cloudflare sign-in.</small></p>
@@ -88,9 +99,12 @@ There is no live server search API; a hosted Worker API is blocked on Cloudflare
     if (page > totalPages) page = totalPages;
     var dbSlice = dbMatches.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
     var recSlice = recMatches.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-    status.textContent = dbTotal + ' database match(es) and ' + recTotal +
-      ' pilot-record match(es) for "' + q + '" — page ' + page + ' of ' + totalPages +
-      ' (page size 100 per section). Static client-side search over 63,047 databases + 160 pilot records; no server.';
+    status.textContent = dbTotal + ' database-metadata match(es) and ' + recTotal +
+      ' pilot-record-title match(es) for "' + q + '" — page ' + page + ' of ' + totalPages +
+      ' (page size 100 per section). Loaded index actually searched: ' +
+      (dbIdx.total_databases || (dbIdx.databases || []).length).toLocaleString('en-US') +
+      ' databases (generated ' + (dbIdx.generated || 'unknown date') + ') + ' +
+      (recIdx.records || []).length + ' pilot record titles; metadata/titles only, no server.';
     if (dbTotal) {
       document.getElementById('db-heading').hidden = false;
       dbSlice.forEach(function(e){
@@ -113,7 +127,8 @@ There is no live server search API; a hosted Worker API is blocked on Cloudflare
         var recordUrl = rec.file.replace(/\.json$/, '');
         li.innerHTML = '<b>' + esc(rec.title) + '</b> — ' + esc(rec.slug) +
           '<br><code>' + esc(rec.id) + '</code> · ' + esc(rec.code) + ' · ' + esc(rec.key) +
-          '<br><a href="' + esc(rec.file) + '">Record JSON</a> · <a href="' + esc(recordUrl) + '">Citable URL (no .json)</a>';
+          '<br><a href="' + esc(rec.file) + '">Record JSON</a> · <a href="' + esc(recordUrl) + '">Citable URL (no .json)</a>' +
+          ' · <button type="button" data-read="' + esc(rec.file) + '">Read record as text</button>';
         recList.appendChild(li);
       });
     } else {
@@ -124,6 +139,39 @@ There is no live server search API; a hosted Worker API is blocked on Cloudflare
     if (page > 1) nav.push('<a href="search?q=' + encodeURIComponent(q) + '&amp;cursor=page:' + (page - 1) + '">\u2190 prev (page:' + (page - 1) + ')</a>');
     if (page < totalPages) nav.push('<a href="search?q=' + encodeURIComponent(q) + '&amp;cursor=page:' + (page + 1) + '">next (page:' + (page + 1) + ') \u2192</a>');
     pages.innerHTML = nav.join(' · ');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-read]'), function(btn){
+      btn.addEventListener('click', function(){
+        var pre = document.getElementById('record-text');
+        pre.hidden = false; pre.textContent = 'Loading ' + btn.getAttribute('data-read') + ' …';
+        fetch(btn.getAttribute('data-read')).then(function(r){ return r.text(); })
+          .then(function(t){ pre.textContent = t; })
+          .catch(function(e){ pre.textContent = 'Could not load that record as text: ' + e.message; });
+      });
+    });
+    if (params.get('websites') === '1') {
+      fetch('../../all-websites.json').then(function(r){ return r.json(); }).then(function(web){
+        var webMatches = (web.sites || []).filter(function(s){
+          var hay = (s[0] + ' ' + s[1] + ' ' + s[2]).toLowerCase();
+          return tokens.every(function(t){ return hay.indexOf(t) >= 0; });
+        });
+        document.getElementById('web-heading').hidden = false;
+        var webList = document.getElementById('web-results');
+        if (!webMatches.length) {
+          var liw = document.createElement('li'); liw.textContent = 'No matching website titles.'; webList.appendChild(liw);
+        }
+        webMatches.slice(0, PAGE_SIZE).forEach(function(s){
+          var li = document.createElement('li');
+          li.innerHTML = '<b>' + esc(s[0]) + '</b> — ' + esc(s[2]) +
+            '<br><a href="../../' + esc(s[1]) + '">' + esc(s[1]) + '</a>';
+          webList.appendChild(li);
+        });
+        status.textContent += ' Websites: ' + webMatches.length + ' title match(es) in the loaded ' +
+          (web.total || (web.sites || []).length).toLocaleString('en-US') +
+          '-website index (generated ' + (web.generated || 'unknown date') + '), first ' + PAGE_SIZE + ' shown.';
+      }).catch(function(){
+        status.textContent += ' Websites index could not be loaded.';
+      });
+    }
   }).catch(function(){
     status.textContent = 'Could not load search-db-index.json or search-index.json. Fetch api/v1/search-db-index.json and api/v1/search-index.json directly and match client-side.';
   });
