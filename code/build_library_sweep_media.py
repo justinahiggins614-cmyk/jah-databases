@@ -393,26 +393,18 @@ def update_manifests(specs, counts):
     m['database_count'] = len(m['databases'])
     with open(mpath, 'w', encoding='utf-8') as f:
         json.dump(m, f, ensure_ascii=False, indent=1)
+    # api.json is a tiny pointer to data/manifest.json (2026-12-19):
+    # restamp its database_count only; never append a databases array.
     apath = os.path.join(ROOT, 'api.json')
-    with open(apath, encoding='utf-8') as f:
-        a = json.load(f)
-    aslugs = {d['slug'] for d in a['databases']}
-    for spec in specs:
-        if spec['slug'] in aslugs:
-            continue
-        a['databases'].append({
-            'slug': spec['slug'], 'name': spec['name'], 'tagline': spec['tagline'],
-            'record_kind': spec['record_kind'], 'id_prefix': spec['id_prefix'],
-            'ai_name': spec['ai_name'],
-            'page_url': BASE_URL + '/db/' + spec['slug'] + '/',
-            'index_files': [BASE_URL + '/data/' + spec['slug'] + '/index.jsonl.gz'],
-            'record_counts': {'data/' + spec['slug'] + '/index.jsonl.gz': counts[spec['slug']]},
-            'local_index': 'data/' + spec['slug'] + '/index.jsonl.gz',
-            'status': 'live',
-        })
-    a['database_count'] = len(a['databases'])
-    with open(apath, 'w', encoding='utf-8') as f:
-        json.dump(a, f, ensure_ascii=False, indent=1)
+    try:
+        with open(apath, encoding='utf-8') as f: a = json.load(f)
+        if 'databases' not in a:
+            a['database_count'] = len(m['databases'])
+            with open(apath, 'w', encoding='utf-8') as f:
+                json.dump(a, f, ensure_ascii=False, indent=1)
+                f.write(chr(10))
+    except Exception:
+        pass
     return len(m['databases'])
 
 # ---------------- spec helper ----------------

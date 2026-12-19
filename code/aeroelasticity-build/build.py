@@ -1614,7 +1614,7 @@ def main():
     entries_m = [base.manifest_entry(s, len(built[s])) for s in built]
     base.update_json_list(os.path.join(REPO, "data", "manifest.json"), entries_m)
     entries_a = [base.api_entry(s, len(built[s])) for s in built]
-    base.update_json_list(os.path.join(REPO, "api.json"), entries_a)
+    # api.json is a tiny pointer to data/manifest.json (2026-12-19); manifest append above is the catalog write.
     print("manifest + api.json: appended %d databases, %d records" % (len(built), total))
     print("NEXT: run python3 code/restamp_counts.py, then commit + push.")
     return 0

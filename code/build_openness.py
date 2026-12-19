@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Build the root-level openness files for JAH Data Bases.
 
-Regenerates: robots.txt, sitemap.xml, llms.txt, api.json
+Regenerates: robots.txt, sitemap.xml, llms.txt, api.json (tiny pointer to
+ data/manifest.json, the full catalog; api.json carries no databases array)
 Everything is derived from data/manifest.json + a live scan of data/,
 so newly added databases are picked up automatically.
 
 Run: python3 code/build_openness.py
 """
-import json, gzip, os, re, datetime, xml.sax.saxutils as sax
+import json, gzip, hashlib, os, re, datetime, xml.sax.saxutils as sax
 
 BASE = "https://justinahiggins614-cmyk.github.io/jah-databases"
 TODAY = datetime.date.today().isoformat()
@@ -145,14 +146,16 @@ def build_llms(df, counts):
     L.append("2. **Archive indexes**: each database keeps its index file(s) in")
     L.append("   `data/<slug>/`. `.gz` files are gzip-compressed newline-delimited JSON —")
     L.append("   one record per line. Plain `.json` indexes are ordinary JSON.")
-    L.append("   (Index paths per database are listed in api.json and below.)")
+    L.append("   (Index paths per database are listed in data/manifest.json and below.)")
     L.append("3. **Deterministic generator**: `core/jahdb.js` exposes the JAHDB generator")
     L.append("   engine. Any record N can be reproduced from its seed — the million-record")
     L.append("   archives are fully addressable without storing every file.")
     L.append("4. **Per-record pages**: every database page (`db/<slug>/`) supports the")
     L.append("   `?record=<id>` deep link, e.g. `db/patents/?record=JAH-PAT-000123`.")
-    L.append("5. **Full manifest map**: `api.json` at the root lists every database with")
+    L.append("5. **Full manifest map**: `data/manifest.json` lists every database with")
     L.append("   page URL, index file URLs, record kind, and record counts.")
+    L.append("   `api.json` at the root is a tiny pointer to it: database_count plus")
+    L.append("   the manifest path/URL, byte size, and sha256. Follow the pointer.")
     L.append("")
     L.append("## The databases")
     L.append("")
@@ -170,7 +173,7 @@ def build_llms(df, counts):
     L.append("## Project-level files")
     L.append("")
     L.append(f"- Manifest: {url('data/manifest.json')}")
-    L.append(f"- API catalog: {url('api.json')}")
+    L.append(f"- API pointer (follow to manifest): {url('api.json')}")
     L.append(f"- Sitemap: {url('sitemap.xml')}")
     L.append(f"- Engine: {url('core/jahdb.js')}")
     L.append("- Reading guide: docs/AI_ACCESS.md")
@@ -179,26 +182,25 @@ def build_llms(df, counts):
 
 
 def build_api(df, counts):
-    dbs = []
-    for x in DBS:
-        slug = x["slug"]
-        idx = index_for(slug)
-        dbs.append({
-            "slug": slug,
-            "name": x["name"],
-            "tagline": x.get("tagline", ""),
-            "record_kind": x.get("record_kind", "records"),
-            "id_prefix": x.get("id_prefix", ""),
-            "ai_name": x.get("ai_name", ""),
-            "page_url": url(f"db/{slug}/"),
-            "index_files": [url(p) for p in idx],
-            "record_counts": {p: counts[p] for p in idx if p in counts},
-            "status": x.get("status", "live"),
-        })
+    """Tiny pointer only. The full catalog is data/manifest.json; never
+    regenerate a databases array here (that was a 98 MB duplicate)."""
+    mpath = os.path.join(ROOT, "data", "manifest.json")
+    h = hashlib.sha256()
+    with open(mpath, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
     return {
         "project": "JAH Data Bases",
         "tagline": "Public, open databases — every record readable by any AI or bot.",
-        "database_count": len(dbs),
+        "database_count": len(DBS),
+        "catalog": "data/manifest.json",
+        "manifest": url("data/manifest.json"),
+        "manifest_path": "data/manifest.json",
+        "manifest_bytes": os.path.getsize(mpath),
+        "manifest_sha256": h.hexdigest(),
+        "generated": TODAY,
+        "note": "api.json is a pointer. The full catalog of every database "
+                "is data/manifest.json; fetch that file for the databases array.",
         "open_policy": {
             "login_required": False,
             "api_key_required": False,
@@ -214,7 +216,6 @@ def build_api(df, counts):
             "ai_access_guide": url("docs/AI_ACCESS.md"),
             "limits_guide": url("docs/LIMITS.md"),
         },
-        "databases": dbs,
     }
 
 

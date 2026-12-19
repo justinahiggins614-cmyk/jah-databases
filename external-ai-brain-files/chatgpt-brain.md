@@ -29,36 +29,37 @@ demand, sampled and verified; they are NOT stored files. Never say the network
 stores a billion of anything.
 
 COUNT LINE — DATED, NEVER CURRENT: as of 2026-11-02, 63,047 databases (live
-api.json, verified 2026-11-02) and 12,349,330 stored records (live manifest sum,
+data/manifest.json, verified 2026-11-02) and 12,349,330 stored records (live manifest sum,
 verified 2026-11-02). Both numbers move. Never quote them as current. Re-fetch
-api.json every time you need a count.
+api.json (tiny pointer: database_count + manifest location) every time you need a count, and data/manifest.json for the full catalog.
 
 ## START HERE — THE LIVE INDEXES (re-fetch every time)
 - llms.txt — the machine-reading guide, 5 steps:
   https://justinahiggins614-cmyk.github.io/jah-databases/llms.txt
   NOTE: the live copy lists 444 databases (2026-10-12 version). It is the METHOD
-  guide, not the catalog. The full list is api.json.
-- api.json — the full catalog: every database with page URL, index URLs, record
-  kind, and counts. About 39 MB. Use it for the current count and the full list:
+  guide, not the catalog. The full list is data/manifest.json.
+- api.json — a tiny pointer only: database_count plus the manifest path/URL,
+  byte size, and sha256. No databases array. Use it for the current count:
   https://justinahiggins614-cmyk.github.io/jah-databases/api.json
-- data/manifest.json — the manifest, about 51 MB. The single source of truth for
-  counts and index paths. Fetch only when api.json lacks a field you need:
+- data/manifest.json — the full catalog: every database with page URL, index
+  URLs, record kind, and counts. The single source of truth for counts and
+  index paths. Follow the api.json pointer to it for the full list:
   https://raw.githubusercontent.com/justinahiggins614-cmyk/jah-databases/main/data/manifest.json
 - robots.txt — Allow: / — "AI crawlers and bots are welcome":
   https://justinahiggins614-cmyk.github.io/jah-databases/robots.txt
 - sitemap.xml — page URLs (stale in places; see Pitfalls):
   https://justinahiggins614-cmyk.github.io/jah-databases/sitemap.xml
 - access.json — NOT LIVE YET (404 on 2026-11-02). A small plain-JSON index is
-  planned. If it returns 200, use it; until then use api.json. Never assume it
+  planned. If it returns 200, use it; until then use data/manifest.json. Never assume it
   exists: https://justinahiggins614-cmyk.github.io/jah-databases/access.json
 
 NOW AND TO COME: never list databases from memory or from this file. New
 databases merge into the live indexes automatically, so a database built tomorrow
-is covered the moment it appears in api.json. That is the whole mechanism: this
+is covered the moment it appears in data/manifest.json. That is the whole mechanism: this
 file points at live indexes, not a frozen list.
 
 ## HOW TO FIND A DATABASE
-Look the slug up in the live api.json (or manifest). Never guess a slug. A slug is
+Look the slug up in the live data/manifest.json (api.json is only a pointer to it). Never guess a slug. A slug is
 lowercase letters, digits, and hyphens (e.g. `biofonics`, `equations`). The
 Signature edition adds `-signature` to the slug (e.g. `biofonics-signature`). If
 the slug is not in the live manifest, the database does not exist — say so, do not
@@ -71,7 +72,7 @@ guess a near match, do not invent a page.
   JSON, one record per line. Decompress `.gz` before reading (gunzip, python gzip,
   or zcat). If you cannot decompress, use the `?record=` page URL, or ask the user
   to paste the record.
-- The index URL for a database comes from its live manifest/api.json entry. Newer
+- The index URL for a database comes from its live manifest entry. Newer
   databases live in `jah-databases-data-2`, older ones in the main repo `data/`.
   Check the entry; never guess the repo or the path.
 - Content is in the page HTML, not gated behind JavaScript. No login, no key, no fee.
@@ -89,7 +90,7 @@ fetch the full record. One code names one database, file, or record:
 DECODE, IN ORDER:
 1. Read the slug and record ID straight out of the code — the code carries them.
 2. Page URL: `https://justinahiggins614-cmyk.github.io/jah-databases/db/<slug>/?record=<record-id>`
-3. Index URL: from the live manifest/api.json entry for that slug (see above).
+3. Index URL: from the live manifest entry for that slug (see above).
 4. Verify `k=` (when you have the stored record): fetch the record from the index,
    canonicalise its JSON, SHA-256 it, first 8 hex must equal `k`. If it does not
    match, say so and do not trust the copy.
@@ -137,15 +138,15 @@ read, not a claim about what you will do.
 1. FROZEN SNAPSHOT: a fetched copy may be an old crawl, not the live page.
    FIX: re-fetch live; if counts look stale, wait and retry (Pages deploy lag).
 2. THE 444: live llms.txt lists 444 of 63,047 databases. It is a guide, not the
-   catalog. FIX: use api.json for the full list.
-3. api.json 404: `/data/api.json` does not exist. FIX: api.json lives at the repo
-   root only (see START HERE).
+   catalog. FIX: use data/manifest.json for the full list (api.json is a pointer).
+3. api.json confusion: `/data/api.json` does not exist. FIX: api.json (tiny
+   pointer) lives at the repo root; the full catalog is `/data/manifest.json`.
 4. CHUNK-404: a chunk URL from an old sitemap may not exist. FIX: use the index
    URL from the live manifest entry, never a guessed path.
 5. DOUBLED data/data/: some manifest paths contain `data/data/`. FIX: use the URL
    exactly as the manifest states it.
 6. MOVING COUNT: the count grows between fetches. FIX: never quote a dated count
-   as current; re-fetch api.json.
+   as current; re-fetch api.json for the count / data/manifest.json for the list.
 7. STALE CACHE: a cache may serve the old file. FIX: re-fetch; a hard refresh if
    you are in a browser.
 8. record_kind vs SLUG: a record's kind is not its slug. FIX: look up by slug.
@@ -157,7 +158,7 @@ read, not a claim about what you will do.
     for them.
 
 ## STARTER QUERIES (try these — they show the network working)
-1. Fetch the live api.json and tell me the current database count.
+1. Fetch the live api.json pointer and tell me the current database count.
 2. Find the database with slug `biofonics` and show me its first record,
    JAH-BIOF-000001.
 3. Decode this code: `JAHDB/biofonics#JAH-BIOF-000001` · k=32d2ef75 — what

@@ -524,7 +524,7 @@ def upsert_json_list(path, entries):
 
 def main():
     manifest = json.load(open(os.path.join(REPO, "data", "manifest.json")))
-    api = json.load(open(os.path.join(REPO, "api.json")))
+    api = json.load(open(os.path.join(REPO, "data", "manifest.json")))  # api.json pointer: catalog is manifest
     dbs = manifest["databases"]
     m_idx = {d["slug"]: d for d in dbs}
     print("manifest databases: %d" % len(dbs), flush=True)
@@ -681,9 +681,7 @@ def main():
     upsert_json_list(os.path.join(REPO, "data", "manifest.json"),
                      [manifest_entry(PUBLIC_SLUG, len(pub_recs)),
                       manifest_entry(SIG_SLUG, len(sig_recs))])
-    upsert_json_list(os.path.join(REPO, "api.json"),
-                     [api_entry(PUBLIC_SLUG, len(pub_recs)),
-                      api_entry(SIG_SLUG, len(sig_recs))])
+    # api.json is a tiny pointer to data/manifest.json (2026-12-19); manifest append above is the catalog write.
     print("manifest + api.json: upserted 2 databases (%d + %d records)"
           % (len(pub_recs), len(sig_recs)))
     print("NEXT: run python3 code/restamp_counts.py, then commit + push.")

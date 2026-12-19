@@ -96,7 +96,7 @@ NEWCAT_KEYS = {cat for (cat, *_rest) in NEWCATS}
 
 def file_records():
     manifest = json.load(open(os.path.join(REPO, "data", "manifest.json")))
-    api = json.load(open(os.path.join(REPO, "api.json")))
+    api = json.load(open(os.path.join(REPO, "data", "manifest.json")))  # api.json pointer: catalog is manifest
     m_idx = {d["slug"]: d for d in manifest["databases"]}
     a_idx = {d["slug"]: d for d in api["databases"]}
     filed = []
@@ -182,9 +182,7 @@ def file_records():
     with open(os.path.join(REPO, "data", "manifest.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=1, ensure_ascii=False)
         f.write("\n")
-    with open(os.path.join(REPO, "api.json"), "w", encoding="utf-8") as f:
-        json.dump(api, f, indent=1, ensure_ascii=False)
-        f.write("\n")
+    # api.json is a tiny pointer to data/manifest.json (2026-12-19); manifest append above is the catalog write. No api write-back.
     print("filed %d records into %d databases; url fixes: %s"
           % (len(filed), len({t for t, _, _ in filed}), fixed), flush=True)
     return filed, progs
@@ -370,7 +368,7 @@ def main():
     entries_m = [manifest_entry(s, len(built[s])) for s in built]
     update_json_list(os.path.join(REPO, "data", "manifest.json"), entries_m)
     entries_a = [api_entry(s, len(built[s])) for s in built]
-    update_json_list(os.path.join(REPO, "api.json"), entries_a)
+    # api.json is a tiny pointer to data/manifest.json (2026-12-19); manifest append above is the catalog write.
     print("manifest + api.json: appended %d databases, %d records" % (len(built), total))
     print("filed records: %d" % len(filed))
     print("NEXT: run python3 code/restamp_counts.py, then commit + push.")

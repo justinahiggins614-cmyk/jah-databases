@@ -18,7 +18,7 @@ Base URL: `https://justinahiggins614-cmyk.github.io/jah-databases`
 - Start at `/data/registry/registry.json` — the paginated registry index (63,047 databases, 49 shards).
 - Walk the pages: `/data/pages/page-001.json` through `/data/pages/page-631.json`, 100 databases per page (last page 47). Each page lists slugs and names plus `next_page` / `next_cursor`, so a reader can stop and resume.
 - Need a database's full record? Each page entry names its shard (`shards/manifest-shard-NNN.json` under `/data/registry/`), which carries the complete manifest entry — fetch one shard (under 1 MB) instead of the whole manifest.
-- The full files still exist — `/data/manifest.json` (50,845,023 bytes) and `/api.json` (39,221,262 bytes) — but you do not need them for discovery.
+- The full catalog file still exists — `/data/manifest.json` — but you do not need it for discovery. `/api.json` is now a tiny pointer to it (database_count, manifest path/URL, byte size, sha256; no databases array).
 
 ## Reading a compressed index (curl + python)
 
@@ -41,11 +41,14 @@ zcat patents.idx.json.gz | wc -l
 
 ## Reading the machine-readable catalog
 
-`/api.json` lists every database with its page URL, index file URLs, record kind,
-and row counts where available — built for AI agents to traverse programmatically:
+`/data/manifest.json` lists every database with its page URL, index file URLs,
+record kind, and row counts where available — built for AI agents to traverse
+programmatically. `/api.json` is a tiny pointer to it: fetch api.json for the
+database_count and manifest location, then follow the pointer to the manifest
+for the databases array.
 
 ```bash
-curl -s https://justinahiggins614-cmyk.github.io/jah-databases/api.json | python3 -c "
+curl -s https://justinahiggins614-cmyk.github.io/jah-databases/data/manifest.json | python3 -c "
 import json, sys
 d = json.load(sys.stdin)
 for b in d['databases']:
@@ -77,7 +80,8 @@ ID prefixes per database are in `/data/manifest.json` (`id_prefix`).
 > `https://justinahiggins614-cmyk.github.io/jah-databases/llms.txt`
 > It lists all 87356 databases with page URLs and index file URLs.
 > (count re-stamped from data/manifest.json by code/restamp_counts.py)
-> Fetch `api.json` at the same base for the machine-readable catalog.
+> Fetch `api.json` at the same base for the count and pointer, then
+> `data/manifest.json` for the full machine-readable catalog.
 > Every `.gz` index is gzip-compressed newline-delimited JSON, one record per line.
 > Per-record pages: `/db/<slug>/?record=<id>`. No key or login is ever needed.
 
@@ -86,8 +90,8 @@ ID prefixes per database are in `/data/manifest.json` (`id_prefix`).
 - `/robots.txt` — all crawlers allowed, sitemap declared
 - `/sitemap.xml` — every database page and every data file
 - `/llms.txt` — llmstxt.org-style map for LLMs
-- `/api.json` — machine-readable catalog of all 87356 databases
-- `/data/manifest.json` — the database catalog itself
+- `/api.json` — tiny pointer: database_count + manifest path/URL, byte size, sha256
+- `/data/manifest.json` — the full database catalog itself (all 87356 databases)
 
 ## Record API (api/v1) — one record as ordinary JSON
 

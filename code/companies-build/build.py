@@ -504,14 +504,14 @@ def main():
     entries_a = [nb.api_entry(s, len(built[s])) for s in built]
     for e in entries_a:
         e["source"] = DBCFG[e["slug"]]["source"]
-    api_before = {d["slug"] for d in json.load(open(os.path.join(REPO, "api.json")))["databases"]}
-    nb.update_json_list(os.path.join(REPO, "api.json"), entries_a)
-    api_after = {d["slug"] for d in json.load(open(os.path.join(REPO, "api.json")))["databases"]}
+    api_before = {d["slug"] for d in json.load(open(os.path.join(REPO, "data", "manifest.json")))["databases"]}
+    # api.json is a tiny pointer to data/manifest.json (2026-12-19); manifest append above is the catalog write.
+    api_after = {d["slug"] for d in json.load(open(os.path.join(REPO, "data", "manifest.json")))["databases"]}
     print("manifest: +%d, api.json: +%d" % (len(man_after - man_before), len(api_after - api_before)), flush=True)
 
     # ---- enrich the 24 existing stub DBs in place (local data)
     man = json.load(open(os.path.join(REPO, "data", "manifest.json")))
-    api = json.load(open(os.path.join(REPO, "api.json")))
+    api = json.load(open(os.path.join(REPO, "data", "manifest.json")))  # api.json pointer: catalog is manifest
     man_by_slug = {d["slug"]: d for d in man["databases"]}
     api_by_slug = {d["slug"]: d for d in api["databases"]}
     enriched = 0
@@ -556,9 +556,7 @@ def main():
     with open(os.path.join(REPO, "data", "manifest.json"), "w", encoding="utf-8") as f:
         json.dump(man, f, indent=1, ensure_ascii=False)
         f.write("\n")
-    with open(os.path.join(REPO, "api.json"), "w", encoding="utf-8") as f:
-        json.dump(api, f, indent=1, ensure_ascii=False)
-        f.write("\n")
+    # api.json is a tiny pointer to data/manifest.json (2026-12-19); manifest append above is the catalog write. No api write-back.
     print("enrichment: %d records added across 24 stub DBs" % enriched, flush=True)
     print("NEXT: run python3 code/restamp_counts.py, then commit + push.")
     return 0

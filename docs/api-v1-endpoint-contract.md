@@ -18,6 +18,11 @@ truth). Manifest count verified unchanged from the Lane C build
 (63,047), so no regeneration for count reasons was needed; the package
 was regenerated only for the real host + the Lane B pagination.
 
+**Pointer update 2026-12-19:** root `api.json` is now a tiny pointer to
+`data/manifest.json` (database_count, manifest path/URL, byte size,
+sha256; no databases array). The full catalog is `data/manifest.json`.
+The version pin above is the dated 2026-11-12 snapshot, kept as history.
+
 ## Why this exists
 
 Verified 2026-11-02: a text-fetch reader (e.g. an outside AI) **cannot**
@@ -101,7 +106,8 @@ Pagination per §Pagination below. Static form returns all 16 on one page
 Paginated list of database summaries `{slug, name, record_count,
 record_kind}`. Pilot scope: the staged list covers the 10 pilot
 databases on one page; the full list is 63,047 entries and lives in
-the manifest / `api.json` and the Lane B sharded registry. The Worker
+the manifest (`data/manifest.json`; root `api.json` is only a pointer to it)
+and the Lane B sharded registry. The Worker
 serving the full list is a later phase, not this deploy.
 
 ### 5. Search — `GET /api/v1/search?q={text}`
