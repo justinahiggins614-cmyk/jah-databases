@@ -1,6 +1,6 @@
 # JAH Databases — Project Three
 
-88154 connected databases, 88154 boundless generators, 88154 archive-aware AIs.
+88256 connected databases, 88256 boundless generators, 88256 archive-aware AIs.
 (Property of Justin Addam Higgins (JAH). Counts are re-stamped from
 `data/manifest.json` by `code/restamp_counts.py` whenever the manifest grows.)
 
@@ -33,8 +33,8 @@ files); navigation is separate.
 
 ## Layout
 
-- `index.html` — hub front door, 88154 database cards.
-- `data/manifest.json` — the 88154-database registry (slug, name, source repo,
+- `index.html` — hub front door, 88256 database cards.
+- `data/manifest.json` — the 88256-database registry (slug, name, source repo,
   index/chunk paths, id prefix, AI name, status).
 - `core/jahdb.js` — shared framework (manifest, PRNG, emblems, gz fetch,
   generator registry, cross-db sampling, sessions, archive-aware AI).
