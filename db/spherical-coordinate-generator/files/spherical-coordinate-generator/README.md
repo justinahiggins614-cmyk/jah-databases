@@ -1,9 +1,0 @@
-# Spherical Coordinate Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-spherical-coordinate-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: AU2002100001A4 — Method for production of spherical nickel hydroxide for rechargeable nickel- &hellip;
-
-Spec: JAH-SPEC-919399 — The Identity Coordinate Database — Database Specification
-
-GAP: the linked patent is 'Method for production of spherical nickel hydroxide for rechargeable nickel- &hellip;', not a spherical coordinate generator, and the phrase 'spherical coordinate generator' appears zero times in the patent catalog; the phrase 'spherical coordinate' appears zero times in the patent catalog; the phrase 'spherical' appears in thirty one records in the patent catalog; the word 'spherical' appears in twenty five records in the patent catalog; the word 'coordinate' appears in twelve records in the patent catalog. The linked record is a method for production of spherical nickel hydroxide, the closest complete record to a spherical coordinate generator, because it carries the word spherical in its title. The linked spec is 'The Identity Coordinate Database — Database Specification', not a spherical coordinate generator spec; the phrase 'spherical coordinate generator' appears zero times in the spec index; the phrase 'spherical coordinate' appears zero times in the spec index; the phrase 'spherical' appears in five specs in the spec index; the word 'spherical' appears in zero specs in the spec index; the word 'coordinate' appears in ten specs in the spec index. The linked spec is an identity coordinate database, the closest spec to a spherical coordinate generator, because it carries the word coordinate in its title.

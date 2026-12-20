@@ -1,9 +1,0 @@
-# Astrophysical Mathematics Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-astrophysical-mathematics-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: WO2015120074A1 — Photonic synthesis of large aperture telescopes from multi-telescope arrays
-
-Spec: JAH-SPEC-926420 — The Astronomical Object Catalog Database — Database Specification
-
-GAP: the linked patent is 'Photonic synthesis of large aperture telescopes from multi-telescope arrays', not an astrophysical mathematics generator, and the phrase 'astrophysical generator' appears zero times in the patent catalog; the word 'astrophysical' appears zero times in the patent catalog; the word 'astronomical' appears zero times in the patent catalog; the word 'celestial' appears zero times in the patent catalog; the word 'telescope' appears two times in the patent catalog, in this record and a wet cornea telescope. The linked record synthesises large aperture telescopes, the closest complete record to an astrophysical mathematics generator, because telescopes are the instruments of astrophysics and their apertures are computed mathematically. The linked spec is 'The Astronomical Object Catalog Database — Database Specification', not an astrophysical mathematics generator spec; the phrase 'astrophysical generator' appears zero times in the spec index; the word 'astronomical' appears twelve times in the spec index, in this spec and its Signature edition and in astronomical clock and data reduction specs. The linked spec is an astronomical object catalog, the closest spec to an astrophysical mathematics generator, because astronomy is the observational side of astrophysics.

@@ -1,9 +1,0 @@
-# Best-Case Analysis Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-best-case-analysis-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CN111310914A — Driving state analysis method using neural network algorithm and computer &hellip;
-
-Spec: JAH-SPEC-913724 — Algorithm Complexity and Performance Bounds Database — Database Specification
-
-GAP: the linked patent is 'Driving state analysis method using neural network algorithm and computer &hellip;', not a best-case analysis generator, and the phrase 'best-case analysis generator' appears zero times in the patent catalog; the phrase 'best case' appears zero times in the patent catalog; the word 'best' appears in four records in the patent catalog; the word 'analysis' appears in two hundred nineteen records in the patent catalog; the word 'algorithm' appears in twenty one records in the patent catalog. The linked record is a driving state analysis method using a neural network algorithm, the closest complete record to a best-case analysis generator, because it analyses an algorithm. The linked spec is 'Algorithm Complexity and Performance Bounds Database — Database Specification', not a best-case analysis generator spec; the phrase 'best-case analysis generator' appears zero times in the spec index; the word 'best' appears in twenty three specs in the spec index; the word 'analysis' appears in two thousand four hundred sixty seven specs in the spec index; the word 'algorithm' appears in seventy three specs in the spec index. The linked spec is an algorithm complexity and performance bounds database, the closest spec to a best-case analysis generator, because best-case analysis bounds algorithm performance.

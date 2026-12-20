@@ -1,9 +1,0 @@
-# Optimal Portfolio Allocation Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-optimal-portfolio-allocation-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: US20170270610A1 — Portfolio Management
-
-Spec: JAH-SPEC-921314 — The Investment Portfolio Trackers Database — Database Specification
-
-GAP: the linked patent is 'Portfolio Management', not an optimal portfolio allocation generator, and the phrase 'optimal portfolio allocation generator' appears zero times in the patent catalog; the phrase 'optimal portfolio allocation' appears zero times in the patent catalog; the phrase 'portfolio allocation' appears zero times in the patent catalog; the word 'portfolio' appears in 2 records in the patent catalog; the word 'allocation' appears in 16 records in the patent catalog; the word 'optimal' appears in 13 records in the patent catalog. The linked record is portfolio management, the closest complete record to an optimal portfolio allocation generator, because it carries the word portfolio in its title. The linked spec is 'The Investment Portfolio Trackers Database — Database Specification', not an optimal portfolio allocation generator spec; the phrase 'optimal portfolio allocation generator' appears zero times in the spec index; the phrase 'optimal portfolio allocation' appears zero times in the spec index; the phrase 'portfolio allocation' appears zero times in the spec index; the word 'portfolio' appears in 10 specs in the spec index; the word 'allocation' appears in 21 specs in the spec index; the word 'optimal' appears in 1 spec in the spec index. The linked spec is an investment portfolio trackers database, the closest spec to an optimal portfolio allocation generator, because it tracks investment portfolios.

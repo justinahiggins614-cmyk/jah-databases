@@ -1,9 +1,0 @@
-# Formal Mathematics Archive Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-formal-mathematics-archive-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: FR2491652A1 — DEVICE FOR PERFORMING A MATHEMATICAL OPERATION AND DIFFERENT APPLICATIONS THEREOF
-
-Spec: JAH-SPEC-927036 — The Formal Specification Database Database — Database Specification
-
-GAP: the linked patent is 'DEVICE FOR PERFORMING A MATHEMATICAL OPERATION AND DIFFERENT APPLICATIONS THEREOF', not a formal mathematics archive generator, and the phrase 'formal mathematics archive' appears zero times in the patent catalog; the word 'formal' appears one time in patent titles, in a purification method record, and the word 'mathematical' appears three times in patent titles, in this record and in records about unsolved mathematical problems and mathematical relationships; the word 'archive' appears one time in patent titles. The linked record performs a mathematical operation, the closest complete record to a formal mathematics archive generator, because it is one of only three records carrying the word mathematical and a formal mathematics archive holds formal mathematical records. The linked spec is 'The Formal Specification Database Database — Database Specification', not a formal mathematics archive generator spec; the phrase 'formal mathematics archive' appears zero times in the spec index; the word 'formal' appears twenty four times in the spec index and the word 'archive' appears three hundred ninety two times in the spec index. The linked spec is a formal specification database, the closest spec to a formal mathematics archive generator, because a formal mathematics archive holds formal specifications.

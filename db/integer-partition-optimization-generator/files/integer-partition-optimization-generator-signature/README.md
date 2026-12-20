@@ -1,9 +1,0 @@
-# Integer Partition Optimization Generator — Signature edition
-
-This generator produces approximations with error bounds. Run the demo with `python3 demo-integer-partition-optimization-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CN105847828B — A Parallel Implementation Method of Reference Block Pixel Update for Integer &hellip;
-
-Spec: JAH-SPEC-926085 — AI Build Tool: Mixed-Integer Optimization Solver — Signature Edition — Database Specification
-
-GAP: the linked patent is 'A Parallel Implementation Method of Reference Block Pixel Update for Integer &hellip;', not an integer partition optimization generator, and the phrase 'integer partition optimization generator' appears zero times in the patent catalog; the word 'integer' appears four times in the patent catalog; the word 'partition' appears thirteen times in the patent catalog; the word 'optimization' appears thirty eight times in the patent catalog. The linked record is a parallel implementation method for integer pixel updates, the closest complete record to an integer partition optimization generator, because it carries the word integer in its title. The linked spec is 'AI Build Tool: Mixed-Integer Optimization Solver — Signature Edition — Database Specification', not an integer partition optimization generator spec; the phrase 'integer partition optimization generator' appears zero times in the spec index; the word 'integer' appears three times in the spec index; the word 'partition' appears twenty nine times in the spec index; the word 'optimization' appears one thousand seven hundred thirty nine times in the spec index. The linked spec is a mixed-integer optimization solver, the closest spec to an integer partition optimization generator, because it carries the words integer and optimization in its title.

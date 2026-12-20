@@ -1,9 +1,0 @@
-# Systems Biology Mathematics Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-systems-biology-mathematics-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: AU1030683A — Video display systems
-
-Spec: JAH-SPEC-913738 — Biology and Systems Biology Database — Database Specification
-
-GAP: the linked patent is 'Video display systems', not a systems biology mathematics generator, and the phrase 'systems biology mathematics' appears zero times in the patent catalog; the phrase 'systems biology' appears zero times in the patent catalog; the word 'systems' appears in eight hundred seven titles in the patent catalog; the word 'biology' appears in two titles in the patent catalog; the word 'mathematics' appears in zero titles in the patent catalog. The linked record is about video display systems, the closest complete record to a systems biology mathematics generator, because it carries the word 'systems'. The linked spec is 'Biology and Systems Biology Database — Database Specification', not a systems biology mathematics generator spec; the phrase 'systems biology mathematics' appears zero times in the spec index; the phrase 'systems biology' appears in four titles in the spec index, in this spec and its Signature edition and in the fundamentals of systems biology spec and its Signature edition; the word 'systems' appears in one thousand five hundred twenty two titles in the spec index; the word 'biology' appears in two hundred twelve titles in the spec index; the word 'mathematics' appears in one hundred forty four titles in the spec index. The linked spec is a biology and systems biology database, the closest spec to a systems biology mathematics generator, because it carries the phrase 'systems biology'.

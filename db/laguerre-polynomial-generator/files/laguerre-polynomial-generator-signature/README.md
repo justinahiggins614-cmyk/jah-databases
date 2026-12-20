@@ -1,9 +1,0 @@
-# Laguerre Polynomial Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-laguerre-polynomial-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: US20110176744A1 — Apparatus and method for image interpolation using anisotropic gaussian filter
-
-Spec: JAH-SPEC-916279 — Signature Laser Database — JAH Databases — Database Specification
-
-GAP: the linked patent is 'Apparatus and method for image interpolation using anisotropic gaussian filter', not a Laguerre polynomial generator, and the phrase 'laguerre polynomial generator' appears zero times in the patent catalog; the word 'laguerre' appears zero times in the patent catalog; the word 'gaussian' appears in one record in the patent catalog; the word 'laser' appears in one hundred ninety one records in the patent catalog; the word 'beam' appears in one hundred eighteen records in the patent catalog. The linked record is the only record in the catalog carrying the word gaussian in its title, the closest complete record to a Laguerre polynomial generator, because Laguerre polynomials give the Laguerre-Gaussian laser beam modes. The linked spec is 'Signature Laser Database — JAH Databases — Database Specification', not a Laguerre polynomial generator spec; the phrase 'laguerre polynomial generator' appears zero times in the spec index; the word 'laguerre' appears zero times in the spec index; the word 'gaussian' appears zero times in the spec index; the word 'laser' appears in five hundred sixty five specs in the spec index. The linked spec is a laser database, the closest spec to a Laguerre polynomial generator, because Laguerre polynomials describe laser beam modes.

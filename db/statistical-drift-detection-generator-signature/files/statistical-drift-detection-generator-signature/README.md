@@ -1,9 +1,0 @@
-# Statistical Drift Detection Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-statistical-drift-detection-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: AU8179994A — Guar as drift control agent
-
-Spec: JAH-SPEC-927902 — The Sensor Drift Detection Database Database — Database Specification
-
-GAP: the linked patent is 'Guar as drift control agent', not a statistical drift detection generator, and the phrase 'statistical drift detection generator' appears zero times in the patent catalog; the phrase 'drift detection' appears zero times in the patent catalog; the word 'statistical' appears in five records in the patent catalog; the word 'drift' appears in eight records in the patent catalog; the word 'detection' appears in six hundred fifty nine records in the patent catalog. The linked record is a drift control agent, the closest complete record to a statistical drift detection generator, because it carries the word drift in its title. The linked spec is 'The Sensor Drift Detection Database Database — Database Specification', not a statistical drift detection generator spec; the phrase 'statistical drift detection generator' appears zero times in the spec index; the phrase 'drift detection' appears in two specs in the spec index, in the titles, the linked record being one of them; the word 'statistical' appears in eighteen specs in the spec index; the word 'drift' appears in ninety five specs in the spec index; the word 'detection' appears in two thousand four hundred ninety seven specs in the spec index. The linked spec is a sensor drift detection database, the closest spec to a statistical drift detection generator, because it carries the phrase drift detection in its title.

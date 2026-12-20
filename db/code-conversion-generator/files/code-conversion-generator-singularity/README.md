@@ -1,7 +1,0 @@
-# Code Conversion Generator Database — files (code-conversion-generator-singularity)
-
-- `demo-code-conversion-generator-singularity.py` — runnable demo program (run with `python3 demo-code-conversion-generator-singularity.py`).
-- `code-conversion-generator-singularity-sample.txt` — a plain-text sample of the database.
-- The full database is `data/code-conversion-generator-singularity/index.jsonl.gz` (24 records).
-- The generator is `gen-code-conversion-generator-singularity.js`; the generator website is `generator-singularity/`.
-- The two AI specs are `ai/singularity/website-ai.json` and `ai/singularity/thing-ai.json`.

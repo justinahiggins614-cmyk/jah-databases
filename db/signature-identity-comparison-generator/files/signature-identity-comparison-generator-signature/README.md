@@ -1,9 +1,0 @@
-# Signature Identity Comparison Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-signature-identity-comparison-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CA2936810C — Device, system and method of mobile identity verification
-
-Spec: JAH-SPEC-927191 — The Signature Identity Authentication Database Database — Database Specification
-
-GAP: the linked patent is 'Device, system and method of mobile identity verification', not a signature identity comparison generator, and the phrase 'signature identity' appears 0 times in the patent catalog; the phrase 'identity comparison' appears 0 times in the patent catalog; the word 'identity' appears 33 times in the patent catalog; the word 'comparison' appears 4 times in the patent catalog; the word 'signature' appears 8 times in the patent catalog. The linked record is a device, system and method of mobile identity verification, the closest complete record to a signature identity comparison generator, because it carries the word identity and verifies an identity, and comparing identities is identity verification. The linked spec is 'The Signature Identity Authentication Database Database — Database Specification', not a signature identity comparison generator spec; the phrase 'signature identity' appears 7 times in the spec index, in signature identity databases; the phrase 'identity comparison' appears 0 times in the spec index; the word 'identity' appears 79 times in the spec index; the word 'comparison' appears 77 times in the spec index. The linked spec is a signature identity authentication database, the closest spec to a signature identity comparison generator, because it carries the phrase signature identity and authenticating an identity compares it against a record.

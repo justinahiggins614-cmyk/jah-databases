@@ -1,9 +1,0 @@
-# Geostatistics Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-geostatistics-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CN111204696A — An impact extrusion repair device for geological exploration components
-
-Spec: JAH-SPEC-911806 — The Geological Subsurface Data Database — Database Specification
-
-GAP: the linked patent is 'An impact extrusion repair device for geological exploration components', not a geostatistics generator, and the phrase 'geostatistics' appears zero times in the patent catalog; the word 'geostatistical' appears zero times in the patent catalog; the word 'kriging' appears zero times in the patent catalog; the word 'geological' appears five times in the patent catalog, in records about geological exploration, geological disasters and geological environments. The linked record is an impact extrusion repair device for geological exploration components, the closest complete record to a geostatistics generator, because it carries the word geological, and geostatistics is the statistics of geological data. The linked spec is 'The Geological Subsurface Data Database — Database Specification', not a geostatistics generator spec; the phrase 'geostatistics' appears zero times in the spec index; the word 'geostatistical' appears zero times in the spec index; the word 'kriging' appears zero times in the spec index; the word 'geological' appears twenty one times in the spec index, in this spec and its Signature edition and geological engineer and technician specs. The linked spec is a geological subsurface data database, the closest spec to a geostatistics generator, because geostatistics analyses geological subsurface data.

@@ -1,7 +1,0 @@
-# Binary Manifold Generator Database — files (binary-manifold-generator-signature)
-
-- `demo-binary-manifold-generator-signature.py` — runnable demo program (run with `python3 demo-binary-manifold-generator-signature.py`).
-- `binary-manifold-generator-signature-sample.txt` — a plain-text sample of the database.
-- The full database is `data/binary-manifold-generator-signature/index.jsonl.gz` (24 records).
-- The generator is `gen-binary-manifold-generator-signature.js`; the generator website is `generator-signature/`.
-- The two AI specs are `ai-signature/website-ai.json` and `ai-signature/thing-ai.json`.

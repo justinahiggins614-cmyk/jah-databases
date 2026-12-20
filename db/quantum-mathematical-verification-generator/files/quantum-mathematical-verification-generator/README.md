@@ -1,9 +1,0 @@
-# Quantum Mathematical Verification Generator — Public edition
-
-This generator produces formally verified proofs. Run the demo with `python3 demo-quantum-mathematical-verification-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: JPH11327122A — Mask data comparison / verification device, mask data comparison / verification &hellip;
-
-Spec: JAH-SPEC-871935 — Verification toolkit for model serving using gossip protocols — Verification array Prime Line V6
-
-GAP: the linked patent is 'Mask data comparison / verification device, mask data comparison / verification &hellip;', not a quantum mathematical verification generator, and the phrase 'quantum mathematical verification generator' appears zero times in the patent catalog; the word 'quantum' appears thirty six times in the patent catalog; the word 'verification' appears thirty one times in the patent catalog; no record in the patent catalog carries both words. The linked record is a mask data comparison and verification device, the closest complete record to a quantum mathematical verification generator, because it carries the word verification twice in its title. The linked spec is 'Verification toolkit for model serving using gossip protocols — Verification array Prime Line V6', not a quantum mathematical verification generator spec; the phrase 'quantum mathematical verification generator' appears zero times in the spec index; the word 'quantum' appears four hundred twenty eight times in the spec index; the word 'verification' appears three hundred fourteen times in the spec index. The linked spec is a verification toolkit, the closest spec to a quantum mathematical verification generator, because it carries the word verification twice in its title.

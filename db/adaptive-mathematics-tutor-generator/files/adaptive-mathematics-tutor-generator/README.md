@@ -1,9 +1,0 @@
-# Adaptive Mathematics Tutor Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-adaptive-mathematics-tutor-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CN114680466A — Intelligent music learning and training device
-
-Spec: JAH-SPEC-964735 — The Adaptive Tutor Strategy Database — Database Specification
-
-GAP: the linked patent is 'Intelligent music learning and training device', not an adaptive mathematics tutor generator, and the phrase 'adaptive tutor' appears zero times in the patent catalog and two times in the spec index; the phrase 'adaptive tutoring' appears zero times in the patent catalog and zero times in the spec index; the phrase 'intelligent tutoring' appears zero times in the patent catalog and zero times in the spec index; the phrase 'tutoring system' appears zero times in the patent catalog; the word 'tutor' appears zero times in the patent catalog; the word 'tutoring' appears zero times in the patent catalog; the word 'adaptive' appears seventy eight times in the patent catalog, none of them a tutor; the word 'learning' appears forty seven times in the patent catalog. The linked record is a learning and training device, the closest complete record to an adaptive mathematics tutor generator, because it is a device that teaches and trains, the function this generator performs adaptively. The linked spec is 'The Adaptive Tutor Strategy Database — Database Specification', not an adaptive mathematics tutor generator spec; the linked spec is an adaptive tutor strategy database, the closest spec to an adaptive mathematics tutor generator, because it carries the phrase adaptive tutor itself.

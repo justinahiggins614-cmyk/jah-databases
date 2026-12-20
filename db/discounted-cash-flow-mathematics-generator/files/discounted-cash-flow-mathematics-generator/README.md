@@ -1,9 +1,0 @@
-# Discounted Cash Flow Mathematics Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-discounted-cash-flow-mathematics-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: US20090030789A1 — System and Method for Locating Rewards and Discounts in E-Commerce
-
-Spec: JAH-SPEC-926095 — AI Build Tool: Cash Flow Modeler — Signature Edition — Database Specification
-
-GAP: the linked patent is 'System and Method for Locating Rewards and Discounts in E-Commerce', not a discounted cash flow mathematics generator, and the phrase 'discounted cash flow' appears zero times in the patent catalog and zero times in the spec index; the phrase 'cash flow' appears zero times in the patent catalog and four times in the spec index; the phrase 'net present value' appears zero times in the patent catalog and zero times in the spec index; the phrase 'present value' appears zero times in the patent catalog; the word 'discounted' appears zero times in the patent catalog; the word 'discount' appears one time in the patent catalog and eight times in the spec index. No patent carries any cash flow phrase at all. The linked record is the only patent carrying the word discount, the closest complete record to a discounted cash flow mathematics generator, because discounting is the operation this generator applies to every cash flow. The linked spec is 'AI Build Tool: Cash Flow Modeler — Signature Edition — Database Specification', not a discounted cash flow mathematics generator spec; the linked spec is a cash flow modeler, the closest spec to a discounted cash flow mathematics generator, because it models cash flows, the quantities this generator discounts. This patent is also linked by item 700, because it is the only patent in the catalog carrying the word discount.

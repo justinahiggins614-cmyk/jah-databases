@@ -1,9 +1,0 @@
-# Geometric Measure Theory Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-geometric-measure-theory-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: US6670945B1 — Volume integral type multi-directional input apparatus
-
-Spec: JAH-SPEC-911195 — The Specialized Data, Measurement and Metrology Databases Database — Database Specification
-
-GAP: the linked patent is 'Volume integral type multi-directional input apparatus', not a geometric measure theory generator, and the phrase 'geometric measure theory' appears zero times in the patent catalog; the phrase 'measure theory' appears zero times in the patent catalog; the word 'measure' appears one hundred seventy times in the patent catalog, in records about measurement, measures and measured quantities. The linked record is a volume integral type input apparatus, the closest complete record to a geometric measure theory generator, because a volume integral is a measure of a geometric set, and geometric measure theory studies measures of geometric sets. The linked spec is 'The Specialized Data, Measurement and Metrology Databases Database — Database Specification', not a geometric measure theory generator spec; the phrase 'geometric measure theory' appears zero times in the spec index; the phrase 'measure theory' appears zero times in the spec index; the word 'measure' appears seventy eight times in the spec index, in measurement and metrology databases and word records about measure. The linked spec is a measurement and metrology databases database, the closest spec to a geometric measure theory generator, because geometric measure theory is the mathematics of measuring geometric sets.

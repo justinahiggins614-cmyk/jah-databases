@@ -1,9 +1,0 @@
-# Machine Learning Mathematics Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-machine-learning-mathematics-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CN117692250A — Network traffic abnormality detection method based on machine learning
-
-Spec: JAH-SPEC-909822 — Signature Machine Learning Database — Database Specification
-
-GAP: the linked patent is 'Network traffic abnormality detection method based on machine learning', not a machine learning mathematics generator, and the phrase 'machine learning mathematics' appears zero times in the patent catalog; the phrase 'machine learning' appears in 11 records in the patent catalog; the word 'machine' appears in 1154 records in the patent catalog; the word 'learning' appears in 47 records in the patent catalog; the word 'mathematics' appears zero times in the patent catalog. The linked record carries the phrase machine learning in its title, the closest complete record to a machine learning mathematics generator, because it is a machine learning method. The linked spec is 'Signature Machine Learning Database — Database Specification', not a machine learning mathematics generator spec; the phrase 'machine learning mathematics' appears zero times in the spec index; the phrase 'machine learning' appears in 10 specs in the spec index; the word 'machine' appears in 249 specs in the spec index; the word 'learning' appears in 764 specs in the spec index; the word 'mathematics' appears in 144 specs in the spec index. The linked spec is a machine learning database, the closest spec to a machine learning mathematics generator, because machine learning mathematics is computed over machine learning data.

@@ -1,9 +1,0 @@
-# Mathematical Genomics Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-mathematical-genomics-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: AU2002219546A1 — Detection of genetic polymorphisms in genes associated with pharmacogenomics
-
-Spec: JAH-SPEC-862071 — Genomics array for optical tracking using welded frames
-
-GAP: the linked patent is 'Detection of genetic polymorphisms in genes associated with pharmacogenomics', not a mathematical genomics generator, and the phrase 'mathematical genomics' appears zero times in the patent catalog; the phrase 'genomics' appears in two titles in the patent catalog, in records about detection of genetic polymorphisms in genes associated with pharmacogenomics; the word 'mathematical' appears in three titles in the patent catalog; the word 'genomics' appears in zero titles in the patent catalog as a standalone word. The linked record is about detection of genetic polymorphisms in genes associated with pharmacogenomics, the closest complete record to a mathematical genomics generator, because it carries the phrase 'genomics'. The linked spec is 'Genomics array for optical tracking using welded frames', not a mathematical genomics generator spec; the phrase 'mathematical genomics' appears zero times in the spec index; the phrase 'genomics' appears in two hundred seventy titles in the spec index; the word 'mathematical' appears in forty two titles in the spec index; the word 'genomics' appears in two hundred seventy titles in the spec index. The linked spec is a genomics array for optical tracking, the closest spec to a mathematical genomics generator, because it carries the phrase 'genomics'.

@@ -1,9 +1,0 @@
-# Hidden Relationship Discovery Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-hidden-relationship-discovery-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: JP2000075890A — Learning method of hidden markov model and voice recognition system
-
-Spec: JAH-SPEC-911910 — The Character Relationship Web Database — Database Specification
-
-GAP: the linked patent is 'Learning method of hidden markov model and voice recognition system', not a hidden relationship discovery generator, and the phrase 'hidden relationship discovery generator' appears zero times in the patent catalog; the phrase 'hidden relationship' appears zero times in the patent catalog; the word 'relationship' appears in five records in the patent catalog; the word 'hidden' appears in fourteen records in the patent catalog; the word 'discovery' appears in fifteen records in the patent catalog. The linked record is a hidden Markov model learning method, the closest complete record to a hidden relationship discovery generator, because a hidden Markov model discovers hidden relationships in data. The linked spec is 'The Character Relationship Web Database — Database Specification', not a hidden relationship discovery generator spec; the phrase 'hidden relationship discovery generator' appears zero times in the spec index; the phrase 'hidden relationship' appears zero times in the spec index; the word 'relationship' appears in thirty four specs in the spec index; the word 'hidden' appears in thirteen specs in the spec index; the word 'discovery' appears in one hundred eighty six specs in the spec index. The linked spec is a character relationship web database, the closest spec to a hidden relationship discovery generator, because it maps a web of relationships.

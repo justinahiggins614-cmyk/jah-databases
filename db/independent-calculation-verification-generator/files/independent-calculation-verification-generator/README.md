@@ -1,9 +1,0 @@
-# Independent Calculation Verification Generator — Public edition
-
-This generator produces formally verified proofs. Run the demo with `python3 demo-independent-calculation-verification-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: EP0006419B1 — Signature verification and authentication system
-
-Spec: JAH-SPEC-927212 — The Independent Verification Database Database — Database Specification
-
-GAP: the linked patent is 'Signature verification and authentication system', not an independent calculation verification generator, and the phrase 'independent calculation verification generator' appears zero times in the patent catalog; the word 'verification' appears in 30 patent titles, in records about signature verification, identity verification and correctness verification; the phrase 'independent verification' appears zero times in the patent catalog. The linked record verifies signatures, the closest complete record to an independent calculation verification generator, because verification by an independent check is the operation the generator performs. The linked spec is 'The Independent Verification Database Database — Database Specification', not an independent calculation verification generator spec; the phrase 'independent calculation verification generator' appears zero times in the spec index; the phrase 'independent verification' appears in 6 spec titles. The linked spec is an independent verification database, the closest spec to an independent calculation verification generator, because independent verification is the operation the generator performs. A binary Signature is a data representation; it does not by itself establish cryptographic ownership, legal title, or identity authentication.

@@ -1,9 +1,0 @@
-# Sparse Matrix Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-sparse-matrix-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: GB2476800A — Sparse matrix vector multiplier using a bit map of non-zero elements to control &hellip;
-
-Spec: JAH-SPEC-862124 — All math fields toolkit for data deduplication using sparse expert routing
-
-GAP: the linked patent is 'Sparse matrix vector multiplier using a bit map of non-zero elements to control &hellip;', not a sparse matrix generator, and the phrase 'sparse matrix generator' appears zero times in the patent catalog; the phrase 'sparse matrix' appears in one record in the patent catalog, in the title, the linked record being that record; the word 'sparse' appears in four records in the patent catalog; the word 'matrix' appears in one hundred two records in the patent catalog. The linked record is a sparse matrix vector multiplier, the closest complete record to a sparse matrix generator, because it carries the phrase sparse matrix in its title. The linked spec is 'All math fields toolkit for data deduplication using sparse expert routing', not a sparse matrix generator spec; the phrase 'sparse matrix generator' appears zero times in the spec index; the phrase 'sparse matrix' appears zero times in the spec index; the word 'sparse' appears in seven hundred forty one specs in the spec index; the word 'matrix' appears in twenty five specs in the spec index; no spec title carries both the words sparse and matrix. The linked spec is a math fields toolkit using sparse expert routing, the closest spec to a sparse matrix generator, because it carries the word sparse in its title and is a mathematics toolkit.

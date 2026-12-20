@@ -1,9 +1,0 @@
-# Engineering Tolerance Analysis Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-engineering-tolerance-analysis-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: US7012585B2 — OLED apparatus having improved fault tolerance
-
-Spec: JAH-SPEC-868789 — Tolerance analyzer for language translation using reservoir sampling (Hash Edition) (Rev 2)
-
-GAP: the linked patent is 'OLED apparatus having improved fault tolerance', not an engineering tolerance analysis generator, and the phrase 'engineering tolerance analysis generator' appears zero times in the patent catalog; the phrase 'tolerance analysis' appears zero times in the patent catalog; the word 'tolerance' appears twenty one times in the patent catalog, in records about plant, glucose and fault tolerance, and no record in the catalog is about dimensional or engineering tolerance. The linked record is an apparatus with improved fault tolerance, the closest complete record to an engineering tolerance analysis generator, because fault tolerance is the engineering sense of tolerance the catalog holds. The linked spec is 'Tolerance analyzer for language translation using reservoir sampling (Hash Edition) (Rev 2)', not an engineering tolerance analysis generator spec; the phrase 'engineering tolerance analysis generator' appears zero times in the spec index; the phrase 'tolerance analysis' appears zero times in the spec index; the word 'tolerance' appears thirty nine times in the spec index, in tolerance analyzer specs. The linked spec is a tolerance analyzer, the closest spec to an engineering tolerance analysis generator, because it carries the word tolerance for an analyzer.

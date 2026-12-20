@@ -1,7 +1,0 @@
-# Constraint Solver Generator Database — files (constraint-solver-generator-singularity-signature)
-
-- `demo-constraint-solver-generator-singularity-signature.py` — runnable demo program (run with `python3 demo-constraint-solver-generator-singularity-signature.py`).
-- `constraint-solver-generator-singularity-signature-sample.txt` — a plain-text sample of the database.
-- The full database is `data/constraint-solver-generator-singularity-signature/index.jsonl.gz` (24 records).
-- The generator is `gen-constraint-solver-generator-singularity-signature.js`; the generator website is `generator-singularity-signature/`.
-- The two AI specs are `ai/singularity-signature/website-ai.json` and `ai/singularity-signature/thing-ai.json`.

@@ -1,7 +1,0 @@
-# Natural Language Database Generator Database — files (natural-language-database-generator-signature)
-
-- `demo-natural-language-database-generator-signature.py` — runnable demo program (run with `python3 demo-natural-language-database-generator-signature.py`).
-- `natural-language-database-generator-signature-sample.txt` — a plain-text sample of the database.
-- The full database is `data/natural-language-database-generator-signature/index.jsonl.gz` (24 records).
-- The generator is `gen-natural-language-database-generator-signature.js`; the generator website is `generator-signature/`.
-- The two AI specs are `ai/signature/website-ai.json` and `ai/signature/thing-ai.json`.

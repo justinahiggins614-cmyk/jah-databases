@@ -1,9 +1,0 @@
-# Quantum Circuit Mathematics Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-quantum-circuit-mathematics-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: US12244306B2 — Superconducting quantum circuit
-
-Spec: JAH-SPEC-875747 — Quantum science hub for log analysis using circuit breaking
-
-GAP: the linked patent is 'Superconducting quantum circuit', not a quantum circuit mathematics generator, and the phrase 'quantum circuit mathematics generator' appears zero times in the patent catalog; the phrase 'quantum circuit' appears in one record in the patent catalog; the word 'quantum' appears in thirty two records in the patent catalog; the word 'circuit' appears in seven hundred thirty seven records in the patent catalog; the word 'mathematics' appears zero times in the patent catalog. The linked record is a superconducting quantum circuit, the closest complete record to a quantum circuit mathematics generator, because it carries the phrase quantum circuit in its title. The linked spec is 'Quantum science hub for log analysis using circuit breaking', not a quantum circuit mathematics generator spec; the phrase 'quantum circuit mathematics generator' appears zero times in the spec index; the phrase 'quantum circuit' appears zero times in the spec index; the word 'quantum' appears in four hundred fifteen specs in the spec index; the word 'circuit' appears in one thousand two hundred fifty six specs in the spec index; the word 'mathematics' appears in one hundred forty four specs in the spec index. The linked spec is a quantum science hub using circuit breaking, the closest spec to a quantum circuit mathematics generator, because it carries both the word quantum and the word circuit in its title.

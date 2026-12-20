@@ -1,9 +1,0 @@
-# Differential Cryptanalysis Research Simulator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-differential-cryptanalysis-research-simulator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: AU714203B2 — Differential impulse conveyor and method
-
-Spec: JAH-SPEC-862877 — Key rotation service for malware classification using differential privacy noise
-
-GAP: the linked patent is 'Differential impulse conveyor and method', not a differential cryptanalysis research simulator, and the phrase 'differential cryptanalysis research simulator' appears zero times in the patent catalog; the phrase 'differential cryptanalysis' appears zero times in the patent catalog; the word 'cryptanalysis' appears zero times in the patent catalog; the word 'differential' appears in one hundred fifty two records in the patent catalog. The linked record carries the word differential in its title, the closest complete record to a differential cryptanalysis research simulator, because differential is the subject the simulator studies. The linked spec is 'Key rotation service for malware classification using differential privacy noise', not a differential cryptanalysis research simulator spec; the phrase 'differential cryptanalysis research simulator' appears zero times in the spec index; the phrase 'differential cryptanalysis' appears zero times in the spec index; the word 'cryptanalysis' appears zero times in the spec index; the word 'differential' appears in seven hundred seventy seven specs in the spec index. The linked spec is a key rotation service using differential privacy noise, the closest spec to a differential cryptanalysis research simulator, because it carries differential privacy and key rotation, the cryptographic neighbours of differential analysis.

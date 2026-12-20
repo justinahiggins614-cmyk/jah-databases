@@ -1,7 +1,0 @@
-# Statistics Database — files (statistics-database)
-
-- `demo-statistics-database.py` — runnable demo program (run with `python3 demo-statistics-database.py`).
-- `statistics-database-sample.txt` — a plain-text sample of the database.
-- The full database is `data/statistics-database/index.jsonl.gz` (24 records).
-- The generator is `gen-statistics-database.js`; the generator website is `generator/`.
-- The two AI specs are `ai/website-ai.json` and `ai/thing-ai.json`.

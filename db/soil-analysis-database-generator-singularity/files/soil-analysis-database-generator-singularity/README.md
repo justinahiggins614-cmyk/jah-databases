@@ -1,7 +1,0 @@
-# Soil Analysis Database Generator Database — files (soil-analysis-database-generator-singularity)
-
-- `demo-soil-analysis-database-generator-singularity.py` — runnable demo program (run with `python3 demo-soil-analysis-database-generator-singularity.py`).
-- `soil-analysis-database-generator-singularity-sample.txt` — a plain-text sample of the database.
-- The full database is `data/soil-analysis-database-generator-singularity/index.jsonl.gz` (24 records).
-- The generator is `gen-soil-analysis-database-generator-singularity.js`; the generator website is `generator-singularity/`.
-- The two AI specs are `ai/singularity/website-ai.json` and `ai/singularity/thing-ai.json`.

@@ -1,9 +1,0 @@
-# Epidemiological Modeling Generator — Public edition
-
-This generator produces numerical experiments. Run the demo with `python3 demo-epidemiological-modeling-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: WO2017123201A1 — Novel cross protective vaccine compositions for porcine epidemic diarrhea virus
-
-Spec: JAH-SPEC-912660 — The Unsolved Epidemiology Database — Database Specification
-
-GAP: the linked patent is 'Novel cross protective vaccine compositions for porcine epidemic diarrhea virus', not an epidemiological modeling generator, and the phrase 'epidemiological modeling generator' appears zero times in the patent catalog; the word 'epidemiological' appears zero times in the patent catalog; the word 'epidemic' appears five times in the patent catalog, in records about epidemic prevention, epidemic diarrhea virus and epidemic situation prediction. The linked record is a vaccine composition for a porcine epidemic diarrhea virus, the closest complete record to an epidemiological modeling generator, because epidemics are what epidemiological modeling models. The linked spec is 'The Unsolved Epidemiology Database — Database Specification', not an epidemiological modeling generator spec; the phrase 'epidemiological modeling generator' appears zero times in the spec index; the word 'epidemiology' appears five times in the spec index, in this spec and its Signature edition and in fundamentals of epidemiology specs. The linked spec is an unsolved epidemiology database, the closest spec to an epidemiological modeling generator, because epidemiology is the subject the generator models. This generator is a research model of disease spread; it makes no treatment or cure claim.

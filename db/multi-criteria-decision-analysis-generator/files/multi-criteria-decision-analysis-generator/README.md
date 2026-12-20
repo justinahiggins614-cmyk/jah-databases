@@ -1,9 +1,0 @@
-# Multi-Criteria Decision Analysis Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-multi-criteria-decision-analysis-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CN104995928A — Multi-target decision making method and apparatus
-
-Spec: JAH-SPEC-865339 — Multi-agent coordinator for log analysis using sharded counters (Rev 2)
-
-GAP: the linked patent is 'Multi-target decision making method and apparatus', not a multi-criteria decision analysis generator, and the phrase 'multi-criteria decision analysis' appears zero times in the patent catalog and zero times in the spec index, and the phrase 'multi criteria decision' appears zero times in the patent catalog and zero times in the spec index; the word 'multi' appears 571 times in the patent catalog and 633 times in the spec index, the word 'criteria' appears 1 time in the patent catalog and 6 times in the spec index, the word 'decision' appears 20 times in the patent catalog and 827 times in the spec index, and the word 'analysis' appears 219 times in the patent catalog and 2466 times in the spec index. The linked record is a multi-target decision making method, the closest complete record to a multi-criteria decision analysis generator, because it carries the words 'multi' and 'decision'. The linked spec is 'Multi-agent coordinator for log analysis using sharded counters (Rev 2)', not a multi-criteria decision analysis generator spec; the word 'multi' appears 633 times in the spec index. The linked spec is a multi-agent coordinator for log analysis, the closest spec to a multi-criteria decision analysis generator, because it carries the words 'multi' and 'analysis'.

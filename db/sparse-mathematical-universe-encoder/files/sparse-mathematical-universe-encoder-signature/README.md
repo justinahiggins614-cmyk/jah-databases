@@ -1,7 +1,0 @@
-# Sparse Mathematical Universe Encoder Database — files (sparse-mathematical-universe-encoder-signature)
-
-- `demo-sparse-mathematical-universe-encoder-signature.py` — runnable demo program (run with `python3 demo-sparse-mathematical-universe-encoder-signature.py`).
-- `sparse-mathematical-universe-encoder-signature-sample.txt` — a plain-text sample of the database.
-- The full database is `data/sparse-mathematical-universe-encoder-signature/index.jsonl.gz` (24 records).
-- The generator is `gen-sparse-mathematical-universe-encoder-signature.js`; the generator website is `generator-signature/`.
-- The two AI specs are `ai-signature/website-ai.json` and `ai-signature/thing-ai.json`.

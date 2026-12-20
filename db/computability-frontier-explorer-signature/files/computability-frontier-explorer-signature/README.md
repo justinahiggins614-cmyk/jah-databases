@@ -1,7 +1,0 @@
-# Computability Frontier Explorer Database — files (computability-frontier-explorer-signature)
-
-- `demo-computability-frontier-explorer-signature.py` — runnable demo program (run with `python3 demo-computability-frontier-explorer-signature.py`).
-- `computability-frontier-explorer-signature-sample.txt` — a plain-text sample of the database.
-- The full database is `data/computability-frontier-explorer-signature/index.jsonl.gz` (24 records).
-- The generator is `gen-computability-frontier-explorer-signature.js`; the generator website is `generator-signature/`.
-- The two AI specs are `ai-signature/website-ai.json` and `ai-signature/thing-ai.json`.

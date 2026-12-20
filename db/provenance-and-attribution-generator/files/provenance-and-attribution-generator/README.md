@@ -1,7 +1,0 @@
-# Provenance and Attribution Generator Database — files (provenance-and-attribution-generator)
-
-- `demo-provenance-and-attribution-generator.py` — runnable demo program (run with `python3 demo-provenance-and-attribution-generator.py`).
-- `provenance-and-attribution-generator-sample.txt` — a plain-text sample of the database.
-- The full database is `data/provenance-and-attribution-generator/index.jsonl.gz` (24 records).
-- The generator is `gen-provenance-and-attribution-generator.js`; the generator website is `generator/`.
-- The two AI specs are `ai/website-ai.json` and `ai/thing-ai.json`.

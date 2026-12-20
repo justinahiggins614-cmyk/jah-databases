@@ -1,9 +1,0 @@
-# Spatial Statistics Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-spatial-statistics-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CA2402929A1 — Method and apparatus for performing geo-spatial registration of imagery
-
-Spec: JAH-SPEC-911009 — The Geospatial, Mapping and Environmental Databases Database — Database Specification
-
-GAP: the linked patent is 'Method and apparatus for performing geo-spatial registration of imagery', not a spatial statistics generator, and the phrase 'spatial statistics' appears zero times in the patent catalog; the word 'spatial' appears thirty five times in the patent catalog, in records about spatial light modulators, spatial characterization and geo-spatial registration; the word 'statistics' appears two times in the patent catalog, in records about image statistics and statistics based software. The linked record performs geo-spatial registration of imagery, the closest complete record to a spatial statistics generator, because it carries the word spatial, and spatial statistics analyses data that is located in space. The linked spec is 'The Geospatial, Mapping and Environmental Databases Database — Database Specification', not a spatial statistics generator spec; the phrase 'spatial statistics' appears zero times in the spec index; the word 'spatial' appears one hundred thirteen times in the spec index, in geospatial and spatial specs; the word 'statistics' appears one hundred forty five times in the spec index, in statistics databases and statistics specs. The linked spec is a geospatial, mapping and environmental databases database, the closest spec to a spatial statistics generator, because spatial statistics is statistics over geospatial data.

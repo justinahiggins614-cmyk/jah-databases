@@ -1,9 +1,0 @@
-# Probabilistic Number Theory Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-probabilistic-number-theory-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: JPS601651B2 — Random number generation method
-
-Spec: JAH-SPEC-966804 — The Probabilistic inference and uncertainty propagation Advanced Capability Database — Database Specification
-
-GAP: the linked patent is 'Random number generation method', not a probabilistic number theory generator, and the phrase 'probabilistic number theory' appears zero times in the patent catalog and zero times in the spec index; the phrase 'number theory' appears zero times in the patent catalog and three times in the spec index; the word 'probabilistic' appears zero times in the patent catalog and four times in the spec index, in this spec and its Signature edition and in two hybrid deterministic-probabilistic specs. The linked record generates random numbers, the closest complete record to a probabilistic number theory generator, because random generation is the probabilistic operation the generator studies. The linked spec is 'The Probabilistic inference and uncertainty propagation Advanced Capability Database — Database Specification', not a probabilistic number theory generator spec; the phrase 'probabilistic number theory' appears zero times in the spec index; the word 'probabilistic' appears four times in the spec index, in this spec and its Signature edition and in two hybrid deterministic-probabilistic specs. The linked spec carries the word probabilistic, the closest spec to a probabilistic number theory generator, because probabilistic reasoning is the method the generator uses.

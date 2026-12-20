@@ -1,9 +1,0 @@
-# Branch and Cut Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-branch-and-cut-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CN108334980A — The Optimization Scheduling of internet based on game theory+wisdom energy net
-
-Spec: JAH-SPEC-960292 — The Signature AI Build Tool: Mixed-Integer Optimization Solver — Signature Edition — Database Specification
-
-GAP: the linked patent is 'The Optimization Scheduling of internet based on game theory+wisdom energy net', not a branch and cut generator, and the phrase 'branch and cut' appears zero times in the patent catalog; the phrase 'branch-and-cut' appears zero times in the patent catalog; the phrase 'cutting plane' appears zero times in the patent catalog; the word 'cutting' appears one hundred seventy four times in the patent catalog, in records about physical cutting devices and cutting apparatus. The linked record is an optimization scheduling, the closest complete record to a branch and cut generator, because branch and cut solves integer optimization problems by scheduling branching and cuts. The linked spec is 'The Signature AI Build Tool: Mixed-Integer Optimization Solver — Signature Edition — Database Specification', not a branch and cut generator spec; the phrase 'branch and cut' appears zero times in the spec index; the phrase 'cutting plane' appears zero times in the spec index; the phrase 'mixed-integer optimization solver' appears two times in the spec index, in this spec and the AI Build Tool mixed-integer optimization solver spec. The linked spec is a mixed-integer optimization solver, the closest spec to a branch and cut generator, because branch and cut is the cutting-plane method for solving mixed-integer programs.

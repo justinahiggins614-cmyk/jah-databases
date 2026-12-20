@@ -1,9 +1,0 @@
-# Mesh Quality Analysis Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-mesh-quality-analysis-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CN207738940U — A kind of degree mesh triangle mounting structure of Computerized flat knitting &hellip;
-
-Spec: JAH-SPEC-915698 — The Finite Element Analysis Guidance Database — Database Specification
-
-GAP: the linked patent is 'A kind of degree mesh triangle mounting structure of Computerized flat knitting &hellip;', not a mesh quality analysis generator, and the phrase 'mesh quality analysis generator' appears zero times in the patent catalog; the word 'mesh quality' appears zero times in the patent catalog; the word 'mesh' appears in twenty one records in the patent catalog; the word 'quality' appears in one hundred thirty one records in the patent catalog; the word 'triangle' appears in two records in the patent catalog. The linked record is a mesh triangle mounting structure, the closest complete record to a mesh quality analysis generator, because mesh quality analysis measures the quality of mesh triangles. The linked spec is 'The Finite Element Analysis Guidance Database — Database Specification', not a mesh quality analysis generator spec; the phrase 'mesh quality analysis generator' appears zero times in the spec index; the word 'mesh quality' appears zero times in the spec index; the word 'mesh' appears in six hundred sixty six specs in the spec index; the word 'quality' appears in one hundred forty three specs in the spec index; the word 'triangle' appears in twelve specs in the spec index. The linked spec is a finite element analysis guidance database, the closest spec to a mesh quality analysis generator, because finite elements are mesh elements whose quality is analysed.

@@ -1,9 +1,0 @@
-# Elasticity Mathematics Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-elasticity-mathematics-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: PL109663B2 — Method of determining elasticity coefficients, especially those of anisotropic &hellip;
-
-Spec: JAH-SPEC-911352 — The Aeroelasticity Database — Database Specification
-
-GAP: the linked patent is 'Method of determining elasticity coefficients, especially those of anisotropic &hellip;', not an elasticity mathematics generator, and the phrase 'elasticity mathematics generator' appears zero times in the patent catalog; the phrase 'elasticity' appears in eleven records in the patent catalog; the phrase 'elastic' appears in eighty nine records in the patent catalog; the word 'elasticity' appears in ten records in the patent catalog; the word 'elastic' appears in seventy three records in the patent catalog. The linked record is a method of determining elasticity coefficients, the closest complete record to an elasticity mathematics generator, because elasticity coefficients are the numbers the generator computes. The linked spec is 'The Aeroelasticity Database — Database Specification', not an elasticity mathematics generator spec; the phrase 'elasticity mathematics generator' appears zero times in the spec index; the phrase 'elasticity' appears in four specs in the spec index; the phrase 'elastic' appears in nineteen specs in the spec index; the word 'elasticity' appears in one spec in the spec index; the word 'elastic' appears in four specs in the spec index. The linked spec is an aeroelasticity database, the closest spec to an elasticity mathematics generator, because aeroelasticity is elasticity applied to air.

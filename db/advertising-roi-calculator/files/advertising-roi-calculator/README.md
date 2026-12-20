@@ -1,8 +1,0 @@
-# Advertising ROI Calculator Database — files (advertising-roi-calculator)
-
-- `demo-advertising-roi-calculator.py` — runnable demo program (run with `python3 demo-advertising-roi-calculator.py`).
-- `advertising-roi-calculator-sample.txt` — a plain-text sample of the database.
-- `equations/` — ten shards of one thousand solved equations each (every hundredth index from 0 to 999900), one line per equation: `<index>\t<equation>\t<solution>`. The generator solves one million equations deterministically by index; the ten thousand filed here are the every-hundredth sample, identical in both editions.
-- The full database is `data/advertising-roi-calculator/index.jsonl.gz` (48 records).
-- The generator is `gen-advertising-roi-calculator.js`; the generator website is `generator/`.
-- The two AI specs are `ai/website-ai.json` and `ai/thing-ai.json` (Signature edition: `ai/website-ai-signature.json` and `ai/thing-ai-signature.json`).

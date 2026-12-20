@@ -1,9 +1,0 @@
-# Mathematical Research Reproduction Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-mathematical-research-reproduction-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: AU4323079A — Colour video reproduction
-
-Spec: JAH-SPEC-961396 — Scientific Protocol Reproduction Database — Database Specification
-
-GAP: the linked patent is 'Colour video reproduction', not a mathematical research reproduction generator, and the phrase 'mathematical research reproduction generator' appears zero times in the patent catalog and zero times in the spec index; the phrase 'reproduction' appears twenty seven times in the patent catalog and sixteen times in the spec index; the phrase 'reproduce' appears thirteen times in the patent catalog and three times in the spec index; the phrase 'replication' appears twenty nine times in the patent catalog and thirty seven times in the spec index; the phrase 'replicate' appears one time in the patent catalog and seven hundred sixty times in the spec index; the word 'research' appears eight times in the patent catalog and five hundred two times in the spec index. The linked record is a reproduction, the closest complete record to a mathematical research reproduction generator, because reproduction is the operation this generator performs. The linked spec is 'Scientific Protocol Reproduction Database — Database Specification', not a mathematical research reproduction generator spec; the linked spec is a scientific protocol reproduction database, the closest spec to a mathematical research reproduction generator, because it carries the word reproduction itself and reproduces scientific results.

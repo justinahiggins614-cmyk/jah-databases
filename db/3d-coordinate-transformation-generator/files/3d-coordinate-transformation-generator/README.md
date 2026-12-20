@@ -1,9 +1,0 @@
-# 3D Coordinate Transformation Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-3d-coordinate-transformation-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: EP0438195B1 — Circuit arrangement for converting pyramidal texture coordinates and display &hellip;
-
-Spec: JAH-SPEC-926650 — The Coordinate Reference System Database Database — Database Specification
-
-GAP: the linked patent is 'Circuit arrangement for converting pyramidal texture coordinates and display &hellip;', not a 3d coordinate transformation generator, and the phrase '3d coordinate transformation generator' appears zero times in the patent catalog; the word 'coordinate transformation' appears zero times in the patent catalog; the word 'coordinate' appears in twenty one records in the patent catalog; the word 'transformation' appears in thirty three records in the patent catalog. The linked record is a circuit arrangement for converting texture coordinates, the closest complete record to a 3d coordinate transformation generator, because converting coordinates is a coordinate transformation. The linked spec is 'The Coordinate Reference System Database Database — Database Specification', not a 3d coordinate transformation generator spec; the phrase '3d coordinate transformation generator' appears zero times in the spec index; the word 'coordinate transformation' appears zero times in the spec index; the word 'coordinate' appears in seventeen specs in the spec index; the word 'transformation' appears in seven hundred sixty two specs in the spec index. The linked spec is a coordinate reference system database, the closest spec to a 3d coordinate transformation generator, because coordinate reference systems are defined by coordinate transformations.

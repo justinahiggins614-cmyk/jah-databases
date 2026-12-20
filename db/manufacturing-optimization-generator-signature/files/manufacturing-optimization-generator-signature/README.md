@@ -1,9 +1,0 @@
-# Manufacturing Optimization Generator — Signature edition
-
-This generator produces approximations with error bounds. Run the demo with `python3 demo-manufacturing-optimization-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: AU2019234726B2 — Method for process control of a solid-state additive manufacturing system
-
-Spec: JAH-SPEC-911440 — The Manufacturing Cost Database — Database Specification
-
-GAP: the linked patent is 'Method for process control of a solid-state additive manufacturing system', not a manufacturing optimization generator, and the phrase 'manufacturing optimization generator' appears zero times in the patent catalog; the phrase 'manufacturing optimization' appears zero times in the patent catalog; the word 'manufacturing' appears one thousand four hundred fifty nine times in the patent catalog, in records about manufacturing methods and manufacturing systems. The linked record is a process control method for an additive manufacturing system, the closest complete record to a manufacturing optimization generator, because manufacturing optimization is the control of a manufacturing process toward its best operating point. The linked spec is 'The Manufacturing Cost Database — Database Specification', not a manufacturing optimization generator spec; the phrase 'manufacturing optimization generator' appears zero times in the spec index; the phrase 'manufacturing optimization' appears zero times in the spec index; the word 'manufacturing' appears three hundred forty five times in the spec index. The linked spec is a manufacturing cost database, the closest spec to a manufacturing optimization generator, because manufacturing cost is the quantity the generator optimizes.

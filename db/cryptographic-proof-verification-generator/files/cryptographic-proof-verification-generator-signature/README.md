@@ -1,9 +1,0 @@
-# Cryptographic Proof Verification Generator — Signature edition
-
-This generator produces formally verified proofs. Run the demo with `python3 demo-cryptographic-proof-verification-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: US6871284B2 — Credential/condition assertion verification optimization
-
-Spec: JAH-SPEC-927698 — The Proof Verification Database Database — Database Specification
-
-GAP: the linked patent is 'Credential/condition assertion verification optimization', not a cryptographic proof verification generator, and the phrase 'cryptographic proof verification generator' appears zero times in the patent catalog; the phrase 'cryptographic proof verification' appears zero times in the patent catalog; the phrase 'proof verification' appears zero times in the patent catalog; the word 'proof' appears in two hundred eighty three records in the patent catalog; the word 'verification' appears in seventy two records in the patent catalog. The linked record is a verification optimization for credential assertions, the closest complete record to a cryptographic proof verification generator, because it carries verification in its title. The linked spec is 'The Proof Verification Database Database — Database Specification', not a cryptographic proof verification generator spec; the phrase 'cryptographic proof verification generator' appears zero times in the spec index; the phrase 'cryptographic proof verification' appears zero times in the spec index; the phrase 'proof verification' appears in two specs in the spec index; the word 'proof' appears in two thousand eighty four specs in the spec index. The linked spec carries the phrase proof verification in its title, the closest spec to a cryptographic proof verification generator, because proof verification is the subject the generator covers.

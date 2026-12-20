@@ -1,9 +1,0 @@
-# Disease Transmission Model Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-disease-transmission-model-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CN118136274A — Method and related device for predicting epidemic situation of respiratory &hellip;
-
-Spec: JAH-SPEC-957646 — The Organ-on-Chip Human Disease Models Database — Database Specification
-
-GAP: the linked patent is 'Method and related device for predicting epidemic situation of respiratory', not a disease transmission model generator, and the phrase 'disease transmission model generator' appears zero times in the patent catalog; the phrase 'disease transmission' appears zero times in the patent catalog; the word 'disease' appears in two hundred sixteen records in the patent catalog; the word 'transmission' appears in three hundred seventy records in the patent catalog; the word 'epidemic' appears in five records in the patent catalog; the word 'infection' appears in fifty four records in the patent catalog. The linked record is a method for predicting an epidemic situation, the closest complete record to a disease transmission model generator, because it carries the word epidemic and predicts disease spread. The linked spec is 'The Organ-on-Chip Human Disease Models Database — Database Specification', not a disease transmission model generator spec; the phrase 'disease transmission model generator' appears zero times in the spec index; the word 'disease' appears in two hundred eighteen specs in the spec index; the word 'transmission' appears in twenty five specs in the spec index; the word 'epidemic' appears in seventeen specs in the spec index. The linked spec is a human disease models database, the closest spec to a disease transmission model generator, because disease modeling is its subject.

@@ -1,9 +1,0 @@
-# Statistical Learning Theory Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-statistical-learning-theory-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CA2635686A1 — A statistical-deterministic approach to natural disaster prediction
-
-Spec: JAH-SPEC-870755 — Science theory system for on-device learning using anodic bonding Rev 2
-
-GAP: the linked patent is 'A statistical-deterministic approach to natural disaster prediction', not a statistical learning theory generator, and the phrase 'statistical learning theory' appears zero times in the patent catalog; the phrase 'statistical learning' appears zero times in the patent catalog; the word 'statistical' appears in 5 records in the patent catalog; the word 'learning' appears in 47 records in the patent catalog; the word 'theory' appears in 2 records in the patent catalog. The linked record carries the word statistical in its title, the closest complete record to a statistical learning theory generator, because statistical learning theory is statistical. The linked spec is 'Science theory system for on-device learning using anodic bonding Rev 2', not a statistical learning theory generator spec; the phrase 'statistical learning theory' appears zero times in the spec index; the phrase 'statistical learning' appears zero times in the spec index; the word 'statistical' appears in 18 specs in the spec index; the word 'learning' appears in 764 specs in the spec index; the word 'theory' appears in 621 specs in the spec index. The linked spec carries the words theory and learning in its title, the closest spec to a statistical learning theory generator, because statistical learning theory is a theory of learning.

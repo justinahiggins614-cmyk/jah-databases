@@ -1,9 +1,0 @@
-# Phase Portrait Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-phase-portrait-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CA1282465C — Phase-locked loop
-
-Spec: JAH-SPEC-914559 — The Portrait Photography Database — Database Specification
-
-GAP: the linked patent is 'Phase-locked loop', not a phase portrait generator, and the phrase 'phase portrait generator' appears zero times in the titles of the patent catalog; the phrase 'phase portrait' appears zero times in the titles of the patent catalog; the word 'phase' appears in the titles of one hundred eighty-two records in the patent catalog; the word 'portrait' appears zero times in the titles of the patent catalog; the word 'generator' appears in the titles of two hundred ninety-six records in the patent catalog. The linked record is a phase-locked loop, the closest complete record to a phase portrait generator, because it carries the word phase in its title. The linked spec is 'The Portrait Photography Database — Database Specification', not a phase portrait generator spec; the phrase 'phase portrait generator' appears zero times in the titles of the spec index; the phrase 'phase portrait' appears zero times in the titles of the spec index; the word 'phase' appears in the titles of four hundred thirty specs in the spec index; the word 'portrait' appears in the titles of twelve specs in the spec index; the word 'generator' appears in the titles of one thousand one hundred six specs in the spec index. The linked spec is a portrait photography database, the closest spec to a phase portrait generator, because it carries the word portrait in its title.

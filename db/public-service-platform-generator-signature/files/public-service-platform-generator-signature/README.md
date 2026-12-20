@@ -1,7 +1,0 @@
-# Public Service Platform Generator Database — files (public-service-platform-generator-signature)
-
-- `demo-public-service-platform-generator-signature.py` — runnable demo program (run with `python3 demo-public-service-platform-generator-signature.py`).
-- `public-service-platform-generator-signature-sample.txt` — a plain-text sample of the database.
-- The full database is `data/public-service-platform-generator-signature/index.jsonl.gz` (24 records).
-- The generator is `gen-public-service-platform-generator-signature.js`; the generator website is `generator-signature/`.
-- The two AI specs are `ai/signature/website-ai.json` and `ai/signature/thing-ai.json`.

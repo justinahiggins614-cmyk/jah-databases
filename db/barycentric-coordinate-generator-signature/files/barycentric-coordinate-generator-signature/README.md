@@ -1,9 +1,0 @@
-# Barycentric Coordinate Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-barycentric-coordinate-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CN118050013A — A method for deviation and entry and exit of areas based on map coordinate &hellip;
-
-Spec: JAH-SPEC-926650 — The Coordinate Reference System Database Database — Database Specification
-
-GAP: the linked patent is 'A method for deviation and entry and exit of areas based on map coordinate &hellip;', not a barycentric coordinate generator, and the phrase 'barycentric coordinate generator' appears zero times in the patent catalog; the phrase 'barycentric coordinate' appears zero times in the patent catalog; the phrase 'barycentric' appears zero times in the patent catalog; the word 'barycentric' appears zero times in the patent catalog; the word 'coordinate' appears in twelve records in the patent catalog. The linked record is a method based on a map coordinate, the closest complete record to a barycentric coordinate generator, because it carries the word coordinate in its title. The linked spec is 'The Coordinate Reference System Database Database — Database Specification', not a barycentric coordinate generator spec; the phrase 'barycentric coordinate generator' appears zero times in the spec index; the phrase 'barycentric coordinate' appears zero times in the spec index; the phrase 'barycentric' appears in one spec in the spec index; the word 'barycentric' appears in one spec in the spec index; the word 'coordinate' appears in ten specs in the spec index. The linked spec is a coordinate reference system database, the closest spec to a barycentric coordinate generator, because it carries the word coordinate in its title.

@@ -1,5 +1,0 @@
-"""Demo program for the Knowledge Gap Discovery Generator Database (knowledge-gap-discovery-generator).
-Run: python3 demo-knowledge-gap-discovery-generator.py
-"""
-names = ['alpha', 'beta', 'gamma']
-print(f"The generator reads {len(names)} gaps")

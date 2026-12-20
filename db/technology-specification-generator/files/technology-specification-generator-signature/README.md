@@ -1,7 +1,0 @@
-# Technology Specification Generator Database — files (technology-specification-generator-signature)
-
-- `demo-technology-specification-generator-signature.py` — runnable demo program (run with `python3 demo-technology-specification-generator-signature.py`).
-- `technology-specification-generator-signature-sample.txt` — a plain-text sample of the database.
-- The full database is `data/technology-specification-generator-signature/index.jsonl.gz` (24 records).
-- The generator is `gen-technology-specification-generator-signature.js`; the generator website is `generator/`.
-- The two AI specs are `ai/website-ai.json` and `ai/thing-ai.json`.

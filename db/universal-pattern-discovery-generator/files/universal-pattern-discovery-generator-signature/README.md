@@ -1,9 +1,0 @@
-# Universal Pattern Discovery Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-universal-pattern-discovery-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: JPH11212272A — Relief pattern, relief pattern for additive, relief pattern for forming barrier &hellip;
-
-Spec: JAH-SPEC-872479 — Pattern recognition array for model serving using count-min sketching — Pattern recognition array X-Series V3
-
-GAP: the linked patent is 'Relief pattern, relief pattern for additive, relief pattern for forming barrier &hellip;', not a universal pattern discovery generator, and the phrase 'universal pattern discovery generator' appears zero times in the patent catalog; the word 'universal' appears seventy two times in the patent catalog; the word 'pattern' appears two hundred thirty five times in the patent catalog; the word 'discovery' appears fifteen times in the patent catalog. The linked record is a relief pattern, the closest complete record to a universal pattern discovery generator, because it carries the word pattern three times in its title. The linked spec is 'Pattern recognition array for model serving using count-min sketching — Pattern recognition array X-Series V3', not a universal pattern discovery generator spec; the phrase 'universal pattern discovery generator' appears zero times in the spec index; the word 'universal' appears one thousand five hundred seven times in the spec index; the word 'pattern' appears four hundred twenty six times in the spec index; the word 'discovery' appears one hundred eighty six times in the spec index. The linked spec is a pattern recognition array, the closest spec to a universal pattern discovery generator, because it carries the word pattern twice in its title.

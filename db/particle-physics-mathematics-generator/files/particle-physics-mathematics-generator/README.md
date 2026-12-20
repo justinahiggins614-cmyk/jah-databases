@@ -1,9 +1,0 @@
-# Particle Physics Mathematics Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-particle-physics-mathematics-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: US4242673A — Optical particle detector
-
-Spec: JAH-SPEC-916994 — Fundamentals of Particle Physics Database — Database Specification
-
-GAP: the linked patent is 'Optical particle detector', not a particle physics mathematics generator, and the phrase 'particle physics mathematics generator' appears zero times in the patent catalog; the phrase 'particle physics' appears zero times in the patent catalog; the phrase 'particle' appears in three hundred sixty nine records in the patent catalog; the word 'particle' appears in one hundred twenty records in the patent catalog; the word 'physics' appears in one record in the patent catalog. The linked record is a particle detector, the closest complete record to a particle physics mathematics generator, because particle detectors measure particles. The linked spec is 'Fundamentals of Particle Physics Database — Database Specification', not a particle physics mathematics generator spec; the phrase 'particle physics mathematics generator' appears zero times in the spec index; the phrase 'particle physics' appears in four specs in the spec index; the phrase 'particle' appears in fifty six specs in the spec index; the word 'particle' appears in fifty four specs in the spec index; the word 'physics' appears in two hundred seventy six specs in the spec index. The linked spec is a particle physics database, the closest spec to a particle physics mathematics generator, because particle physics is its subject.

@@ -1,3 +1,0 @@
-# Public Comment and Town Hall Routes Database
-
-Public comment, town hall, council meeting, agenda and public-hearing speaking routes by town and city.

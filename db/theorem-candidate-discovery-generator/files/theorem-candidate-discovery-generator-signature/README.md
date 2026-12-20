@@ -1,9 +1,0 @@
-# Theorem Candidate Discovery Generator — Signature edition
-
-This generator produces conjectures, not proven theorems. Run the demo with `python3 demo-theorem-candidate-discovery-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: JP2011514148A — Thermal denaturation screening assay to identify candidate compounds for &hellip;
-
-Spec: JAH-SPEC-964613 — The Automated Theorem Discovery Database — Database Specification
-
-GAP: the linked patent is 'Thermal denaturation screening assay to identify candidate compounds for &hellip;', not a theorem candidate discovery generator, and the phrase 'theorem candidate discovery generator' appears zero times in the patent catalog; the word 'theorem' appears in zero records in the patent catalog; the word 'candidate' appears in two records in the patent catalog; the word 'discovery' appears in fifteen records in the patent catalog. The linked record is an assay to identify candidate compounds, the closest complete record to a theorem candidate discovery generator, because it carries the word candidate in its title. The linked spec is 'The Automated Theorem Discovery Database — Database Specification', not a theorem candidate discovery generator spec; the phrase 'theorem candidate discovery generator' appears zero times in the spec index; the word 'theorem' appears in twenty two specs in the spec index; the word 'candidate' appears in five specs in the spec index; the word 'discovery' appears in one hundred eighty six specs in the spec index. The linked spec is an automated theorem discovery database, the closest spec to a theorem candidate discovery generator, because theorem candidates are discovered by automated theorem discovery.

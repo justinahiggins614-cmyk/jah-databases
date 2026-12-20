@@ -1,9 +1,0 @@
-# Delaunay Triangulation Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-delaunay-triangulation-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CN207738940U — A kind of degree mesh triangle mounting structure of Computerized flat knitting &hellip;
-
-Spec: JAH-SPEC-913786 — Geometry and Spatial Computation Database — Database Specification
-
-GAP: the linked patent is 'A kind of degree mesh triangle mounting structure of Computerized flat knitting &hellip;', not a delaunay triangulation generator, and the phrase 'delaunay triangulation generator' appears zero times in the patent catalog; the word 'delaunay' appears in zero records in the patent catalog; the word 'triangulation' appears in zero records in the patent catalog; the word 'triangle' appears in two records in the patent catalog; the word 'geometry' appears in seven records in the patent catalog. The linked record is a mesh triangle mounting structure, the closest complete record to a delaunay triangulation generator, because it carries the words mesh and triangle in its title. The linked spec is 'Geometry and Spatial Computation Database — Database Specification', not a delaunay triangulation generator spec; the phrase 'delaunay triangulation generator' appears zero times in the spec index; the word 'delaunay' appears in zero specs in the spec index; the word 'triangulation' appears in zero specs in the spec index; the word 'triangle' appears in twelve specs in the spec index; the word 'geometry' appears in twenty six specs in the spec index. The linked spec is a geometry and spatial computation database, the closest spec to a delaunay triangulation generator, because Delaunay triangulation is geometry and spatial computation.

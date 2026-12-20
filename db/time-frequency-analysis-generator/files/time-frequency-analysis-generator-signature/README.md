@@ -1,9 +1,0 @@
-# Time-Frequency Analysis Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-time-frequency-analysis-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CN117492099B — Urban underground space towed time-frequency combined electromagnetic detection &hellip;
-
-Spec: JAH-SPEC-916934 — Fundamentals of Signal Processing Database — Database Specification
-
-GAP: the linked patent is 'Urban underground space towed time-frequency combined electromagnetic detection &hellip;', not a time-frequency analysis generator, and the phrase 'time-frequency analysis generator' appears zero times in the patent catalog; the word 'time-frequency' appears in three records in the patent catalog; the word 'frequency' appears in one hundred fifty nine records in the patent catalog; the word 'wavelet' appears zero times in the patent catalog; the word 'spectrogram' appears zero times in the patent catalog. The linked record is a time-frequency combined electromagnetic detection method, the closest complete record to a time-frequency analysis generator, because it carries the word time-frequency in its title. The linked spec is 'Fundamentals of Signal Processing Database — Database Specification', not a time-frequency analysis generator spec; the phrase 'time-frequency analysis generator' appears zero times in the spec index; the word 'time-frequency' appears zero times in the spec index; the word 'frequency' appears in four hundred forty seven specs in the spec index; the word 'signal' appears in five hundred thirty three specs in the spec index. The linked spec is a signal processing database, the closest spec to a time-frequency analysis generator, because time-frequency analysis is signal processing.

@@ -1,9 +1,0 @@
-# Hydrological Model Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-hydrological-model-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: KR20050090158A — A method for calculating the runoff of basin using the clipping of a digital &hellip;
-
-Spec: JAH-SPEC-910638 — Hydrologic Technicians Database — Database Specification
-
-GAP: the linked patent is 'A method for calculating the runoff of basin using the clipping of a digital &hellip;', not a hydrological model generator, and the phrase 'hydrological model generator' appears zero times in the patent catalog; the word 'hydrological' appears zero times in the patent catalog; the word 'hydrologic' appears zero times in the patent catalog; the word 'water' appears in nine hundred forty records in the patent catalog; the word 'rainfall' appears in three records in the patent catalog; the word 'runoff' appears in two records in the patent catalog. The linked record is a method for calculating basin runoff, the closest complete record to a hydrological model generator, because calculating runoff is the core of a hydrological model. The linked spec is 'Hydrologic Technicians Database — Database Specification', not a hydrological model generator spec; the phrase 'hydrological model generator' appears zero times in the spec index; the word 'hydrological' appears in one spec in the spec index; the word 'hydrologic' appears in eight specs in the spec index; the word 'water' appears in four hundred forty nine specs in the spec index. The linked spec is a hydrologic technicians database, the closest spec to a hydrological model generator, because hydrologic technicians work with hydrological models.

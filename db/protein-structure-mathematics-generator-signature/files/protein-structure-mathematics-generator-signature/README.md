@@ -1,9 +1,0 @@
-# Protein Structure Mathematics Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-protein-structure-mathematics-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: US20110207113A1 — Protein structure and method of using protein structure
-
-Spec: JAH-SPEC-927702 — The Protein Structure and Function Database Database — Database Specification
-
-GAP: the linked patent is 'Protein structure and method of using protein structure', not a protein structure mathematics generator, and the phrase 'protein structure mathematics' appears zero times in the patent catalog; the phrase 'protein structure' appears in two titles in the patent catalog; the phrase 'protein' appears in nine hundred sixty one titles in the patent catalog; the word 'protein' appears in six hundred forty two titles in the patent catalog; the word 'structure' appears in seven hundred seventy titles in the patent catalog. The linked record is a protein structure and a method of using it, the closest complete record to a protein structure mathematics generator, because it carries the phrase 'protein structure'. The linked spec is 'The Protein Structure and Function Database Database — Database Specification', not a protein structure mathematics generator spec; the phrase 'protein structure mathematics' appears zero times in the spec index; the phrase 'protein structure' appears in two titles in the spec index; the phrase 'protein' appears in fifty four titles in the spec index; the word 'protein' appears in forty nine titles in the spec index; the word 'structure' appears in seventy three titles in the spec index. The linked spec is a protein structure and function database, the closest spec to a protein structure mathematics generator, because it carries the phrase 'protein structure'.

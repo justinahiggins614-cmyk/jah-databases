@@ -1,7 +1,0 @@
-# Infinite Possibilities Generator Database — files (infinite-possibilities-generator)
-
-- `demo-infinite-possibilities-generator.py` — runnable demo program (run with `python3 demo-infinite-possibilities-generator.py`).
-- `infinite-possibilities-generator-sample.txt` — a plain-text sample of the database.
-- The full database is `data/infinite-possibilities-generator/index.jsonl.gz` (24 records).
-- The generator is `gen-infinite-possibilities-generator.js`; the generator website is `generator/`.
-- The two AI specs are `ai/website-ai.json` and `ai/thing-ai.json`.

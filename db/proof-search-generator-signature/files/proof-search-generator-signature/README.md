@@ -1,9 +1,0 @@
-# Proof Search Generator — Signature edition
-
-This generator produces formally verified proofs. Run the demo with `python3 demo-proof-search-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: AU2011204666B2 — Vibration proof water tank of a beverage machine
-
-Spec: JAH-SPEC-927698 — The Proof Verification Database Database — Database Specification
-
-GAP: the linked patent is 'Vibration proof water tank of a beverage machine', not a proof search generator, and the phrase 'proof search generator' appears zero times in the patent catalog; the word 'proof' appears in fifty eight records in the patent catalog; the word 'search' appears in twenty eight records in the patent catalog; the word 'verification' appears in thirty records in the patent catalog. No patent in the catalog is about mathematical proof: the word 'proof' appears only in the sense of proof against something, as in waterproof or vibration proof. The linked record is the first complete record carrying the word proof in its title, the closest complete record to a proof search generator, because it carries the word proof in its title. The linked spec is 'The Proof Verification Database Database — Database Specification', not a proof search generator spec; the phrase 'proof search generator' appears zero times in the spec index; the word 'proof' appears in five hundred eighty six specs in the spec index; the word 'search' appears in three hundred seventy seven specs in the spec index; the word 'verification' appears in two hundred ninety nine specs in the spec index. The linked spec is a proof verification database, the closest spec to a proof search generator, because proof search ends in proof verification.

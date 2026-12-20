@@ -1,9 +1,0 @@
-# Deep Learning Mathematics Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-deep-learning-mathematics-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CN111241304B — Answer generation method based on deep learning, electronic device and readable &hellip;
-
-Spec: JAH-SPEC-909840 — Public Deep Learning Database — Database Specification
-
-GAP: the linked patent is 'Answer generation method based on deep learning, electronic device and readable &hellip;', not a deep learning mathematics generator, and the phrase 'deep learning mathematics' appears zero times in the patent catalog; the phrase 'deep learning' appears in 4 records in the patent catalog; the word 'deep' appears in 59 records in the patent catalog; the word 'learning' appears in 47 records in the patent catalog; the word 'mathematics' appears zero times in the patent catalog. The linked record carries the phrase deep learning in its title, the closest complete record to a deep learning mathematics generator, because it is a deep learning method. The linked spec is 'Public Deep Learning Database — Database Specification', not a deep learning mathematics generator spec; the phrase 'deep learning mathematics' appears zero times in the spec index; the phrase 'deep learning' appears in 4 specs in the spec index; the word 'deep' appears in 511 specs in the spec index; the word 'learning' appears in 764 specs in the spec index; the word 'mathematics' appears in 144 specs in the spec index. The linked spec is a deep learning database, the closest spec to a deep learning mathematics generator, because deep learning mathematics is computed over deep learning data.

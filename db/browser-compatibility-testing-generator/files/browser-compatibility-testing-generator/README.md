@@ -1,7 +1,0 @@
-# Browser Compatibility Testing Generator Database — files (browser-compatibility-testing-generator)
-
-- `demo-browser-compatibility-testing-generator.py` — runnable demo program (run with `python3 demo-browser-compatibility-testing-generator.py`).
-- `browser-compatibility-testing-generator-sample.txt` — a plain-text sample of the database.
-- The full database is `data/browser-compatibility-testing-generator/index.jsonl.gz` (24 records).
-- The generator is `gen-browser-compatibility-testing-generator.js`; the generator website is `generator/`.
-- The two AI specs are `ai/website-ai.json` and `ai/thing-ai.json`.

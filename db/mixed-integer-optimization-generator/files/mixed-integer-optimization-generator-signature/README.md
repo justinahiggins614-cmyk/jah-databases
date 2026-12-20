@@ -1,9 +1,0 @@
-# Mixed-Integer Optimization Generator — Signature edition
-
-This generator produces approximations with error bounds. Run the demo with `python3 demo-mixed-integer-optimization-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: US11226885B1 — Monte Carlo simulation monitoring and optimization
-
-Spec: JAH-SPEC-926085 — AI Build Tool: Mixed-Integer Optimization Solver — Signature Edition — Database Specification
-
-GAP: the linked patent is 'Monte Carlo simulation monitoring and optimization', not a mixed-integer optimization generator, and the phrase 'mixed integer' appears zero times in the patent catalog and zero times in the spec index; the phrase 'mixed-integer' appears zero times in the patent catalog; the phrase 'integer optimization' appears zero times in both catalogs. The linked record is a general optimization method, the closest complete record to a mixed-integer optimization generator, because mixed-integer optimization is an optimization method and this record is a method for optimization. The linked spec is 'AI Build Tool: Mixed-Integer Optimization Solver — Signature Edition — Database Specification'; the phrase 'mixed-integer optimization solver' appears two times in the spec index, in this spec and in a second Signature edition of the same tool, and no public edition of a mixed-integer optimization solver spec exists in the spec index. The linked spec is a mixed-integer optimization solver, the exact-match spec for this generator; this spec is shared with the integer programming generator, for which it is the closest spec, and it is also linked by the MATH-2 chunk for the integer generator and by tool Wave 10 for the optimization-solver; all sharings are disclosed here.

@@ -1,9 +1,0 @@
-# Ray Intersection Mathematics Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-ray-intersection-mathematics-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: DE2722992A1 — SOLAR RAY COLLECTOR
-
-Spec: JAH-SPEC-965029 — The Optical System Design and Ray-Tracing Program Database — Database Specification
-
-GAP: the linked patent is 'SOLAR RAY COLLECTOR', not a ray intersection mathematics generator, and the phrase 'ray intersection mathematics generator' appears zero times in the patent catalog; the word 'ray' appears in eighty records in the patent catalog; the word 'intersection' appears in one record in the patent catalog; the word 'tracing' appears in twelve records in the patent catalog; the word 'casting' appears in eighty seven records in the patent catalog. The linked record is a solar ray collector, the closest complete record to a ray intersection mathematics generator, because it carries the word ray in its title and works with rays. The linked spec is 'The Optical System Design and Ray-Tracing Program Database — Database Specification', not a ray intersection mathematics generator spec; the phrase 'ray intersection mathematics generator' appears zero times in the spec index; the word 'ray' appears in forty four specs in the spec index; the word 'intersection' appears in one spec in the spec index; the word 'tracing' appears in four specs in the spec index; the word 'casting' appears in three specs in the spec index. The linked spec is an optical system design and ray-tracing program database, the closest spec to a ray intersection mathematics generator, because ray tracing is ray intersection mathematics.

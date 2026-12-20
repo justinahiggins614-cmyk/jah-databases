@@ -1,9 +1,0 @@
-# Multiple Testing Correction Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-multiple-testing-correction-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: PT1994171E — Multiplexed analyses of test samples
-
-Spec: JAH-SPEC-913790 — Research Hypothesis and Experiment Generator Database — Database Specification
-
-GAP: the linked patent is 'Multiplexed analyses of test samples', not a multiple testing correction generator, and the phrase 'multiple testing' appears zero times in the patent catalog; the word 'bonferroni' appears zero times in the patent catalog; the phrase 'false discovery' appears zero times in the patent catalog; the phrase 'multiple comparison' appears zero times in the patent catalog; the word 'multiple' appears two hundred eighty nine times in the patent catalog, in records about multiplexed and multiple systems; the word 'testing' appears one hundred thirty eight times in the patent catalog. The linked record is multiplexed analyses of test samples, the closest complete record to a multiple testing correction generator, because multiplexed analyses run many tests at once, and multiple testing correction adjusts for running many tests at once. The linked spec is 'Research Hypothesis and Experiment Generator Database — Database Specification', not a multiple testing correction generator spec; the phrase 'multiple testing' appears zero times in the spec index; the word 'multiple' appears five times in the spec index; the word 'testing' appears eight hundred ninety six times in the spec index. The linked spec is a research hypothesis and experiment generator, the closest spec to a multiple testing correction generator, because multiple testing correction protects hypothesis tests from false discoveries.

@@ -1,7 +1,0 @@
-# Wildlife Observation Generator Database — files (wildlife-observation-generator-singularity)
-
-- `demo-wildlife-observation-generator-singularity.py` — runnable demo program (run with `python3 demo-wildlife-observation-generator-singularity.py`).
-- `wildlife-observation-generator-singularity-sample.txt` — a plain-text sample of the database.
-- The full database is `data/wildlife-observation-generator-singularity/index.jsonl.gz` (24 records).
-- The generator is `gen-wildlife-observation-generator-singularity.js`; the generator website is `generator-singularity/`.
-- The two AI specs are `ai/singularity/website-ai.json` and `ai/singularity/thing-ai.json`.

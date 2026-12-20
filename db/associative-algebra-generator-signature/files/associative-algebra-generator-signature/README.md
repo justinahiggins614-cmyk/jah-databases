@@ -1,9 +1,0 @@
-# Associative Algebra Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-associative-algebra-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CN103788283B — A kind of hydrophobically modified associative thickener and preparation method &hellip;
-
-Spec: JAH-SPEC-862864 — Algebra calculators module for demand prediction using approximate nearest neighbors
-
-GAP: the linked patent is 'A kind of hydrophobically modified associative thickener and preparation method &hellip;', not an associative algebra generator, and the phrase 'associative algebra generator' appears zero times in the patent catalog; the word 'associative' appears nine times in the patent catalog; the word 'algebra' appears zero times in the patent catalog; no record in the patent catalog carries both the word associative and the word algebra. The linked record is a hydrophobically modified associative thickener and preparation method, the closest complete record to an associative algebra generator, because it carries the word associative in its title. The linked spec is 'Algebra calculators module for demand prediction using approximate nearest neighbors', not an associative algebra generator spec; the phrase 'associative algebra generator' appears zero times in the spec index; the word 'associative' appears one time in the spec index; the word 'algebra' appears one hundred seventy times in the spec index; no record in the spec index carries both the word associative and the word algebra. The linked spec is an algebra calculators module, the closest spec to an associative algebra generator, because it carries the word algebra in its title.

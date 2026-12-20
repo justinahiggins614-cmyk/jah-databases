@@ -1,9 +1,0 @@
-# Structural Equivalence Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-structural-equivalence-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: JPS6325655A — Color photographic recording material containing 2-equivalence magenta coupler
-
-Spec: JAH-SPEC-927416 — The Measurement Unit Equivalence Database Database — Database Specification
-
-GAP: the linked patent is 'Color photographic recording material containing 2-equivalence magenta coupler', not a structural equivalence generator, and the phrase 'structural equivalence generator' appears zero times in the patent catalog; the phrase 'structural equivalence' appears zero times in the patent catalog; the word 'equivalence' appears in one record in the patent catalog; the word 'isomorphism' appears zero times in the patent catalog; the word 'structural' appears in fifty nine records in the patent catalog. The linked record is the only record in the catalog carrying the word equivalence in its title, the closest complete record to a structural equivalence generator, because equivalence is its subject. The linked spec is 'The Measurement Unit Equivalence Database Database — Database Specification', not a structural equivalence generator spec; the phrase 'structural equivalence generator' appears zero times in the spec index; the phrase 'structural equivalence' appears zero times in the spec index; the word 'equivalence' appears in nine specs in the spec index; the word 'isomorphism' appears in one spec in the spec index; the word 'structural' appears in forty nine specs in the spec index. The linked spec is a measurement unit equivalence database, the closest spec to a structural equivalence generator, because it carries the word equivalence in its title and is an equivalence database.

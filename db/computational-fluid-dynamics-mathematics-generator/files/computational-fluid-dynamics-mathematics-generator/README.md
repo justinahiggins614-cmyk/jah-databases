@@ -1,9 +1,0 @@
-# Computational Fluid Dynamics Mathematics Generator — Public edition
-
-This generator produces numerical experiments. Run the demo with `python3 demo-computational-fluid-dynamics-mathematics-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: US20190280561A1 — Generalized Jet-Effect and Method for Computational Fluid Dynamics
-
-Spec: JAH-SPEC-925807 — AI Build Tool: Computational Fluid Dynamics Integrator — Signature Edition — Database Specification
-
-GAP: the linked patent is 'Generalized Jet-Effect and Method for Computational Fluid Dynamics', not a computational fluid dynamics mathematics generator, and the phrase 'computational fluid dynamics mathematics generator' appears zero times in the patent catalog; the phrase 'computational fluid dynamics' appears four times in the patent catalog, in records about methods for computational fluid dynamics. The linked record is a method for computational fluid dynamics, the closest complete record to a computational fluid dynamics mathematics generator, because computational fluid dynamics mathematics is the mathematics of computational fluid dynamics. The linked spec is 'AI Build Tool: Computational Fluid Dynamics Integrator — Signature Edition — Database Specification', not a computational fluid dynamics mathematics generator spec; the phrase 'computational fluid dynamics mathematics generator' appears zero times in the spec index; the phrase 'computational fluid dynamics' appears ten times in the spec index, in computational fluid dynamics integrator, solver and framework specs. The linked spec is a computational fluid dynamics integrator, the closest spec to a computational fluid dynamics mathematics generator, because it carries the phrase computational fluid dynamics.

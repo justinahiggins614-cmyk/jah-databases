@@ -1,1 +1,0 @@
-print('[Lx, Ly] = Lz')

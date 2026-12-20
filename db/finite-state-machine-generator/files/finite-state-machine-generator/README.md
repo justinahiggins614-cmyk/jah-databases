@@ -1,9 +1,0 @@
-# Finite State Machine Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-finite-state-machine-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: US5083119A — State machine controlled video processor
-
-Spec: JAH-SPEC-924842 — AI Build Tool: State Machine Generator — Signature Edition — Database Specification
-
-GAP: the linked patent is 'State machine controlled video processor', not a finite state machine generator, and the phrase 'finite state machine' appears in one record in the patent catalog, which is stored with a truncated title, so the next-closest complete record is linked; the phrase 'state machine' appears in two records in the patent catalog; the word 'finite' appears in seven titles in the patent catalog; the word 'state' appears in one hundred thirty one titles in the patent catalog; the word 'machine' appears in one thousand one hundred fifty four titles in the patent catalog. The linked record is a state machine controlled video processor, the closest complete record to a finite state machine generator, because it carries the phrase 'state machine'. The linked spec is 'AI Build Tool: State Machine Generator — Signature Edition — Database Specification', not a finite state machine generator spec; the phrase 'finite state machine' appears zero times in the spec index; the phrase 'state machine' appears in four titles in the spec index; the word 'finite' appears in forty two titles in the spec index; the word 'state' appears in two hundred thirty four titles in the spec index; the word 'machine' appears in two hundred forty nine titles in the spec index. The linked spec is a state machine generator tool, the closest spec to a finite state machine generator, because it carries the phrase 'state machine'.

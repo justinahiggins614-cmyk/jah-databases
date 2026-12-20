@@ -1,9 +1,0 @@
-# Nonassociative Algebra Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-nonassociative-algebra-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: EP0876710B1 — Key equation solver circuit and reed-solomon decoder comprising same
-
-Spec: JAH-SPEC-862988 — Algebra calculators module for batch ETL using dictionary compression
-
-GAP: the linked patent is 'Key equation solver circuit and reed-solomon decoder comprising same', not a nonassociative algebra generator, and the phrase 'nonassociative algebra generator' appears zero times in the patent catalog; the word 'nonassociative' appears zero times in the patent catalog; the word 'algebra' appears zero times in the patent catalog; the word 'equation' appears one time in the patent catalog; the word 'solver' appears one time in the patent catalog. The linked record is a key equation solver circuit and reed-solomon decoder, the closest complete record to a nonassociative algebra generator, because it is the only record in the patent catalog carrying the word equation and the only record carrying the word solver, and no record carries the word nonassociative or the word algebra. The linked spec is 'Algebra calculators module for batch ETL using dictionary compression', not a nonassociative algebra generator spec; the phrase 'nonassociative algebra generator' appears zero times in the spec index; the word 'nonassociative' appears zero times in the spec index; the word 'algebra' appears one hundred seventy times in the spec index. The linked spec is an algebra calculators module, the closest spec to a nonassociative algebra generator, because it carries the word algebra in its title.

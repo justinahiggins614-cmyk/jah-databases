@@ -1,9 +1,0 @@
-# Attention Mechanism Mathematics Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-attention-mechanism-mathematics-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CN117955704B — Attention-based CNN-BiLSTM algorithm Internet of vehicles intrusion detection &hellip;
-
-Spec: JAH-SPEC-862057 — Containers suite for malware classification using attention-gated memory
-
-GAP: the linked patent is 'Attention-based CNN-BiLSTM algorithm Internet of vehicles intrusion detection &hellip;', not an attention mechanism mathematics generator, and the phrase 'attention mechanism mathematics generator' appears zero times in the patent catalog; the phrase 'attention mechanism' appears zero times in the patent catalog; the word 'attention' appears in two records in the patent catalog; the word 'mechanism' appears in three hundred thirty one records in the patent catalog. The linked record is an attention-based algorithm, the closest complete record to an attention mechanism mathematics generator, because it carries the word attention in its title and is an attention algorithm. The linked spec is 'Containers suite for malware classification using attention-gated memory', not an attention mechanism mathematics generator spec; the phrase 'attention mechanism mathematics generator' appears zero times in the spec index; the phrase 'attention mechanism' appears zero times in the spec index; the word 'attention' appears in seven hundred sixty eight specs in the spec index; the word 'mechanism' appears in five hundred twenty three specs in the spec index. The linked spec is a suite using attention-gated memory, the closest spec to an attention mechanism mathematics generator, because it carries the word attention in its title.

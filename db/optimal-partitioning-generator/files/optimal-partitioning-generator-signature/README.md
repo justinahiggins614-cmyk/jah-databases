@@ -1,9 +1,0 @@
-# Optimal Partitioning Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-optimal-partitioning-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: US8401339B1 — Apparatus for partitioning and processing a digital image using two or more &hellip;
-
-Spec: JAH-SPEC-952659 — Declarative Partitioning Internals Database — Database Specification
-
-GAP: the linked patent is 'Apparatus for partitioning and processing a digital image using two or more &hellip;', not an optimal partitioning generator, and the phrase 'optimal partitioning generator' appears zero times in the patent catalog; the phrase 'optimal partitioning' appears zero times in the patent catalog; the word 'partitioning' appears in 2 records in the patent catalog; the word 'partition' appears in 13 records in the patent catalog; the word 'optimal' appears in 13 records in the patent catalog. The linked record is an apparatus for partitioning and processing a digital image, the closest complete record to an optimal partitioning generator, because it partitions. The linked spec is 'Declarative Partitioning Internals Database — Database Specification', not an optimal partitioning generator spec; the phrase 'optimal partitioning generator' appears zero times in the spec index; the phrase 'optimal partitioning' appears zero times in the spec index; the word 'partitioning' appears in 4 specs in the spec index; the word 'partition' appears in 29 specs in the spec index; the word 'optimal' appears in 1 spec in the spec index. The linked spec is a declarative partitioning internals database, the closest spec to an optimal partitioning generator, because partitioning internals describe partitioning.

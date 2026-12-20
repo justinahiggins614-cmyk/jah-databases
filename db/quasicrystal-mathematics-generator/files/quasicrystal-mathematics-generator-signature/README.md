@@ -1,9 +1,0 @@
-# Quasicrystal Mathematics Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-quasicrystal-mathematics-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: AU2005210687A1 — Crystal structures and models for Fc receptors and uses thereof in the design &hellip;
-
-Spec: JAH-SPEC-965137 — The Crystal Structure Modeling Tool Database — Database Specification
-
-GAP: the linked patent is 'Crystal structures and models for Fc receptors and uses thereof in the design &hellip;', not a quasicrystal mathematics generator, and the phrase 'quasicrystal mathematics generator' appears zero times in the patent catalog; the word 'quasicrystal' appears zero times in the patent catalog; the word 'crystal' appears in three hundred twenty nine records in the patent catalog; the word 'aperiodic' appears zero times in the patent catalog; the word 'penrose' appears zero times in the patent catalog. The linked record is a crystal structures and models record, the closest complete record to a quasicrystal mathematics generator, because quasicrystal mathematics describes crystal structures and models. The linked spec is 'The Crystal Structure Modeling Tool Database — Database Specification', not a quasicrystal mathematics generator spec; the phrase 'quasicrystal mathematics generator' appears zero times in the spec index; the word 'quasicrystal' appears zero times in the spec index; the word 'crystal' appears in thirty one specs in the spec index; the word 'aperiodic' appears zero times in the spec index; the word 'penrose' appears zero times in the spec index. The linked spec is a crystal structure modeling tool database, the closest spec to a quasicrystal mathematics generator, because quasicrystal mathematics models crystal structures.

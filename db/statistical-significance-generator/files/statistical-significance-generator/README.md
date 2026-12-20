@@ -1,9 +1,0 @@
-# Statistical Significance Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-statistical-significance-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: US20250240403A1 — Multi-Hypothesis Cross Component Prediction Models
-
-Spec: JAH-SPEC-927994 — The Statistical Test Selection Database Database — Database Specification
-
-GAP: the linked patent is 'Multi-Hypothesis Cross Component Prediction Models', not a statistical significance generator, and the phrase 'statistical significance' appears zero times in the patent catalog and zero times in the spec index; the word 'significance' appears one time in the patent catalog, in a record about significance-based mesh-model printing whose title is stored truncated mid-phrase, so it cannot be verified as a complete record; the phrase 'hypothesis test' appears zero times in both catalogs. The linked record is the only patent catalog record carrying the word hypothesis, and a significance test tests a hypothesis, so it is the closest complete record to a statistical significance generator. The linked patent is also chosen by the MATH-16 chunk for the hypothesis-testing generator, for which it is likewise the closest complete record. The linked spec is 'The Statistical Test Selection Database Database — Database Specification', not a statistical significance generator spec; the phrase 'statistical test' appears two times in the spec index, in this spec and its Signature edition; the phrase 'statistical significance' appears zero times in the spec index. The linked spec is a statistical test selection database, the closest spec to a statistical significance generator, because a significance test is a statistical test.

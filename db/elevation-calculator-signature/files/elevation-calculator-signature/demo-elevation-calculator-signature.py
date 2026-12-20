@@ -1,5 +1,0 @@
-"""Demo program for the Elevation Calculator Database (elevation-calculator-signature).
-Run: python3 demo-elevation-calculator-signature.py
-"""
-names = ['base', 'hill', 'peak']
-print(f"The calculator reads {len(names)} points")

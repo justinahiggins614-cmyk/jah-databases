@@ -1,3 +1,0 @@
-# Complaint Email Routes by Location Database
-
-Complaint email routes federal, state, county, city and town by subject; official inbox or UNVERIFIED, never invented.

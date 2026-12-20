@@ -1,9 +1,0 @@
-# Dimensionality Reduction Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-dimensionality-reduction-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: AU2458877A — Measuring atleast one dimension ofan object
-
-Spec: JAH-SPEC-967832 — The Pocket-Dimension Real Estate Simulator Database — Database Specification
-
-GAP: the linked patent is 'Measuring atleast one dimension ofan object', not a dimensionality reduction generator, and the phrase 'dimensionality reduction generator' appears zero times in the patent catalog; the phrase 'dimensionality reduction' appears zero times in the patent catalog; the word 'dimensionality' appears zero times in the patent catalog; the word 'reduction' appears in one hundred twenty one records in the patent catalog; the word 'dimension' appears in nine records in the patent catalog. The linked record is a method for measuring a dimension of an object, the closest complete record to a dimensionality reduction generator, because it carries the word dimension in its title and measures dimensions. The linked spec is 'The Pocket-Dimension Real Estate Simulator Database — Database Specification', not a dimensionality reduction generator spec; the phrase 'dimensionality reduction generator' appears zero times in the spec index; the phrase 'dimensionality reduction' appears zero times in the spec index; the word 'dimensionality' appears zero times in the spec index; the word 'reduction' appears in three hundred ninety five specs in the spec index; the word 'dimension' appears in three specs in the spec index. The linked spec is a pocket-dimension simulator database, the closest spec to a dimensionality reduction generator, because it carries the word dimension in its title.

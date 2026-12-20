@@ -1,9 +1,0 @@
-# Combinatorial Identity Verification Generator — Signature edition
-
-This generator produces formally verified proofs. Run the demo with `python3 demo-combinatorial-identity-verification-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CA2936810C — Device, system and method of mobile identity verification
-
-Spec: JAH-SPEC-915760 — The Identity Verification Practices Database — Database Specification
-
-GAP: the linked patent is 'Device, system and method of mobile identity verification', not a combinatorial identity verification generator, and the phrase 'combinatorial identity' appears zero times in the patent catalog; the phrase 'identity verification' appears three times in the patent catalog, in records about mobile identity verification; the word 'binomial' appears zero times in the patent catalog. The linked record is mobile identity verification, the closest complete record to a combinatorial identity verification generator, because it carries both the word identity and the word verification, and this generator verifies combinatorial identities. The linked spec is 'The Identity Verification Practices Database — Database Specification', not a combinatorial identity verification generator spec; the phrase 'combinatorial identity' appears zero times in the spec index; the phrase 'identity verification' appears four times in the spec index, in this spec and its Signature edition and secure offline identity verification specs; the word 'binomial' appears one time in the spec index, in a word record about binomial. The linked spec is an identity verification practices database, the closest spec to a combinatorial identity verification generator, because it carries the phrase identity verification.

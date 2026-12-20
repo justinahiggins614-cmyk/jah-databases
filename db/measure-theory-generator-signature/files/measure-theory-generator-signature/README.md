@@ -1,9 +1,0 @@
-# Measure Theory Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-measure-theory-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CA2783879C — Method and system for determining a quality measure for an image using multi-scale analysis
-
-Spec: JAH-SPEC-927412 — The Measurement System Analysis Database Database — Database Specification
-
-GAP: the linked patent is 'Method and system for determining a quality measure for an image using multi-scale analysis', not a measure theory generator, and the phrase 'measure theory' appears zero times in the patent catalog; the phrase 'quality measure' appears three times in the patent catalog, in records about determining a quality measure for an image. The word 'measure' appears one hundred seventy times in the patent catalog, in records about measurement devices and measurement methods. The word 'theory' appears two times in the patent catalog, in records about game theory and mutation theory. The linked record determines a quality measure, the closest complete record to a measure theory generator, because a measure in measure theory is a function that assigns a size, and this record determines a measure. The linked spec is 'The Measurement System Analysis Database Database — Database Specification', not a measure theory generator spec; the phrase 'measure theory' appears zero times in the spec index; the phrase 'measurement system analysis' appears two times in the spec index, in this spec and its Signature edition. The linked spec is a measurement system analysis database, the closest spec to a measure theory generator, because it is a database about measurement and analysis, and a measure is what measure theory studies.

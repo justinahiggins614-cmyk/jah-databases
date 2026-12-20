@@ -1,9 +1,0 @@
-# Mathematical Constant Catalog Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-mathematical-constant-catalog-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: AU3756585A — Dielectric constant well logging
-
-Spec: JAH-SPEC-911091 — The Absolute Mathematical Constants Databases Database — Database Specification
-
-GAP: the linked patent is 'Dielectric constant well logging', not a mathematical constant catalog generator, and the phrase 'mathematical constant catalog generator' appears zero times in the patent catalog and zero times in the spec index; the phrase 'mathematical constant' appears zero times in the patent catalog and two times in the spec index; the phrase 'constant' appears thirty seven times in the patent catalog and one hundred seventy two times in the spec index; the phrase 'catalog' appears two times in the patent catalog and fifty six times in the spec index; the word 'constant' appears thirty four times in the patent catalog and one hundred forty eight times in the spec index; the word 'catalog' appears one time in the patent catalog and forty nine times in the spec index; the word 'mathematical' appears three times in the patent catalog and forty two times in the spec index. The linked record is a constant well logging method, the closest complete record to a mathematical constant catalog generator, because it carries the word constant in its title. The linked spec is 'The Absolute Mathematical Constants Databases Database — Database Specification', not a mathematical constant catalog generator spec; the linked spec is a mathematical constants database, the closest spec to a mathematical constant catalog generator, because it carries the phrase mathematical constants itself.

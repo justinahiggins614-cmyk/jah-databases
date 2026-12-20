@@ -1,9 +1,0 @@
-# Hilbert Space Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-hilbert-space-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CA1309490C — Method for the three-dimensional surveillance of the object space
-
-Spec: JAH-SPEC-890851 — Space station engine-Documentation suite hybrid-Mathematics engine-SLAM mapper hybrid hybrid for rapid charging using powder coating
-
-GAP: the linked patent is 'Method for the three-dimensional surveillance of the object space', not a hilbert space generator, and the phrase 'hilbert space generator' appears zero times in the patent catalog; the phrase 'hilbert space' appears zero times in the patent catalog; the word 'hilbert' appears zero times in the patent catalog; the word 'space' appears in seventy six records in the patent catalog. The linked record is a method for the surveillance of the object space, the closest complete record to a hilbert space generator, because it carries the word space in its title. The linked spec is 'Space station engine-Documentation suite hybrid-Mathematics engine-SLAM mapper hybrid hybrid for rapid charging using powder coating', not a hilbert space generator spec; the phrase 'hilbert space generator' appears zero times in the spec index; the phrase 'hilbert space' appears zero times in the spec index; the word 'hilbert' appears zero times in the spec index; the word 'space' appears in three hundred seventy six specs in the spec index; the word 'mathematics' appears in one hundred forty four specs in the spec index. The linked spec is a space station engine and mathematics engine hybrid, the closest spec to a hilbert space generator, because it carries both the word space and the word mathematics in its title.

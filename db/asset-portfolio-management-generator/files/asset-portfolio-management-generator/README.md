@@ -1,7 +1,0 @@
-# Asset Portfolio Management Generator Database — files (asset-portfolio-management-generator)
-
-- `demo-asset-portfolio-management-generator.py` — runnable demo program (run with `python3 demo-asset-portfolio-management-generator.py`).
-- `asset-portfolio-management-generator-sample.txt` — a plain-text sample of the database.
-- The full database is `data/asset-portfolio-management-generator/index.jsonl.gz` (24 records).
-- The generator is `gen-asset-portfolio-management-generator.js`; the generator website is `generator/`.
-- The two AI specs are `ai/website-ai.json` and `ai/thing-ai.json`.

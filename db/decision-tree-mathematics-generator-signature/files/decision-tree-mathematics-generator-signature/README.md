@@ -1,9 +1,0 @@
-# Decision Tree Mathematics Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-decision-tree-mathematics-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: AU2025210791A1 — Block shape adaptive intra prediction directions for quadtree-binary tree
-
-Spec: JAH-SPEC-926087 — AI Build Tool: Decision Tree Generator — Signature Edition — Database Specification
-
-GAP: the linked patent is 'Block shape adaptive intra prediction directions for quadtree-binary tree', not a decision tree mathematics generator, and the phrase 'decision tree mathematics generator' appears zero times in the patent catalog; the phrase 'decision tree' appears zero times in the patent catalog; the word 'decision' appears in twenty records in the patent catalog; the word 'tree' appears in fifty one records in the patent catalog. The linked record is a prediction method for a quadtree-binary tree, the closest complete record to a decision tree mathematics generator, because it carries the word tree in its title and is a tree prediction method. The linked spec is 'AI Build Tool: Decision Tree Generator — Signature Edition — Database Specification', not a decision tree mathematics generator spec; the phrase 'decision tree mathematics generator' appears zero times in the spec index; the phrase 'decision tree' appears in six specs in the spec index, in the titles, the linked record being one of them; the word 'decision' appears in eight hundred twenty seven specs in the spec index; the word 'tree' appears in eight hundred eighty eight specs in the spec index. The linked spec is a decision tree generator, the closest spec to a decision tree mathematics generator, because it carries the phrase decision tree in its title.

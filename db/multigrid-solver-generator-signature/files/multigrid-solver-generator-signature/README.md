@@ -1,9 +1,0 @@
-# Multigrid Solver Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-multigrid-solver-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CN114219899B — Grid generation method and device based on improved tree-crossing algorithm
-
-Spec: JAH-SPEC-883434 — Finite-element solver for document summarization using event sourcing — Fluid dynamics grid Nova Series V5
-
-GAP: the linked patent is 'Grid generation method and device based on improved tree-crossing algorithm', not a multigrid solver generator, and the phrase 'multigrid solver generator' appears zero times in the patent catalog; the word 'multigrid' appears zero times in the patent catalog; the word 'solver' appears one time in the patent catalog; the word 'grid' appears twenty-one times in the patent catalog; no record in the patent catalog carries both the word solver and the word grid. The linked record is a grid generation method and device, the closest complete record to a multigrid solver generator, because it carries the word grid in its title. The linked spec is 'Finite-element solver for document summarization using event sourcing — Fluid dynamics grid Nova Series V5', not a multigrid solver generator spec; the phrase 'multigrid solver generator' appears zero times in the spec index; the word 'multigrid' appears zero times in the spec index; the word 'solver' appears nine hundred twenty times in the spec index; the word 'grid' appears one hundred thirteen times in the spec index; one record in the spec index carries both the word solver and the word grid, the linked record. The linked spec is a finite-element solver with a fluid dynamics grid, the closest spec to a multigrid solver generator, because it carries the word solver and the word grid in its title.

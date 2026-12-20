@@ -1,7 +1,0 @@
-# Hash Integrity Verification Generator Database — files (hash-integrity-verification-generator)
-
-- `demo-hash-integrity-verification-generator.py` — runnable demo program (run with `python3 demo-hash-integrity-verification-generator.py`).
-- `hash-integrity-verification-generator-sample.txt` — a plain-text sample of the database.
-- The full database is `data/hash-integrity-verification-generator/index.jsonl.gz` (24 records).
-- The generator is `gen-hash-integrity-verification-generator.js`; the generator website is `generator/`.
-- The two AI specs are `ai/website-ai.json` and `ai/thing-ai.json`.

@@ -1,7 +1,0 @@
-# Species Discovery Research Assistant Database — files (species-discovery-research-assistant)
-
-- `demo-species-discovery-research-assistant.py` — runnable demo program (run with `python3 demo-species-discovery-research-assistant.py`).
-- `species-discovery-research-assistant-sample.txt` — a plain-text sample of the database.
-- The full database is `data/species-discovery-research-assistant/index.jsonl.gz` (24 records).
-- The generator is `gen-species-discovery-research-assistant.js`; the generator website is `generator/`.
-- The two AI specs are `ai/website-ai.json` and `ai/thing-ai.json`.

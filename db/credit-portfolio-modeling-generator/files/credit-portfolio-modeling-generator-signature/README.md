@@ -1,9 +1,0 @@
-# Credit Portfolio Modeling Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-credit-portfolio-modeling-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: AU658490B2 — Credit management for electronic brokerage system
-
-Spec: JAH-WORD-020888 — Credit–Chef blended concept apparatus and method
-
-GAP: the linked patent is 'Credit management for electronic brokerage system', not a credit portfolio modeling generator, and the phrase 'credit portfolio modeling' appears zero times in the patent catalog; the phrase 'credit portfolio' appears zero times in the patent catalog; the phrase 'portfolio modeling' appears zero times in the patent catalog; the word 'credit' appears in nine titles in the patent catalog; the word 'portfolio' appears in two titles in the patent catalog; the word 'modeling' appears in twenty six titles in the patent catalog. The linked record is about credit management for an electronic brokerage system, the closest complete record to a credit portfolio modeling generator, because it carries the word 'credit'. The linked spec is 'Credit–Chef blended concept apparatus and method', not a credit portfolio modeling generator spec; the phrase 'credit portfolio modeling' appears zero times in the spec index; the phrase 'credit portfolio' appears zero times in the spec index; the phrase 'portfolio modeling' appears zero times in the spec index; the word 'credit' appears in forty titles in the spec index; the word 'portfolio' appears in ten titles in the spec index; the word 'modeling' appears in seventy two titles in the spec index. The linked spec is a credit concept record, the closest spec to a credit portfolio modeling generator, because it carries the word 'credit'.

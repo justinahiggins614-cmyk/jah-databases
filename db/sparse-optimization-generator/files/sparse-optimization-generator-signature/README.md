@@ -1,9 +1,0 @@
-# Sparse Optimization Generator — Signature edition
-
-This generator produces approximations with error bounds. Run the demo with `python3 demo-sparse-optimization-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: GB2476800A — Sparse matrix vector multiplier using a bit map of non-zero elements to control &hellip;
-
-Spec: JAH-SPEC-862065 — Sales engine for query optimization using sparse expert routing
-
-GAP: the linked patent is 'Sparse matrix vector multiplier using a bit map of non-zero elements to control &hellip;', not a sparse optimization generator, and the phrase 'sparse optimization generator' appears zero times in the patent catalog; the phrase 'sparse optimization' appears zero times in the patent catalog; the word 'sparse' appears in four records in the patent catalog; the word 'optimization' appears in thirty eight records in the patent catalog. The linked record is a sparse matrix vector multiplier, the closest complete record to a sparse optimization generator, because it carries the word sparse in its title and is a sparse computation. The linked spec is 'Sales engine for query optimization using sparse expert routing', not a sparse optimization generator spec; the phrase 'sparse optimization generator' appears zero times in the spec index; the phrase 'sparse optimization' appears zero times in the spec index; the word 'sparse' appears in seven hundred forty one specs in the spec index; the word 'optimization' appears in one thousand seven hundred thirty nine specs in the spec index; the words sparse and optimization appear together in sixty four specs in the spec index. The linked spec is a query optimization engine using sparse expert routing, the closest spec to a sparse optimization generator, because it carries the words sparse and optimization in its title.

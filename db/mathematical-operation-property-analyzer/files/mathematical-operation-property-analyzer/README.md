@@ -1,9 +1,0 @@
-# Mathematical Operation Property Analyzer — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-mathematical-operation-property-analyzer.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: AU2013209936B2 — Roadway mark locator, inspector, and analyzer
-
-Spec: JAH-WORD-003812 — Analyzer object apparatus and method
-
-GAP: the linked patent is 'Roadway mark locator, inspector, and analyzer', not a mathematical operation property analyzer, and the phrase 'mathematical operation property' appears zero times in the patent catalog; the phrase 'operation property' appears zero times in the patent catalog; the word 'mathematical' appears in three titles in the patent catalog; the word 'operation' appears in one hundred sixty titles in the patent catalog; the word 'property' appears in twenty six titles in the patent catalog; the word 'analyzer' appears in thirty eight titles in the patent catalog. The linked record is a roadway mark locator, inspector, and analyzer, the closest complete record to a mathematical operation property analyzer, because it carries the word 'analyzer'. The linked spec is 'Analyzer object apparatus and method', not a mathematical operation property analyzer spec; the phrase 'mathematical operation property' appears zero times in the spec index; the phrase 'operation property' appears zero times in the spec index; the word 'mathematical' appears in forty two titles in the spec index; the word 'operation' appears in four hundred forty seven titles in the spec index; the word 'property' appears in ninety titles in the spec index; the word 'analyzer' appears in three hundred sixty six titles in the spec index. The linked spec is an analyzer object record, the closest spec to a mathematical operation property analyzer, because it carries the word 'analyzer'.

@@ -1,7 +1,0 @@
-"""Demo program for the Investment Analysis Center Database (investment-analysis-center).
-Run: python3 demo-investment-analysis-center.py
-"""
-subject = "Investment Analysis Center"
-records = 24
-print(f"{subject}: {records} records, edition investment-analysis-center")
-print(f"First record: {'What Investment Analysis Center Is'}")

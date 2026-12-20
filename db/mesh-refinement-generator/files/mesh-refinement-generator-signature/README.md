@@ -1,9 +1,0 @@
-# Mesh Refinement Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-mesh-refinement-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CN103700144A — Significance-based mesh-model 3D (three-dimensional) printing fragmenting &hellip;
-
-Spec: JAH-SPEC-968580 — NASA-Grade Adaptive Mesh Refinement Engine (Public Engineering Database) — Database Specification
-
-GAP: the linked patent is 'Significance-based mesh-model 3D (three-dimensional) printing fragmenting &hellip;', not a mesh refinement generator, and the phrase 'mesh refinement generator' appears zero times in the patent catalog; the word 'mesh refinement' appears zero times in the patent catalog; the word 'mesh' appears in twenty one records in the patent catalog; the word 'refinement' appears zero times in the patent catalog; the word 'subdivision' appears in one record in the patent catalog. The linked record is a mesh-model fragmenting method for 3D printing, the closest complete record to a mesh refinement generator, because fragmenting a mesh model refines its mesh. The linked spec is 'NASA-Grade Adaptive Mesh Refinement Engine (Public Engineering Database) — Database Specification', not a mesh refinement generator spec; the phrase 'mesh refinement generator' appears zero times in the spec index; the word 'mesh refinement' appears in two specs in the spec index; the word 'mesh' appears in six hundred sixty six specs in the spec index; the word 'refinement' appears in four specs in the spec index. The linked spec is an adaptive mesh refinement engine database, the closest spec to a mesh refinement generator, because it is a mesh refinement engine.

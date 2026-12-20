@@ -1,7 +1,0 @@
-"""Demo program for the Distributed System Database (distributed-system-generator).
-Run: python3 demo-distributed-system-generator.py
-"""
-subject = "Distributed System"
-records = 24
-print(f"{subject}: {records} records, edition distributed-system-generator")
-print(f"First record: {'What Distributed System Is'}")

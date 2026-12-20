@@ -1,9 +1,0 @@
-# Optimal Parameter Estimation Generator — Signature edition
-
-This generator produces approximations with error bounds. Run the demo with `python3 demo-optimal-parameter-estimation-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CA2008402A1 — Device for calculating the value of a parameter representative of heat received &hellip;
-
-Spec: JAH-SPEC-961472 — Scientific Parameter Estimation Database — Database Specification
-
-GAP: the linked patent is 'Device for calculating the value of a parameter representative of heat received &hellip;', not an optimal parameter estimation generator, and the phrase 'optimal parameter estimation' appears zero times in the patent catalog; the phrase 'parameter estimation' appears zero times in the patent catalog; the word 'parameter' appears in 24 records in the patent catalog; the word 'estimation' appears in 42 records in the patent catalog; the word 'optimal' appears in 13 records in the patent catalog. The linked record is a device for calculating the value of a parameter, the closest complete record to an optimal parameter estimation generator, because it calculates the value of a parameter. The linked spec is 'Scientific Parameter Estimation Database — Database Specification', not an optimal parameter estimation generator spec; the phrase 'optimal parameter estimation' appears zero times in the spec index; the phrase 'parameter estimation' appears in 2 specs in the spec index; the word 'parameter' appears in 10 specs in the spec index; the word 'estimation' appears in 41 specs in the spec index; the word 'optimal' appears in 1 spec in the spec index. The linked spec is a scientific parameter estimation database, the closest spec to an optimal parameter estimation generator, because parameter estimation is the work of the generator.

@@ -1,9 +1,0 @@
-# Local Optimization Generator — Public edition
-
-This generator produces approximations with error bounds. Run the demo with `python3 demo-local-optimization-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: KR20210103081A — Selection method of optimum operating condition for water treatment process &hellip;
-
-Spec: JAH-SPEC-913688 — Constraint Solving and Optimization Database — Database Specification
-
-GAP: the linked patent is 'Selection method of optimum operating condition for water treatment process &hellip;', not a local optimization generator, and the phrase 'local optimization' appears zero times in the patent catalog; the word 'local' appears fifty eight times in the patent catalog; the word 'optimum' appears six times in the patent catalog, in records about optimum operating conditions and optimum camera settings; the word 'optimization' appears thirty eight times in the patent catalog. The linked record selects an optimum operating condition, the closest complete record to a local optimization generator, because selecting the best operating condition for a process is finding a local optimum of that process. The linked spec is 'Constraint Solving and Optimization Database — Database Specification', not a local optimization generator spec; the phrase 'local optimization' appears zero times in the spec index; the word 'local' appears seventy one times in the spec index, in local history, local explorer and local deployment specs; the word 'optimization' appears one thousand seven hundred forty one times in the spec index. The linked spec is a constraint solving and optimization database, the closest spec to a local optimization generator, because local optimization searches for an optimum under constraints in a neighbourhood.

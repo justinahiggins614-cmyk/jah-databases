@@ -1,9 +1,0 @@
-# Coding Bound Calculator Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-coding-bound-calculator-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CN114499758A — Channel coding method, apparatus, device and computer readable storage medium
-
-Spec: JAH-SPEC-913364 — The Coding Quest Database — Database Specification
-
-GAP: the linked patent is 'Channel coding method, apparatus, device and computer readable storage medium', not a coding bound calculator generator, and the phrase 'coding bound' appears zero times in the patent catalog; the phrase 'code bound' appears zero times in the patent catalog; the phrase 'channel coding' appears one time in the patent catalog, in this record; the word 'bound' appears eighteen times in the patent catalog, in records about bound vehicles, bound sauces and bound metals; the word 'coding' appears seventy four times in the patent catalog, in records about video coding, image coding and coding genes. The linked record is a channel coding method, the closest complete record to a coding bound calculator generator, because coding bounds bound the parameters of a channel code, and this record is a channel coding method. The linked spec is 'The Coding Quest Database — Database Specification', not a coding bound calculator generator spec; the phrase 'coding bound' appears zero times in the spec index; the word 'bound' appears five times in the spec index, in word records about bound things; the word 'coding' appears twenty two times in the spec index, in coding databases. The linked spec is a coding database, the closest spec to a coding bound calculator generator, because coding bounds are about coding.

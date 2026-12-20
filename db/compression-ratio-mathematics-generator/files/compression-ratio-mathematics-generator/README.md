@@ -1,9 +1,0 @@
-# Compression Ratio Mathematics Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-compression-ratio-mathematics-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: DE69523363T2 — Method and device for quantization estimation in data compression
-
-Spec: JAH-SPEC-968264 — Programmer Tool: Data Compression Toolkit — Public Edition — Database Specification
-
-GAP: the linked patent is 'Method and device for quantization estimation in data compression', not a compression ratio mathematics generator, and the phrase 'compression ratio' appears zero times in the patent catalog; the phrase 'data compression' appears nine times in the patent catalog, in records about data compression devices, circuits and methods; the word 'compression' appears ninety one times in the patent catalog, in records about data compression and physical compression. The linked record estimates quantization in data compression, the closest complete record to a compression ratio mathematics generator, because the compression ratio is the measure of a data compression, and quantization sets how much a compressor compresses. The linked spec is 'Programmer Tool: Data Compression Toolkit — Public Edition — Database Specification', not a compression ratio mathematics generator spec; the phrase 'compression ratio' appears zero times in the spec index; the phrase 'data compression' appears two times in the spec index, in this spec and its Signature edition; the word 'compression' appears one thousand five hundred ten times in the spec index, in compression specs. The linked spec is a data compression toolkit, the closest spec to a compression ratio mathematics generator, because the compression ratio is the measure of what a data compression toolkit does.

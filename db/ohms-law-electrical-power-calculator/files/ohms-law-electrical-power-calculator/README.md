@@ -1,8 +1,0 @@
-# Ohms Law Calculator + Electrical Power Calculator Mix Database — files (ohms-law-electrical-power-calculator)
-
-- `demo-ohms-law-electrical-power-calculator.py` — runnable demo program (run with `python3 demo-ohms-law-electrical-power-calculator.py`).
-- `ohms-law-electrical-power-calculator-sample.txt` — a plain-text sample of the database.
-- `equations/` — ten shards of one thousand solved equations each (every hundredth index from 0 to 999900), one line per equation: `<index>\t<equation>\t<solution>`. The generator solves one million equations deterministically by index; the ten thousand filed here are the every-hundredth sample, identical in both editions.
-- The full database is `data/ohms-law-electrical-power-calculator/index.jsonl.gz` (24 records).
-- The generator is `gen-ohms-law-electrical-power-calculator.js`; the generator website is `generator/`.
-- The two AI specs are `ai/website-ai.json` and `ai/thing-ai.json` (Signature edition: `ai/website-ai-signature.json` and `ai/thing-ai-signature.json`).

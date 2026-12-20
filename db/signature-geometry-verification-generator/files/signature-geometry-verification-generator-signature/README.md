@@ -1,9 +1,0 @@
-# Signature Geometry Verification Generator — Signature edition
-
-This generator produces formally verified proofs. Run the demo with `python3 demo-signature-geometry-verification-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CA1103353A — Signature verification method and apparatus utilizing both acceleration and &hellip;
-
-Spec: JAH-SPEC-912482 — The Signature Geometry Playground — Database Specification
-
-GAP: the linked patent is 'Signature verification method and apparatus utilizing both acceleration and &hellip;', not a signature geometry verification generator, and the phrase 'signature geometry' appears 0 times in the patent catalog; the phrase 'geometry verification' appears 0 times in the patent catalog; the word 'signature' appears 8 times in the patent catalog; the word 'geometry' appears 7 times in the patent catalog; the word 'verification' appears 30 times in the patent catalog. The linked record is a signature verification method, the closest complete record to a signature geometry verification generator, because it carries the words signature and verification and verifies a signature. The linked spec is 'The Signature Geometry Playground — Database Specification', not a signature geometry verification generator spec; the phrase 'signature geometry' appears 4 times in the spec index, in signature geometry databases; the phrase 'geometry verification' appears 0 times in the spec index; the word 'geometry' appears 27 times in the spec index; the word 'verification' appears 299 times in the spec index. The linked spec is a signature geometry playground database, the closest spec to a signature geometry verification generator, because it carries the phrase signature geometry and geometry is what this generator verifies.

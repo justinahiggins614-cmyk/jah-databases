@@ -1,9 +1,0 @@
-# Sampling Distribution Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-sampling-distribution-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CA3088204A1 — Systems and methods for modeling probability distributions using restricted and &hellip;
-
-Spec: JAH-SPEC-920776 — The Sample Library Software Database — Database Specification
-
-GAP: the linked patent is 'Systems and methods for modeling probability distributions using restricted and &hellip;', not a sampling distribution generator, and the phrase 'sampling distribution' appears zero times in the patent catalog; the word 'sampling' appears forty one times in the patent catalog, in records about soil sampling, water sampling and biological sampling, and the word 'distribution' appears one hundred forty eight times, mostly about power distribution. The linked record models probability distributions, the closest complete record to a sampling distribution generator, because a sampling distribution is the probability distribution of a sample statistic; this patent is also the closest record for the probability density generator, and it is linked here a second time because no other record in the catalog models a probability distribution. The linked spec is 'The Sample Library Software Database — Database Specification', not a sampling distribution generator spec; the phrase 'sampling distribution' appears zero times in JAH-SPEC- spec titles; the word 'sample' appears seven times in the spec index. The linked spec is a sample library database, the closest spec to a sampling distribution generator, because a sampling distribution is the distribution of a sample.

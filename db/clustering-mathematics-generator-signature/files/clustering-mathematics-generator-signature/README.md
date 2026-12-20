@@ -1,9 +1,0 @@
-# Clustering Mathematics Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-clustering-mathematics-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CN114972832B — A relational deep clustering method based on contrastive learning
-
-Spec: JAH-SPEC-925961 — AI Build Tool: Clustering Engine — Signature Edition — Database Specification
-
-GAP: the linked patent is 'A relational deep clustering method based on contrastive learning', not a clustering mathematics generator, and the phrase 'clustering mathematics generator' appears zero times in the patent catalog; the phrase 'clustering' appears in four records in the patent catalog, in the titles, the linked record being one of them; the word 'clustering' appears in four records in the patent catalog; the word 'cluster' appears in thirteen records in the patent catalog; the word 'classification' appears in thirty one records in the patent catalog. The linked record is a deep clustering method, the closest complete record to a clustering mathematics generator, because it carries the word clustering in its title. The linked spec is 'AI Build Tool: Clustering Engine — Signature Edition — Database Specification', not a clustering mathematics generator spec; the phrase 'clustering mathematics generator' appears zero times in the spec index; the phrase 'clustering' appears in nine specs in the spec index, in the titles, the linked record being one of them; the word 'clustering' appears in eight specs in the spec index; the word 'cluster' appears in eighty three specs in the spec index; the word 'classification' appears in eight hundred four specs in the spec index. The linked spec is a clustering engine, the closest spec to a clustering mathematics generator, because it carries the word clustering in its title.

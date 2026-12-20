@@ -1,7 +1,0 @@
-# Robotics Design Generator Database — files (robotics-design-generator)
-
-- `demo-robotics-design-generator.py` — runnable demo program (run with `python3 demo-robotics-design-generator.py`).
-- `robotics-design-generator-sample.txt` — a plain-text sample of the database.
-- The full database is `data/robotics-design-generator/index.jsonl.gz` (24 records).
-- The generator is `gen-robotics-design-generator.js`; the generator website is `generator/`.
-- The two AI specs are `ai/website-ai.json` and `ai/thing-ai.json`.

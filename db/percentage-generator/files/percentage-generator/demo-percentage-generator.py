@@ -1,5 +1,0 @@
-"""Demo program for the Percentage Generator Database (percentage-generator).
-Run: python3 demo-percentage-generator.py
-"""
-part, whole = 25, 100
-print(f"{part} out of {whole} is {part / whole * 100:.0f} percent")

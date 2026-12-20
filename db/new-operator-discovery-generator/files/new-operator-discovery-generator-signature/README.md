@@ -1,9 +1,0 @@
-# New Operator Discovery Generator — Signature edition
-
-This generator produces exact results. Run the demo with `python3 demo-new-operator-discovery-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: AU2011101534A4 — Door Operator
-
-Spec: JAH-SPEC-866560 — Window operator-Translation engine hybrid for gesture recognition using heat-pipe spreading
-
-GAP: the linked patent is 'Door Operator', not a new operator discovery generator, and the phrase 'new operator discovery generator' appears zero times in the patent catalog; the phrase 'new operator' appears zero times in the patent catalog; the phrase 'operator discovery' appears zero times in the patent catalog; the word 'operator' appears in eighteen records in the patent catalog; the word 'discovery' appears in fifteen records in the patent catalog; the word 'new' appears in four hundred eighty one records in the patent catalog. The linked record is a door operator, the closest complete record to a new operator discovery generator, because it carries the word operator in its title. The linked spec is 'Window operator-Translation engine hybrid for gesture recognition using heat-pipe spreading', not a new operator discovery generator spec; the phrase 'new operator discovery generator' appears zero times in the spec index; the phrase 'new operator' appears zero times in the spec index; the phrase 'operator discovery' appears zero times in the spec index; the word 'operator' appears in fourteen specs in the spec index; the word 'discovery' appears in one hundred eighty six specs in the spec index; the word 'new' appears in two hundred forty one specs in the spec index. The linked spec is a window operator hybrid, the closest spec to a new operator discovery generator, because it carries the word operator in its title.

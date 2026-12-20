@@ -1,7 +1,0 @@
-# AI Security Evaluation Generator Database — files (ai-security-evaluation-generator-signature)
-
-- `demo-ai-security-evaluation-generator-signature.py` — runnable demo program (run with `python3 demo-ai-security-evaluation-generator-signature.py`).
-- `ai-security-evaluation-generator-signature-sample.txt` — a plain-text sample of the database.
-- The full database is `data/ai-security-evaluation-generator-signature/index.jsonl.gz` (24 records).
-- The generator is `gen-ai-security-evaluation-generator-signature.js`; the generator website is `generator-signature/`.
-- The two AI specs are `ai/signature/website-ai.json` and `ai/signature/thing-ai.json`.

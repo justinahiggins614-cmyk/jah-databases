@@ -1,9 +1,0 @@
-# Multi-Scale Optimization Generator — Signature edition
-
-This generator produces approximations with error bounds. Run the demo with `python3 demo-multi-scale-optimization-generator-signature.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CN111340047B — Image semantic segmentation method and system based on multi-scale feature and &hellip;
-
-Spec: JAH-SPEC-967370 — Multi-Scale Physics Bridge Signature Engineering System Database — Database Specification
-
-GAP: the linked patent is 'Image semantic segmentation method and system based on multi-scale feature and &hellip;', not a multi-scale optimization generator, and the phrase 'multi-scale optimization generator' appears zero times in the patent catalog; the word 'multi-scale' appears in two records in the patent catalog; the word 'scale' appears in seventy six records in the patent catalog; the word 'optimization' appears in thirty eight records in the patent catalog; the word 'optimizing' appears in twenty five records in the patent catalog. The linked record is a method and system based on multi-scale features, the closest complete record to a multi-scale optimization generator, because it carries the word multi-scale in its title. The linked spec is 'Multi-Scale Physics Bridge Signature Engineering System Database — Database Specification', not a multi-scale optimization generator spec; the phrase 'multi-scale optimization generator' appears zero times in the spec index; the word 'multi-scale' appears in one spec in the spec index; the word 'scale' appears in one hundred seventeen specs in the spec index; the word 'optimization' appears in one thousand seven hundred forty one specs in the spec index. The linked spec is the only spec carrying the word multi-scale, the closest spec to a multi-scale optimization generator, because it is a multi-scale system database.

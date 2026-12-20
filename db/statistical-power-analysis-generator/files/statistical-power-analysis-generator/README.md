@@ -1,9 +1,0 @@
-# Statistical Power Analysis Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-statistical-power-analysis-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CA2635686A1 — A statistical-deterministic approach to natural disaster prediction
-
-Spec: JAH-SPEC-920984 — The Statistical Analysis Software Database — Database Specification
-
-GAP: the linked patent is 'A statistical-deterministic approach to natural disaster prediction', not a statistical power analysis generator, and the phrase 'statistical power' appears zero times in the patent catalog; the phrase 'power analysis' appears zero times in the patent catalog; the phrase 'sample size' appears zero times in the patent catalog; the word 'statistical' appears five times in the patent catalog, in records about statistical approaches, statistical analyzers and statistical detection. The linked record is a statistical-deterministic approach, the closest complete record to a statistical power analysis generator, because power analysis is a statistical approach to planning a study so that it can detect an effect, and this record is a statistical approach to prediction. The linked spec is 'The Statistical Analysis Software Database — Database Specification', not a statistical power analysis generator spec; the phrase 'statistical power' appears zero times in the spec index; the phrase 'power analysis' appears zero times in the spec index; the word 'statistical' appears eighteen times in the spec index, in statistical analysis specs. The linked spec is a statistical analysis software database, the closest spec to a statistical power analysis generator, because power analysis is a statistical analysis of a study design.

@@ -1,9 +1,0 @@
-# Cylindrical Coordinate Generator — Public edition
-
-This generator produces exact results. Run the demo with `python3 demo-cylindrical-coordinate-generator.py`. Every record is assistant-built, with provenance and a last verified date of 2026-12-04. Generated content is never presented as an authentic public record.
-
-Patent: CN101762244A — Cylindrical target for three-dimensional laser scanning system
-
-Spec: JAH-SPEC-945387 — The Thacher Cylindrical Rule Database — Database Specification
-
-GAP: the linked patent is 'Cylindrical target for three-dimensional laser scanning system', not a cylindrical coordinate generator, and the phrase 'cylindrical coordinate generator' appears zero times in the patent catalog; the phrase 'cylindrical coordinate' appears zero times in the patent catalog; the word 'cylindrical' appears in twenty nine records in the patent catalog; the word 'coordinate' appears in twelve records in the patent catalog; no record carries both the words cylindrical and coordinate. The linked record is a cylindrical target for three-dimensional laser scanning, the closest complete record to a cylindrical coordinate generator, because it carries the word cylindrical in its title and the target is a three-dimensional geometric object. The linked spec is 'The Thacher Cylindrical Rule Database — Database Specification', not a cylindrical coordinate generator spec; the phrase 'cylindrical coordinate generator' appears zero times in the spec index; the phrase 'cylindrical coordinate' appears zero times in the spec index; the word 'cylindrical' appears in five specs in the spec index, the linked record being one of them; the word 'coordinate' appears in ten specs in the spec index. The linked spec is a cylindrical rule database, the closest spec to a cylindrical coordinate generator, because it carries the word cylindrical in its title.
