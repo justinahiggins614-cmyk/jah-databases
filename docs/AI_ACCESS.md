@@ -78,7 +78,7 @@ ID prefixes per database are in `/data/manifest.json` (`id_prefix`).
 
 > To read any JAH Data Base, paste this URL:
 > `https://justinahiggins614-cmyk.github.io/jah-databases/llms.txt`
-> It lists all 88154 databases with page URLs and index file URLs.
+> It lists all 88336 databases with page URLs and index file URLs.
 > (count re-stamped from data/manifest.json by code/restamp_counts.py)
 > Fetch `api.json` at the same base for the count and pointer, then
 > `data/manifest.json` for the full machine-readable catalog.
