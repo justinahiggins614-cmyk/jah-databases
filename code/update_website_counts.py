@@ -58,7 +58,9 @@ Virtual Internet front-door pages (main + accessible mirror):
 
 Safety: pulls --ff-only first; skips the run if the working tree has ANY
 uncommitted changes (another agent's work in progress); commits + pushes
-(main + gh-pages) only when the stamped numbers actually changed; never
+(main only; gh-pages is the slim shell, updated by explicit shell sync,
+never by pushing main:gh-pages) only when the stamped numbers actually
+changed; never
 stamps a LOWER per-artifact count or a LOWER total than the one already
 on the page (a drop means a counting error, not progress). Prints one
 STATUS line.
@@ -332,7 +334,9 @@ def main():
          f"Hourly website counts: {total:,} websites total"])
     try:
         run(["git", "push", "-q", "origin", "main"])
-        run(["git", "push", "-q", "origin", "main:gh-pages"])
+        # gh-pages is the slim published shell (Phase 1, 2026-12-19).
+        # Never push main:gh-pages; shell updates are an explicit
+        # allowlist sync of shell files only.
     except RuntimeError as e:
         run(["git", "reset", "--soft", "HEAD~1"], check=False)
         print(f"STATUS: push failed, commit reset: {e}")
